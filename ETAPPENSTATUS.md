@@ -1,6 +1,3 @@
-Warning: truncated output (original token count: 4683)
-Total output lines: 112
-
 # Etappenstatus
 
 ## Aktueller Stand
@@ -61,7 +58,8 @@ Total output lines: 112
 - Der erste Daemonstart lief noch über den Standard-Sink `librespot` und belegt allein kein isoliertes Kodi-Audio. Im späteren isolierten Test lief Soloist mit `PULSE_SINK=soloist_diag`; dessen Input lag auf Sink 2. Ein neuer RTP-Sender (Modul 17) verwendete `soloist_diag.monitor` und Port `23434`; der Standard blieb `librespot`. Das bestehende Modul 15/Port `23432` wurde nicht verändert.
 - Nach SIGINT an den von `ctl status` gemeldeten Soloist-PID meldete `./soloist ctl status -D data` `not running` und keine PID-Datei. Der kontrollierte Prozessstopp ist damit belegt; der exakte Prozess-Exitcode wurde nicht erfasst.
 - `paplay`, `pacat`, `parec`, `aplay` und `kodi-send` sind vorhanden; `ffmpeg`, `ss` und `netstat` fehlen. `kodi-send --help` bestätigt EventServer-Aktionen. Nach dem Test bleibt `librespot` Default-Sink; es gibt keine aktiven Sink-Inputs.
-- `/pr…183 tokens truncated…Skript rief `xbmc.Player().play()` erfolgreich auf. Nutzer meldete hörbaren Ton. Die tatsächliche Medienidentität und längere Stabilität sind nicht separat bestätigt.
+- `/proc/net/udp*` zeigt SAP-Port 9875 und Kodi EventServer 9777 gebunden, vorhandenen RTP-Sender zum Zielport 23432 und Testport 23434 ohne Treffer. CoreELEC-librespot-Quellcode bestätigt `nc -lup 9875`, Sink `librespot` und RTP-Port 23432. Keine Prozesse zuordnen oder Module verändern; separaten Test-RTP-Port 23434 verwenden.
+- Beim isolierten Test lud PulseAudio `soloist_diag` mit Modul-ID 16 (48 kHz Stereo); `librespot` blieb Standard. Der RTP-Sender mit Modul-ID 17 nutzte Port 23434. Kodi/FFmpeg erkannte die CRLF-SDP-Datei; `/proc/net/udp` zeigte anschließend den lokalen Listener `127.0.0.1:23434`. `PlayMedia()` allein scheiterte zunächst. Das unter `/storage/.kodi/userdata/scripts/play_sdp.py` ausgeführte Kodi-Python-Skript rief `xbmc.Player().play()` erfolgreich auf. Nutzer meldete hörbaren Ton. Die tatsächliche Medienidentität und längere Stabilität sind nicht separat bestätigt.
 - Bereinigung bestätigt: `pactl get-default-sink` blieb `librespot`; `pactl list short sinks/modules` zeigte danach nur den bestehenden Sink `librespot` und RTP-Modul 15 zu Port 23432. Die temporäre Skriptdatei wurde entfernt; Testmodule 16/17 sind entladen.
 - Der vorgesehene Ordner `/storage/.kodi/userdata/addon_data` existiert und ist beschreibbar/durchsuchbar. Eine temporäre Kopie des offiziellen Soloist-Binaries startete unter `/storage/.kodi/userdata/addon_data/service.soloist.native/diag/` mit `--version`; Binary und `diag`-Verzeichnis wurden anschließend entfernt. Das belegt Schreib- und Ausführungsfähigkeit im vorgesehenen Add-on-Datenpfad.
 - Die erste Archiv-/Binary-Kopie blieb auf dem Arbeits-Host unter `/tmp` und wurde dort nicht ausgeführt. Die separate CoreELEC-Probe lief aus `/tmp/soloist-diag.Qftvmy`; kein Binary wurde ins Projekt übernommen. Spotify veröffentlicht keine Prüfsumme; die SHA-256-Werte sind lokale Identifikatoren.
