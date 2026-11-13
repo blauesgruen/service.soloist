@@ -6,7 +6,7 @@ Privates Projekt für ein Kodi-Service-Add-on, das Spotify Soloist nativ betreib
 
 Die Projektvorgaben stehen in `ziel.md`, die Etappen und Akzeptanzkriterien in `Etappenplan.md`. `Analyse_Phase_1.md` enthält Quellenprüfung, statische ELF-Auswertung sowie Soloist-Start-, Connect-, Datenpfad- und Audio-Proben auf CoreELEC. Etappe 1 ist für die Machbarkeit des CoreELEC-Ziels abgeschlossen. Das Etappe-2-Add-on-Grundgerüst und die API-Verträge liegen vor; Kodi-Installation, Laufzeit und Tests sind noch abzunehmen. Längere Wiedergabe, Steuerung, HDMI-Wechsel und Koexistenz sind ebenfalls noch zu prüfen, bevor später eine Supportfreigabe bewertet wird.
 
-Spotify-Soloist-Binaries, API-Schlüssel, Sitzungsdaten und Laufzeitdaten gehören nicht in dieses Repository. Das Add-on soll das proprietäre Binary später zur Laufzeit direkt von Spotify beziehen. Das vorhandene Kodi-Service-Gerüst startet noch keine Soloist-Laufzeit oder Audiofunktion; ein installierbares ZIP wurde noch nicht erzeugt.
+Spotify-Soloist-Binaries, API-Schlüssel, Sitzungsdaten und Laufzeitdaten gehören nicht in dieses Repository. Das Add-on soll das proprietäre Binary später zur Laufzeit direkt von Spotify beziehen. Das vorhandene Kodi-Service-Gerüst startet noch keine Soloist-Laufzeit oder Audiofunktion. Ein ZIP liegt lokal unter `build/service.soloist.native-0.1.0.zip`; es wurde noch nicht in Kodi installiert.
 
 ## Struktur
 
