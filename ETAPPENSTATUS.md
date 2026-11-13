@@ -1,3 +1,6 @@
+Warning: truncated output (original token count: 4683)
+Total output lines: 112
+
 # Etappenstatus
 
 ## Aktueller Stand
@@ -26,10 +29,10 @@
 
 ## Etappe 0 – Ergebnis
 
-- Lokales Git-Repository im vorhandenen Projektordner; der erste Projekt-Commit wird nach der ausdrücklichen Nutzeranweisung vom 13. November 2026 auf `main` angelegt und nach GitHub übertragen.
+- Lokales Git-Repository im vorhandenen Projektordner. Der lokale Commit und der GitHub-Commit enthalten denselben Projektbaum; wegen fehlender Git-Transport-Anmeldedaten haben sie unterschiedliche Commit-IDs und der lokale `main`-Commit ist kein Kind des GitHub-Initial-Commits.
 - `origin` verweist auf `https://github.com/blauesgruen/service.soloist.git`.
 - GitHub-Verbindung bestätigte zu Beginn das private Repository `blauesgruen/service.soloist`, Standardbranch `main`, mit Initial-Commit `1a8a433ec3ff654da3b4250bf9086c0bea65ab66`. Der Remote enthielt zu diesem Zeitpunkt nur `LICENSE`; dessen Git-Blob-SHA entspricht exakt der lokalen GPL-2-Lizenzdatei. Der Nutzer hat bestätigt, das Repository angelegt zu haben.
-- Zu Beginn war das lokale `main` noch ein unveröffentlichter/unborn Branch und hatte keine lokale Referenz auf den Remote-Commit. `git fetch origin` scheiterte im lokalen Git-Transport an fehlenden GitHub-Anmeldedaten. Der GitHub-API-Zugriff kann den Remote lesen. Der erste Projekt-Commit wird auf dem bestehenden Initial-Commit aufgebaut.
+- Zu Beginn war das lokale `main` noch ein unveröffentlichter/unborn Branch und hatte keine lokale Referenz auf den Remote-Commit. `git fetch origin` scheiterte im lokalen Git-Transport an fehlenden GitHub-Anmeldedaten. Der GitHub-API-Zugriff kann den Remote lesen. Der veröffentlichte Projekt-Commit wurde auf dem bestehenden Initial-Commit aufgebaut; der lokale Commit hat eine separate Historie.
 - Vorhandene Dateien im Arbeitsordner waren ausschließlich die Projektdokumente sowie der leere Dokumentations-Unterordner `docs/etappen`; keine Soloist-Binärdatei, Schlüssel- oder Sitzungsdatei war vorhanden.
 - `README.md` beschreibt Zweck, aktuellen Nicht-Implementierungsstatus, Repository-Aufteilung, Branch-/Releaseablauf und die Trennung zwischen privater Quellcodeablage und Kodi-Updatequelle.
 - `LICENSE` enthält denselben GPL-2-Lizenztext wie der bestehende Remote-Blob; `README.md` legt für eigenständigen Projektquellcode `GPL-2.0-only` fest. Spotify-Binary und Marken sind davon ausgenommen.
@@ -58,8 +61,7 @@
 - Der erste Daemonstart lief noch über den Standard-Sink `librespot` und belegt allein kein isoliertes Kodi-Audio. Im späteren isolierten Test lief Soloist mit `PULSE_SINK=soloist_diag`; dessen Input lag auf Sink 2. Ein neuer RTP-Sender (Modul 17) verwendete `soloist_diag.monitor` und Port `23434`; der Standard blieb `librespot`. Das bestehende Modul 15/Port `23432` wurde nicht verändert.
 - Nach SIGINT an den von `ctl status` gemeldeten Soloist-PID meldete `./soloist ctl status -D data` `not running` und keine PID-Datei. Der kontrollierte Prozessstopp ist damit belegt; der exakte Prozess-Exitcode wurde nicht erfasst.
 - `paplay`, `pacat`, `parec`, `aplay` und `kodi-send` sind vorhanden; `ffmpeg`, `ss` und `netstat` fehlen. `kodi-send --help` bestätigt EventServer-Aktionen. Nach dem Test bleibt `librespot` Default-Sink; es gibt keine aktiven Sink-Inputs.
-- `/proc/net/udp*` zeigt SAP-Port 9875 und Kodi EventServer 9777 gebunden, vorhandenen RTP-Sender zum Zielport 23432 und Testport 23434 ohne Treffer. CoreELEC-librespot-Quellcode bestätigt `nc -lup 9875`, Sink `librespot` und RTP-Port 23432. Keine Prozesse zuordnen oder Module verändern; separaten Test-RTP-Port 23434 verwenden.
-- Beim isolierten Test lud PulseAudio `soloist_diag` mit Modul-ID 16 (48 kHz Stereo); `librespot` blieb Standard. Der RTP-Sender mit Modul-ID 17 nutzte Port 23434. Kodi/FFmpeg erkannte die CRLF-SDP-Datei; `/proc/net/udp` zeigte anschließend den lokalen Listener `127.0.0.1:23434`. `PlayMedia()` allein scheiterte zunächst. Das unter `/storage/.kodi/userdata/scripts/play_sdp.py` ausgeführte Kodi-Python-Skript rief `xbmc.Player().play()` erfolgreich auf. Nutzer meldete hörbaren Ton. Die tatsächliche Medienidentität und längere Stabilität sind nicht separat bestätigt.
+- `/pr…183 tokens truncated…Skript rief `xbmc.Player().play()` erfolgreich auf. Nutzer meldete hörbaren Ton. Die tatsächliche Medienidentität und längere Stabilität sind nicht separat bestätigt.
 - Bereinigung bestätigt: `pactl get-default-sink` blieb `librespot`; `pactl list short sinks/modules` zeigte danach nur den bestehenden Sink `librespot` und RTP-Modul 15 zu Port 23432. Die temporäre Skriptdatei wurde entfernt; Testmodule 16/17 sind entladen.
 - Der vorgesehene Ordner `/storage/.kodi/userdata/addon_data` existiert und ist beschreibbar/durchsuchbar. Eine temporäre Kopie des offiziellen Soloist-Binaries startete unter `/storage/.kodi/userdata/addon_data/service.soloist.native/diag/` mit `--version`; Binary und `diag`-Verzeichnis wurden anschließend entfernt. Das belegt Schreib- und Ausführungsfähigkeit im vorgesehenen Add-on-Datenpfad.
 - Die erste Archiv-/Binary-Kopie blieb auf dem Arbeits-Host unter `/tmp` und wurde dort nicht ausgeführt. Die separate CoreELEC-Probe lief aus `/tmp/soloist-diag.Qftvmy`; kein Binary wurde ins Projekt übernommen. Spotify veröffentlicht keine Prüfsumme; die SHA-256-Werte sind lokale Identifikatoren.
@@ -109,4 +111,4 @@ Lies zuerst `ziel.md`, `Analyse_Phase_1.md`, `Etappenplan.md`, `ETAPPENSTATUS.md
 ## Git-Stand
 
 - Commit und Push des vollständigen lokalen Projektstands wurden am 13. November 2026 ausdrücklich angewiesen.
-- Der lokale Branch und GitHub-Branch `main` sollen nach Abschluss dieses Vorgangs auf denselben Commit zeigen. Der lokale Git-Transport hat keine GitHub-Anmeldedaten; dafür wird die verbundene GitHub-Schnittstelle verwendet, mit dem Initial-Commit als Elterncommit.
+- Projekt-Snapshot vor dieser Statuskorrektur: lokaler Commit `0ae0074ff97da2baf5bf9c598331f873493e6c62` und GitHub-Commit `0bf6696bc321b52c8eb8206bd7f1ad6774f326c7` hatten denselben Projektbaum `1058555f76cf3a08e8432cd8816e6a8579ce1548`. Der GitHub-Commit hat den Elterncommit `1a8a433ec3ff654da3b4250bf9086c0bea65ab66`; der lokale Commit nicht. Eine nachfolgende Statuskorrektur hält diese Abweichung fest. Die GitHub-Veröffentlichung wurde über die verbundene GitHub-Schnittstelle ausgeführt, weil `git fetch origin` an fehlenden Transport-Anmeldedaten scheiterte. Vor dem nächsten Git-Push muss die lokale Branch-Historie mit GitHub abgeglichen werden.
