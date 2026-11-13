@@ -1,0 +1,24 @@
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.venv/
+
+# Lokale Build- und Kodi-Artefakte
+/build/
+/dist/
+*.zip
+
+# Spotify-Laufzeitdateien und Geheimnisse
+soloist
+*.tar.gz
+.env
+.env.*
+/.secrets/
+**/soloist/data/
+**/soloist/cache/
+**/soloist/runtime/
+**/addon_data/
+*.log

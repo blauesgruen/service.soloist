@@ -1,0 +1,197 @@
+# Etappenplan – Kodi Soloist Native
+
+## Ziel
+
+Ein Kodi-Service-Add-on für Spotify Soloist, dessen Installation, Einrichtung und Bedienung über Kodi erfolgen. Android ist ausgeschlossen. Unterstützt werden nur Systeme, auf denen Soloist nativ lauffähig ist und die Audioausgabe zuverlässig an Kodi übergeben werden kann.
+
+Die Plattformliste ist zunächst eine Kandidatenliste. Ein System gilt erst dann als unterstützt, wenn seine Etappen-Gates bestanden und die Ergebnisse dokumentiert sind.
+
+## Feste Vorgaben
+
+- Kein Docker. Die Vorgabe aus ziel.md bleibt maßgeblich, solange sie nicht ausdrücklich geändert wird.
+- Das Spotify-Soloist-Binary wird zur Laufzeit direkt von Spotify bezogen und nicht in Quellcode, Kodi-ZIP oder Repository-Artefakte aufgenommen.
+- Keine Änderungen an CoreELEC-/LibreELEC-Systemdateien und keine manuelle Paketinstallation.
+- Jede dauerhafte Nutzereinrichtung ist über Kodi möglich.
+- Keine Plattform wird aufgrund ähnlicher Architektur als kompatibel angenommen.
+- Keine Aussage „unterstützt“, bevor die konkrete Kodi-/OS-/Architektur-/Audio-Kombination geprüft wurde.
+
+## Plattformkandidaten
+
+| Plattform | Soloist-Artefakt laut Spotify | Einstufung |
+|---|---|---|
+| Linux AArch64 | vorhanden | Kandidat: CoreELEC, LibreELEC und allgemeines Linux; ABI und Audio je Ziel prüfen |
+| Linux ARM32 / ARMv7 | vorhanden | Kandidat; nur aufnehmen, wenn Kodi-Zielgeräte und Audioweg nachgewiesen sind |
+| Linux x86-64 | vorhanden | Kandidat; generisches Linux mit Kodi prüfen |
+| macOS Apple Silicon | vorhanden | bedingter Kandidat; eigener Core-Audio-zu-Kodi-Weg erforderlich |
+| Windows x86-64 | vorhanden | bedingter Kandidat; eigener WASAPI-zu-Kodi-Weg erforderlich |
+| Android | kein offizielles Soloist-Artefakt in der geprüften Downloadliste | ausgeschlossen |
+
+Eine Architekturdatei allein belegt keine Kodi- oder Audio-Kompatibilität. CoreELEC und LibreELEC sind getrennte Testziele, auch wenn beide dieselbe ARM64-Soloist-Datei verwenden können.
+
+## Etappen
+
+### Etappe 0 – Projekt- und Repository-Grundlage
+
+**Ziel:** Arbeitsgrundlage und privates GitHub-Repository herstellen.
+
+**Arbeiten:**
+- Lokales Git-Projekt im vorhandenen Ordner Soloist einrichten.
+- Privates GitHub-Repository mit passendem Namen und Standardbranch anlegen und verbinden.
+- Dokumente und später Add-on-Code von generierten ZIPs, Schlüsseln, Sitzung und Soloist-Binary trennen.
+- Minimale Struktur, Lizenzentscheidung und Branch-/Releaseablauf festlegen.
+
+**Abnahmekriterien:**
+- Lokales Projekt und privates Remote sind erreichbar.
+- Es liegen keine Spotify-Geheimnisse, Sitzungsdaten oder Binärdownloads im Repository.
+- Noch keine Laufzeit- oder Audiofunktion wird als implementiert behauptet.
+
+**Status:** abgeschlossen am 12. November 2026. Das private Repository `blauesgruen/service.soloist` war bereits angelegt und ist über die GitHub-Verbindung erreichbar. Der lokale Ordner wurde als Git-Projekt auf `main` eingerichtet und mit `origin` verbunden. Es wurde nichts committet oder gepusht.
+
+### Etappe 1 – Plattform- und Machbarkeitsprüfung
+
+**Ziel:** Verbindliche Support-Matrix und Architekturentscheidung erstellen, bevor umfangreiche Implementierung beginnt.
+
+**Arbeiten:**
+- Für jedes Ziel OS, Kodi-Version, CPU-Architektur, Audio-API, verfügbare Kodi-/Systemabhängigkeiten und Installationsweg festhalten.
+- Offizielle Soloist-Downloads je Architektur prüfen: Archivpfade, ELF-/Executable-Format, ABI, dynamische Bibliotheken und Startverhalten.
+- Pro Plattform Soloist-Prozess, Datenpfad, Schreib-/Ausführungsrechte und Shutdown prüfen.
+- Für Linux PulseAudio/RTP/SDP zu Kodi untersuchen; für macOS Core Audio und Windows WASAPI jeweils einen separaten Weg bewerten.
+- Spotify-WebSocket, Authentifizierung, Schlüsselverwendung und Lizenz-/Weitergabebedingungen gegen die aktuelle Dokumentation prüfen.
+- Pro Kombination ein Ergebnis festlegen: unterstützt, bedingt unterstützt oder ausgeschlossen.
+
+**Abnahmekriterien:**
+- ABI- und Audio-Proof für jedes als unterstützt geplante Ziel liegt vor.
+- Abhängigkeiten können ohne Systemänderung und vollständig über Kodi bereitgestellt werden.
+- Für jede nicht geprüfte Kombination ist die Lücke ausdrücklich notiert.
+- Architekturentscheidung und verbleibende Risiken sind in Analyse_Phase_1.md und der Support-Matrix nachvollziehbar.
+
+**Gate:** Wenn Prozessstart, sicherer Datenpfad oder Kodi-Audioübergabe auf einem Ziel nicht möglich ist, wird dieses Ziel nicht in die Implementierung als unterstützt aufgenommen. Eine Änderung der festen Vorgaben braucht eine ausdrückliche Nutzerentscheidung.
+
+**Status:** abgeschlossen am 13. November 2026 für die Machbarkeitsprüfung des konkreten Ziels CoreELEC 22.0-Piers RC1 / Kodi 22 RC1 / Odroid N2+ / AArch64. ABI-/Prozessstart, gespeicherte Anmeldung nach Neustart, beschreib- und ausführbarer Kodi-Add-on-Datenpfad, kontrollierter Shutdown und ein erster hörbarer 48-kHz-RTP/SDP-Audioweg wurden auf dem Zielgerät nachgewiesen. Das ist eine Freigabe, Etappe 2 für dieses Ziel zu beginnen, keine Endnutzer-Supportfreigabe. Andere Plattformkandidaten bleiben ungeprüft und außerhalb des ersten Implementierungsziels.
+
+### Etappe 2 – Kodi-Add-on-Skelett und API-Verträge
+
+**Ziel:** Auf jeder freigegebenen Plattform ein installierbares, leeres Service-Add-on starten und sauber beenden.
+
+**Arbeiten:**
+- addon.xml, Service-Einstiegspunkt, Script-Menü, Einstellungen und Sprachdateien anlegen.
+- Kodi-Abbruchsignal, Add-on-Datenpfad und Plattform-/Kodi-Metadaten anbinden.
+- Test-Stubs für Kodi-APIs und minimale Strukturprüfungen ergänzen.
+
+**Abnahmekriterien:**
+- Kodi installiert das ZIP ohne Fehlermeldung.
+- Der Service startet einmal, zeigt eine einfache Statusansicht und beendet sich beim Kodi-Shutdown.
+- Add-on-ID und Ordnerstruktur sind stabil; keine Soloist-Funktion wird vorgetäuscht.
+
+### Etappe 3 – Soloist-Laufzeit, Schlüssel und Prozesslebenszyklus
+
+**Ziel:** Soloist kontrolliert beziehen, konfigurieren, starten, überwachen und stoppen.
+
+**Arbeiten:**
+- Download nur aus der offiziellen Quelle mit TLS-Prüfung.
+- Archivpfade, Größe, Dateitypen und Zielarchitektur validieren.
+- API-Schlüssel in Kodi erfassen, restriktiv speichern, nie loggen und Prozessargument-Risiko dokumentieren.
+- Daten- und Cachepfade über Kodi-APIs setzen; Prozess eindeutig besitzen und kontrolliert beenden.
+- Fehler und Zustände für fehlende Bibliotheken, falsche Architektur, Schreibfehler und unerwartetes Ende abbilden.
+
+**Abnahmekriterien:**
+- Kein Parallelstart, kein Beenden fremder Prozesse, kein Schlüssel in Logs.
+- Downloadfehler lassen eine vorhandene funktionsfähige Version unbeschädigt.
+- Start, Stop und Neustart sind für jede freigegebene Plattform praktisch geprüft.
+
+### Etappe 4 – WebSocket und Spotify-Steuerung
+
+**Ziel:** Lokale Soloist-API sicher anbinden und Zustände modellieren.
+
+**Arbeiten:**
+- Loopback-Bindung verlangen, dynamischen Port aus Laufzeitdateien lesen und API-Erreichbarkeit prüfen.
+- Nachrichten validieren, Verbindung wiederherstellen und blockierende Kodi-Threads vermeiden.
+- Auth-, Geräte-, Track-, Wiedergabe-, Positions- und Lautstärkezustände abbilden.
+- Play, Pause, Next, Previous, Seek, Volume, Activate und Deactivate entsprechend den tatsächlich verfügbaren Aktionen steuern.
+
+**Abnahmekriterien:**
+- Unbekannte oder fehlerhafte Nachrichten führen nicht zum Serviceabsturz.
+- Zustand bleibt nach Reconnect konsistent.
+- Tests belegen, dass Kodi- und Soloist-Ereignisse keine Rückkopplungsschleifen erzeugen.
+
+### Etappe 5 – Audio und Kodi-Player
+
+**Ziel:** Spotify-Ton, Metadaten und Bedienung in Kodi integrieren.
+
+**Arbeiten:**
+- Je freigegebener Plattform den in Etappe 1 belegten Audioadapter umsetzen.
+- Linux: PulseAudio-Sink und lokaler RTP-/SDP-Weg testen und implementieren, falls der Proof erfolgreich war.
+- macOS/Windows: eigene Audioadapter nur für Plattformen bauen, deren Kodi-Übergabe nachgewiesen wurde.
+- Kodi-ListItem/InfoTag, Cover, Fortschritt, Status und Fernbedienungsaktionen anbinden.
+- Konfliktregeln für Kodi-Video/-Musik und Spotify sowie Stop-/Freigabeverhalten umsetzen.
+
+**Abnahmekriterien:**
+- Audio ist stabil und ohne dauerhafte Änderung der System-Audiokonfiguration hörbar.
+- Pause, Fortsetzen, Trackwechsel und Kodi-Shutdown funktionieren.
+- HDMI-/Gerätewechsel, parallele Wiedergabe und Rückkopplungstests sind protokolliert.
+
+### Etappe 6 – Kodi-Bedienung und Diagnose
+
+**Ziel:** Einrichtung und Wartung vollständig über Kodi bedienbar machen.
+
+**Arbeiten:**
+- Einrichtungsassistent, Status, Verbindungsverwaltung, Einstellungen und Diagnoseansicht erstellen.
+- Deutsch und Englisch pflegen.
+- Schlüssel, Sitzungsreset, Updatezustand und Logexport sicher behandeln.
+- Fehler verständlich anzeigen und technische Details redigiert protokollieren.
+
+**Abnahmekriterien:**
+- Erstinstallation und erneute Kopplung funktionieren ohne Terminal.
+- Fehler führen zu konkreten Hinweisen statt allgemeiner Meldung.
+- Exportierte Diagnose enthält keine Schlüssel oder Sitzungsdaten.
+
+### Etappe 7 – Updates, Packaging und Veröffentlichungsvorbereitung
+
+**Ziel:** Sichere Soloist-Aktualisierung und reproduzierbare Kodi-Artefakte bereitstellen.
+
+**Arbeiten:**
+- Soloist-Builddatum und Exit-Code 10 auswerten; Updatequelle und Prüfsummen nur entsprechend belegter Spotify-Metadaten verwenden.
+- Download, Extraktion, Architekturprüfung, atomaren Austausch und Rollback testen.
+- Reproduzierbares Kodi-ZIP und Kodi-Repository-Metadaten bauen.
+- Privates GitHub-Quellrepository von der für Kodi erreichbaren Updatequelle trennen.
+- Changelog, Installations-, Nutzungs-, Lizenz- und Wartungsdokumentation fertigstellen.
+
+**Abnahmekriterien:**
+- ZIP enthält weder Soloist-Binary noch Nutzerschlüssel oder Sitzungen.
+- Defekte/abgebrochene Updates lassen die letzte gültige Installation erhalten.
+- Kodi-Repository-Updates werden nur dann als verfügbar bezeichnet, wenn Kodi den Endpunkt tatsächlich ohne private GitHub-Anmeldung erreicht.
+
+### Etappe 8 – Systemtests und Supportfreigabe
+
+**Ziel:** Nur nachgewiesene Plattformen freigeben.
+
+**Arbeiten:**
+- Unit- und Strukturtests, Add-on-ZIP-Prüfung sowie vollständige Installations- und Updatepfade ausführen.
+- Pro Plattform die Hardware-/Betriebssystem-Testmatrix aus ziel.md durchführen.
+- Bestehendes librespot unangetastet lassen und Koexistenz testen.
+- Offene Probleme, Versionsgrenzen und nicht getestete Geräte dokumentieren.
+
+**Abnahmekriterien:**
+- Jedes Supportlabel verweist auf bestandene Tests für Kodi-Version, Betriebssystem, Architektur und Audioweg.
+- Nicht getestete Plattformen bleiben als Kandidat oder ausgeschlossen gekennzeichnet.
+- Freigabe erfolgt erst nach expliziter Nutzerentscheidung.
+
+## Frisches Context-Fenster: verbindliches Übergabeprotokoll
+
+Jede Etappe wird in einem eigenen Context-Fenster bearbeitet. Keine Etappe wird parallel begonnen.
+
+**Zu Beginn einer Etappe:**
+1. ziel.md, CODING_RULES.md, Etappenplan.md und ETAPPENSTATUS.md vollständig lesen.
+2. Den im Status genannten letzten Stand im Code, in Dateien und Tests selbst verifizieren.
+3. Vor Codeänderungen die betroffenen vorhandenen Tests und ihre Assertions lesen.
+4. Nur die aktive Etappe bearbeiten; offene Punkte anderer Etappen lediglich dokumentieren.
+
+**Am Ende einer Etappe:**
+1. ETAPPENSTATUS.md aktualisieren: Etappe, Ergebnis, geänderte Dateien, ausgeführte Prüfungen mit Status, offene Punkte und nächste Etappe.
+2. Fakten, Annahmen und ungeprüfte Bereiche trennen.
+3. Einen kopierfertigen Startauftrag für das nächste Context-Fenster in den Status aufnehmen.
+4. Die nächste Etappe erst in einem neuen Context-Fenster starten.
+
+## Vorarbeit und aktueller Stand
+
+Die Spezifikation ziel.md sowie offizielle Spotify-/Kodi-Dokumentation und die Referenzprojekte wurden gelesen. Ein erster Bericht liegt in Analyse_Phase_1.md. Er belegt keine Zielhardware- oder Plattformtests. Das offizielle Binary konnte in der bisherigen Arbeitsumgebung nicht statisch analysiert werden. Es wurde noch kein Add-on-Code und kein Git-Repository eingerichtet.
