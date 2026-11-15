@@ -42,6 +42,11 @@ class AddonStructureTests(unittest.TestCase):
         self.assertEqual("linux", manifest.findtext(
             "extension[@point='xbmc.addon.metadata']/platform"
         ))
+        assets = manifest.find("extension[@point='xbmc.addon.metadata']/assets")
+        self.assertEqual("icon.png", assets.findtext("icon"))
+        self.assertEqual("fanart.png", assets.findtext("fanart"))
+        self.assertTrue((ADDON_DIR / "icon.png").is_file())
+        self.assertTrue((ADDON_DIR / "fanart.png").is_file())
         python_import = manifest.find("requires/import[@addon='xbmc.python']")
         self.assertIsNotNone(python_import)
         self.assertEqual("3.0.0", python_import.attrib["version"])
@@ -52,8 +57,18 @@ class AddonStructureTests(unittest.TestCase):
         self.assertEqual("service.soloist.native", settings.find("section").attrib["id"])
         self.assertEqual(
             "show_startup_notification",
-            settings.find(".//setting").attrib["id"],
+            settings.find(".//setting[@id='show_startup_notification']").attrib["id"],
         )
+        self.assertIsNotNone(settings.find(".//setting[@id='device_name']"))
+        control_menu = settings.find(".//setting[@id='open_control_menu']")
+        self.assertEqual("action", control_menu.attrib["type"])
+        self.assertEqual("32036", control_menu.attrib["label"])
+        self.assertEqual("button", control_menu.find("control").attrib["type"])
+        self.assertEqual("action", control_menu.find("control").attrib["format"])
+        self.assertEqual(
+            "RunAddon(service.soloist.native)", control_menu.findtext("control/data")
+        )
+        self.assertEqual("true", control_menu.findtext("control/close"))
 
         for language in ("de_de", "en_gb"):
             catalogue = (
@@ -65,8 +80,10 @@ class AddonStructureTests(unittest.TestCase):
             )
             self.assertTrue(catalogue.is_file(), str(catalogue))
             self.assertIn('msgctxt "#32003"', catalogue.read_text(encoding="utf-8"))
+            self.assertIn('msgctxt "#32036"', catalogue.read_text(encoding="utf-8"))
 
     def test_service_uses_kodi_profile_and_shutdown_signal(self):
+        xbmcvfs.translated_paths.clear()
         service.run_service()
 
         self.assertEqual(
@@ -82,7 +99,7 @@ class AddonStructureTests(unittest.TestCase):
     def test_script_menu_opens_status_dialog(self):
         menu.show_status()
         self.assertEqual(
-            [("localized:32002", "localized:32003")], xbmcgui.dialogs
+            [("localized:32002", "localized:32014\nlocalized:32013")], xbmcgui.dialogs
         )
 
 

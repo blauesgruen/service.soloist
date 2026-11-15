@@ -2,6 +2,7 @@
 
 LOGERROR = 4
 LOGINFO = 1
+LOGDEBUG = 0
 logged_messages = []
 
 
@@ -20,3 +21,36 @@ class Monitor:
 
 def log(message, level=LOGINFO):
     logged_messages.append((message, level))
+
+
+def executeJSONRPC(command):
+    return '{"jsonrpc":"2.0","result":{"canseek":false},"id":1}'
+
+
+class Player:
+    def __init__(self):
+        self.playing = False
+        self.played = []
+        self.updated = []
+
+    def isPlaying(self):
+        return self.playing
+
+    def getTime(self):
+        return 0.0
+
+    def getTotalTime(self):
+        return 0.0
+
+    def play(self, item, listitem=None):
+        self.playing = True
+        self.played.append((item, listitem))
+
+    def updateInfoTag(self, item):
+        self.updated.append(item)
+
+    def pause(self):
+        pass
+
+    def stop(self):
+        self.playing = False

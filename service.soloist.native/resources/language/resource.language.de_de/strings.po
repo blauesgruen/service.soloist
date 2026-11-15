@@ -1,6 +1,6 @@
 msgid ""
 msgstr ""
-"Project-Id-Version: Kodi Soloist Native 0.1.0\n"
+"Project-Id-Version: Kodi Soloist Native 0.3.9\n"
 "Language: de_DE\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
@@ -10,16 +10,16 @@ msgid "Kodi Soloist Native"
 msgstr "Kodi Soloist Native"
 
 msgctxt "#32001"
-msgid "The service skeleton is running. Spotify is not started."
-msgstr "Das Service-Grundgerüst läuft. Spotify wurde nicht gestartet."
+msgid "Kodi service is running. Soloist starts only when requested."
+msgstr "Der Kodi-Service läuft. Soloist startet erst nach Ihrer Auswahl."
 
 msgctxt "#32002"
 msgid "Project status"
 msgstr "Projektstatus"
 
 msgctxt "#32003"
-msgid "The add-on skeleton is installed. Spotify runtime and audio features are not implemented."
-msgstr "Das Add-on-Grundgerüst ist installiert. Soloist-Laufzeit und Audiofunktionen sind noch nicht implementiert."
+msgid "Soloist playback is routed to Kodi with track metadata. Target-device testing is still open."
+msgstr "Soloist-Wiedergabe wird mit Titelinformationen an Kodi übergeben. Die Zielgeräteprüfung steht noch aus."
 
 msgctxt "#32004"
 msgid "General"
@@ -32,3 +32,139 @@ msgstr "Beim Start eine Benachrichtigung anzeigen"
 msgctxt "#32006"
 msgid "Shows a brief status message after Kodi starts the service."
 msgstr "Zeigt eine kurze Statusmeldung, nachdem Kodi den Service gestartet hat."
+
+msgctxt "#32007"
+msgid "Soloist starten / einrichten"
+msgstr "Soloist starten / einrichten"
+
+msgctxt "#32008"
+msgid "Spotify-Connect-Gerätename"
+msgstr "Spotify-Connect-Gerätename"
+
+msgctxt "#32009"
+msgid "Gespeicherten API-Schlüssel löschen?"
+msgstr "Gespeicherten API-Schlüssel löschen?"
+
+msgctxt "#32010"
+msgid "Spotify Soloist API-Schlüssel eingeben"
+msgstr "Spotify Soloist API-Schlüssel eingeben"
+
+msgctxt "#32011"
+msgid "API-Schlüssel wurde sicher gespeichert."
+msgstr "API-Schlüssel wurde sicher gespeichert."
+
+msgctxt "#32012"
+msgid "Soloist fehlt. Möchten Sie das offizielle Spotify-ARM64-Binary laden?"
+msgstr "Soloist fehlt. Möchten Sie das offizielle Spotify-ARM64-Binary laden?"
+
+msgctxt "#32013"
+msgid "API-Schlüssel fehlt. Bitte geben Sie ihn zuerst ein."
+msgstr "API-Schlüssel fehlt. Bitte geben Sie ihn zuerst ein."
+
+msgctxt "#32014"
+msgid "Soloist-Laufzeit ist noch nicht installiert."
+msgstr "Soloist-Laufzeit ist noch nicht installiert."
+
+msgctxt "#32015"
+msgid "Soloist-Laufzeit ist installiert."
+msgstr "Soloist-Laufzeit ist installiert."
+
+msgctxt "#32016"
+msgid "API-Schlüssel ist eingerichtet."
+msgstr "API-Schlüssel ist eingerichtet."
+
+msgctxt "#32017"
+msgid "Soloist wurde gestartet."
+msgstr "Soloist wurde gestartet."
+
+msgctxt "#32018"
+msgid "Soloist läuft bereits."
+msgstr "Soloist läuft bereits."
+
+msgctxt "#32019"
+msgid "Soloist wurde beendet."
+msgstr "Soloist wurde beendet."
+
+msgctxt "#32020"
+msgid "Soloist läuft nicht."
+msgstr "Soloist läuft nicht."
+
+msgctxt "#32021"
+msgid "Soloist-Binary fehlt oder ist nicht ausführbar."
+msgstr "Soloist-Binary fehlt oder ist nicht ausführbar."
+
+msgctxt "#32022"
+msgid "Gerätename oder API-Schlüssel fehlt."
+msgstr "Gerätename oder API-Schlüssel fehlt."
+
+msgctxt "#32023"
+msgid "Download oder Prüfung des Soloist-Binaries ist fehlgeschlagen."
+msgstr "Download oder Prüfung des Soloist-Binaries ist fehlgeschlagen."
+
+msgctxt "#32024"
+msgid "Soloist konnte nicht gestartet werden. Details stehen im Kodi-Log."
+msgstr "Soloist konnte nicht gestartet werden. Details stehen im Kodi-Log."
+
+msgctxt "#32025"
+msgid "Download wurde nicht freigegeben."
+msgstr "Download wurde nicht freigegeben."
+
+msgctxt "#32026"
+msgid "Der Service hat die Anfrage nicht verarbeitet."
+msgstr "Der Service hat die Anfrage nicht verarbeitet."
+
+msgctxt "#32027"
+msgid "API-Schlüssel konnte nicht gespeichert werden."
+msgstr "API-Schlüssel konnte nicht gespeichert werden."
+
+msgctxt "#32028"
+msgid "Laden"
+msgstr "Laden"
+
+msgctxt "#32029"
+msgid "Abbrechen"
+msgstr "Abbrechen"
+
+msgctxt "#32030"
+msgid "Zeitüberschreitung. Prüfen Sie den Service-Status."
+msgstr "Zeitüberschreitung. Prüfen Sie den Service-Status."
+
+msgctxt "#32031"
+msgid "Soloist beenden"
+msgstr "Soloist beenden"
+
+msgctxt "#32032"
+msgid "API-Schlüssel ändern"
+msgstr "API-Schlüssel ändern"
+
+msgctxt "#32033"
+msgid "API-Schlüssel löschen"
+msgstr "API-Schlüssel löschen"
+
+msgctxt "#32034"
+msgid "API-Schlüssel wurde gelöscht."
+msgstr "API-Schlüssel wurde gelöscht."
+
+msgctxt "#32035"
+msgid "PulseAudio-RTP konnte nicht eingerichtet werden."
+msgstr "PulseAudio-RTP konnte nicht eingerichtet werden."
+
+msgctxt "#32036"
+msgid "Open Soloist control menu"
+msgstr "Soloist-Steuerungsmenü öffnen"
+
+msgctxt "#32037"
+msgid "Play / pause"
+msgstr "Wiedergabe / Pause"
+
+msgctxt "#32038"
+msgid "Previous track"
+msgstr "Vorheriger Titel"
+
+msgctxt "#32039"
+msgid "The playback command was queued for Soloist."
+msgstr "Der Wiedergabebefehl wurde an Soloist übergeben."
+
+msgctxt "#32040"
+msgid "Next track"
+msgstr "Nächster Titel"

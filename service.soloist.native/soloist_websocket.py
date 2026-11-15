@@ -1,0 +1,283 @@
+"""Small loopback-only WebSocket client for Soloist's JSON API."""
+
+import base64
+import hashlib
+import json
+import os
+import queue
+import socket
+import struct
+import threading
+
+
+MAX_FRAME_BYTES = 1024 * 1024
+MAX_HANDSHAKE_BYTES = 16 * 1024
+WEBSOCKET_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
+
+
+class SoloistWebSocket:
+    def __init__(self, data_dir, logger):
+        self.data_dir = data_dir
+        self.logger = logger
+        self.events = queue.Queue(maxsize=200)
+        self.commands = queue.Queue(maxsize=100)
+        self.stop_event = threading.Event()
+        self.thread = None
+
+    def start(self):
+        if self.thread is not None and self.thread.is_alive():
+            return
+        for event_queue in (self.events, self.commands):
+            while True:
+                try:
+                    event_queue.get_nowait()
+                except queue.Empty:
+                    break
+        self.stop_event.clear()
+        self.thread = threading.Thread(
+            target=self._run,
+            name="soloist-websocket",
+            daemon=True,
+        )
+        self.thread.start()
+
+    def stop(self, timeout=3):
+        self.stop_event.set()
+        if self.thread is not None:
+            self.thread.join(timeout=timeout)
+            if not self.thread.is_alive():
+                self.thread = None
+        if self.thread is None:
+            for event_queue in (self.events, self.commands):
+                while True:
+                    try:
+                        event_queue.get_nowait()
+                    except queue.Empty:
+                        break
+
+    def send_command(self, command, **fields):
+        if not isinstance(command, str) or not command:
+            return False
+        message = {"type": "command", "command": command}
+        message.update(fields)
+        try:
+            self.commands.put_nowait(message)
+            return True
+        except queue.Full:
+            self.logger("Soloist-WebSocket-Befehlswarteschlange ist voll")
+            return False
+
+    def get_event(self):
+        try:
+            return self.events.get_nowait()
+        except queue.Empty:
+            return None
+
+    def _endpoint(self):
+        try:
+            with open(
+                os.path.join(self.data_dir, "ws.addr"), "r", encoding="ascii"
+            ) as address_file:
+                address = address_file.read(128).strip()
+            with open(os.path.join(self.data_dir, "ws.port"), "r", encoding="ascii") as port_file:
+                port_text = port_file.read(16).strip()
+            port = int(port_text)
+        except (OSError, UnicodeError, ValueError):
+            return None
+        if address not in ("127.0.0.1", "::1", "localhost") or not 1 <= port <= 65535:
+            self.logger("Soloist-WebSocket-Endpunkt ist nicht auf Loopback gebunden")
+            return None
+        return address, port
+
+    @staticmethod
+    def _receive_exact(connection, size):
+        chunks = []
+        remaining = size
+        while remaining:
+            chunk = connection.recv(remaining)
+            if not chunk:
+                raise ConnectionError("WebSocket closed")
+            chunks.append(chunk)
+            remaining -= len(chunk)
+        return b"".join(chunks)
+
+    @classmethod
+    def _handshake(cls, connection, host, port):
+        key = base64.b64encode(os.urandom(16)).decode("ascii")
+        request = (
+            "GET / HTTP/1.1\r\n"
+            "Host: {}:{}\r\n"
+            "Upgrade: websocket\r\n"
+            "Connection: Upgrade\r\n"
+            "Sec-WebSocket-Key: {}\r\n"
+            "Sec-WebSocket-Version: 13\r\n\r\n"
+        ).format(host, port, key).encode("ascii")
+        connection.sendall(request)
+        response = bytearray()
+        while not response.endswith(b"\r\n\r\n"):
+            chunk = connection.recv(1)
+            if not chunk or len(response) >= MAX_HANDSHAKE_BYTES:
+                raise ConnectionError("Invalid WebSocket handshake")
+            response.extend(chunk)
+        lines = response.decode("latin-1").split("\r\n")
+        if not lines or " 101 " not in lines[0]:
+            raise ConnectionError("WebSocket upgrade rejected")
+        headers = {}
+        for line in lines[1:]:
+            if ":" in line:
+                name, value = line.split(":", 1)
+                headers[name.strip().lower()] = value.strip()
+        expected = base64.b64encode(
+            hashlib.sha1((key + WEBSOCKET_GUID).encode("ascii")).digest()
+        ).decode("ascii")
+        if headers.get("sec-websocket-accept") != expected:
+            raise ConnectionError("Invalid WebSocket accept header")
+
+    @classmethod
+    def _send_frame(cls, connection, payload, opcode=1):
+        payload = payload.encode("utf-8") if isinstance(payload, str) else payload
+        if len(payload) > MAX_FRAME_BYTES:
+            raise ValueError("WebSocket message is too large")
+        mask = os.urandom(4)
+        length = len(payload)
+        header = bytearray((0x80 | opcode,))
+        if length < 126:
+            header.append(0x80 | length)
+        elif length < 65536:
+            header.append(0x80 | 126)
+            header.extend(struct.pack("!H", length))
+        else:
+            header.append(0x80 | 127)
+            header.extend(struct.pack("!Q", length))
+        masked = bytes(value ^ mask[index % 4] for index, value in enumerate(payload))
+        connection.sendall(bytes(header) + mask + masked)
+
+    @classmethod
+    def _receive_frame(cls, connection):
+        first, second = cls._receive_exact(connection, 2)
+        final = bool(first & 0x80)
+        opcode = first & 0x0F
+        masked = bool(second & 0x80)
+        length = second & 0x7F
+        if length == 126:
+            length = struct.unpack("!H", cls._receive_exact(connection, 2))[0]
+        elif length == 127:
+            length = struct.unpack("!Q", cls._receive_exact(connection, 8))[0]
+        if length > MAX_FRAME_BYTES:
+            raise ValueError("WebSocket frame is too large")
+        if opcode >= 0x8 and (not final or length > 125):
+            raise ValueError("Invalid WebSocket control frame")
+        mask = cls._receive_exact(connection, 4) if masked else None
+        payload = cls._receive_exact(connection, length)
+        if mask:
+            payload = bytes(value ^ mask[index % 4] for index, value in enumerate(payload))
+        return opcode, payload, final
+
+    @classmethod
+    def _receive_message(cls, connection):
+        opcode, payload, final = cls._receive_frame(connection)
+        if opcode in (0x8, 0x9, 0xA):
+            return opcode, payload
+        if opcode not in (0x1, 0x2):
+            raise ValueError("Invalid WebSocket data opcode")
+        if final:
+            return opcode, payload
+
+        fragments = [payload]
+        total_size = len(payload)
+        while True:
+            next_opcode, fragment, final = cls._receive_frame(connection)
+            if next_opcode == 0x8:
+                return next_opcode, fragment
+            if next_opcode == 0x9:
+                cls._send_frame(connection, fragment, opcode=0xA)
+                continue
+            if next_opcode == 0xA:
+                continue
+            if next_opcode != 0x0:
+                raise ValueError("Invalid WebSocket continuation frame")
+            total_size += len(fragment)
+            if total_size > MAX_FRAME_BYTES:
+                raise ValueError("WebSocket message is too large")
+            fragments.append(fragment)
+            if final:
+                return opcode, b"".join(fragments)
+
+    def _queue_event(self, event):
+        if not isinstance(event, dict) or not isinstance(event.get("type"), str):
+            return
+        try:
+            self.events.put_nowait(event)
+        except queue.Full:
+            try:
+                self.events.get_nowait()
+            except queue.Empty:
+                pass
+            try:
+                self.events.put_nowait(event)
+            except queue.Full:
+                pass
+
+    def _run(self):
+        retry_delay = 1
+        while not self.stop_event.is_set():
+            endpoint = self._endpoint()
+            if endpoint is None:
+                self.stop_event.wait(retry_delay)
+                continue
+            connection = None
+            try:
+                host, port = endpoint
+                connection = socket.create_connection((host, port), timeout=3)
+                connection.settimeout(0.5)
+                self._handshake(connection, host, port)
+                self._send_frame(
+                    connection,
+                    json.dumps({"type": "command", "command": "get_auth_state"}),
+                )
+                self._send_frame(
+                    connection,
+                    json.dumps({"type": "command", "command": "get_state"}),
+                )
+                retry_delay = 1
+                while not self.stop_event.is_set():
+                    while True:
+                        try:
+                            command = self.commands.get_nowait()
+                        except queue.Empty:
+                            break
+                        self._send_frame(connection, json.dumps(command, separators=(",", ":")))
+                    try:
+                        opcode, payload = self._receive_message(connection)
+                    except socket.timeout:
+                        continue
+                    if opcode == 0x8:
+                        break
+                    if opcode == 0x9:
+                        self._send_frame(connection, payload, opcode=0xA)
+                        continue
+                    if opcode != 0x1:
+                        continue
+                    try:
+                        self._queue_event(json.loads(payload.decode("utf-8")))
+                    except (UnicodeError, ValueError):
+                        self.logger("Soloist-WebSocket-Nachricht ist ungültig")
+            except (OSError, ConnectionError, ValueError) as error:
+                if not self.stop_event.is_set():
+                    detail = " ".join(
+                        char for char in str(error) if char.isprintable()
+                    )[:120]
+                    message = "Soloist-WebSocket getrennt ({})".format(
+                        type(error).__name__
+                    )
+                    if detail:
+                        message += ": {}".format(detail)
+                    self.logger(message)
+            finally:
+                if connection is not None:
+                    try:
+                        connection.close()
+                    except OSError:
+                        pass
+            self.stop_event.wait(retry_delay)
+            retry_delay = min(retry_delay * 2, 15)

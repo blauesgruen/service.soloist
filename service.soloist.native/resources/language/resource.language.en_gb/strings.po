@@ -1,6 +1,6 @@
 msgid ""
 msgstr ""
-"Project-Id-Version: Kodi Soloist Native 0.1.0\n"
+"Project-Id-Version: Kodi Soloist Native 0.3.9\n"
 "Language: en_GB\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
@@ -10,16 +10,16 @@ msgid "Kodi Soloist Native"
 msgstr "Kodi Soloist Native"
 
 msgctxt "#32001"
-msgid "The service skeleton is running. Spotify is not started."
-msgstr "The service skeleton is running. Spotify is not started."
+msgid "Kodi service is running. Soloist starts only when requested."
+msgstr "Kodi service is running. Soloist starts only when requested."
 
 msgctxt "#32002"
 msgid "Project status"
 msgstr "Project status"
 
 msgctxt "#32003"
-msgid "The add-on skeleton is installed. Spotify runtime and audio features are not implemented."
-msgstr "The add-on skeleton is installed. Spotify runtime and audio features are not implemented."
+msgid "Soloist playback is routed to Kodi with track metadata. Target-device testing is still open."
+msgstr "Soloist playback is routed to Kodi with track metadata. Target-device testing is still open."
 
 msgctxt "#32004"
 msgid "General"
@@ -32,3 +32,139 @@ msgstr "Show a notification when the service starts"
 msgctxt "#32006"
 msgid "Shows a brief status message after Kodi starts the service."
 msgstr "Shows a brief status message after Kodi starts the service."
+
+msgctxt "#32007"
+msgid "Start / set up Soloist"
+msgstr "Start / set up Soloist"
+
+msgctxt "#32008"
+msgid "Spotify Connect device name"
+msgstr "Spotify Connect device name"
+
+msgctxt "#32009"
+msgid "Delete the saved API key?"
+msgstr "Delete the saved API key?"
+
+msgctxt "#32010"
+msgid "Enter Spotify Soloist API key"
+msgstr "Enter Spotify Soloist API key"
+
+msgctxt "#32011"
+msgid "API key saved securely."
+msgstr "API key saved securely."
+
+msgctxt "#32012"
+msgid "Soloist is missing. Download the official Spotify ARM64 binary?"
+msgstr "Soloist is missing. Download the official Spotify ARM64 binary?"
+
+msgctxt "#32013"
+msgid "API key is missing. Enter it first."
+msgstr "API key is missing. Enter it first."
+
+msgctxt "#32014"
+msgid "Soloist runtime is not installed."
+msgstr "Soloist runtime is not installed."
+
+msgctxt "#32015"
+msgid "Soloist runtime is installed."
+msgstr "Soloist runtime is installed."
+
+msgctxt "#32016"
+msgid "API key is configured."
+msgstr "API key is configured."
+
+msgctxt "#32017"
+msgid "Soloist started."
+msgstr "Soloist started."
+
+msgctxt "#32018"
+msgid "Soloist is already running."
+msgstr "Soloist is already running."
+
+msgctxt "#32019"
+msgid "Soloist stopped."
+msgstr "Soloist stopped."
+
+msgctxt "#32020"
+msgid "Soloist is not running."
+msgstr "Soloist is not running."
+
+msgctxt "#32021"
+msgid "Soloist binary is missing or not executable."
+msgstr "Soloist binary is missing or not executable."
+
+msgctxt "#32022"
+msgid "Device name or API key is missing."
+msgstr "Device name or API key is missing."
+
+msgctxt "#32023"
+msgid "Soloist binary download or validation failed."
+msgstr "Soloist binary download or validation failed."
+
+msgctxt "#32024"
+msgid "Soloist could not start. See the Kodi log for details."
+msgstr "Soloist could not start. See the Kodi log for details."
+
+msgctxt "#32025"
+msgid "Download was not approved."
+msgstr "Download was not approved."
+
+msgctxt "#32026"
+msgid "The service did not process the request."
+msgstr "The service did not process the request."
+
+msgctxt "#32027"
+msgid "API key could not be saved."
+msgstr "API key could not be saved."
+
+msgctxt "#32028"
+msgid "Download"
+msgstr "Download"
+
+msgctxt "#32029"
+msgid "Cancel"
+msgstr "Cancel"
+
+msgctxt "#32030"
+msgid "Request timed out. Check the service status."
+msgstr "Request timed out. Check the service status."
+
+msgctxt "#32031"
+msgid "Stop Soloist"
+msgstr "Stop Soloist"
+
+msgctxt "#32032"
+msgid "Change API key"
+msgstr "Change API key"
+
+msgctxt "#32033"
+msgid "Delete API key"
+msgstr "Delete API key"
+
+msgctxt "#32034"
+msgid "API key deleted."
+msgstr "API key deleted."
+
+msgctxt "#32035"
+msgid "PulseAudio RTP could not be configured."
+msgstr "PulseAudio RTP could not be configured."
+
+msgctxt "#32036"
+msgid "Open Soloist control menu"
+msgstr "Open Soloist control menu"
+
+msgctxt "#32037"
+msgid "Play / pause"
+msgstr "Play / pause"
+
+msgctxt "#32038"
+msgid "Previous track"
+msgstr "Previous track"
+
+msgctxt "#32039"
+msgid "The playback command was queued for Soloist."
+msgstr "The playback command was queued for Soloist."
+
+msgctxt "#32040"
+msgid "Next track"
+msgstr "Next track"

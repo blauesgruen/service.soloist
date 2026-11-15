@@ -1,21 +1,24 @@
 # Kodi Soloist Native
 
-Privates Projekt für ein Kodi-Service-Add-on, das Spotify Soloist nativ betreiben soll. Zielgerät ist zunächst Odroid N2+ mit CoreELEC 22 und Kodi 22. Ein manueller Machbarkeitstest hat Soloist-Start, Datenpfad-Ausführung und einen ersten hörbaren RTP/SDP-Audioweg auf diesem Ziel gezeigt; Add-on-Laufzeitcode ist noch nicht implementiert und es gibt keine Supportfreigabe.
+Privates Projekt für ein Kodi-Service-Add-on, das Spotify Soloist nativ betreibt. Zielgerät ist zunächst Odroid N2+ mit CoreELEC 22 und Kodi 22. Ein manueller Machbarkeitstest hat Soloist-Start, Datenpfad-Ausführung und einen ersten hörbaren RTP/SDP-Audioweg auf diesem Ziel gezeigt; es gibt noch keine Supportfreigabe.
 
 ## Projektstand
 
-Die Projektvorgaben stehen in `ziel.md`, die Etappen und Akzeptanzkriterien in `Etappenplan.md`. `Analyse_Phase_1.md` enthält Quellenprüfung, statische ELF-Auswertung sowie Soloist-Start-, Connect-, Datenpfad- und Audio-Proben auf CoreELEC. Etappe 1 ist für die Machbarkeit des CoreELEC-Ziels abgeschlossen. Das Etappe-2-Add-on-Grundgerüst und die API-Verträge liegen vor; Kodi-Installation, Laufzeit und Tests sind noch abzunehmen. Längere Wiedergabe, Steuerung, HDMI-Wechsel und Koexistenz sind ebenfalls noch zu prüfen, bevor später eine Supportfreigabe bewertet wird.
+Die Projektvorgaben stehen in `ziel.md`, die Etappen und Akzeptanzkriterien in `Etappenplan.md`. `Analyse_Phase_1.md` enthält Quellenprüfung, statische ELF-Auswertung sowie Soloist-Start-, Connect-, Datenpfad- und Audio-Proben auf CoreELEC. Etappe 1 ist für die Machbarkeit des CoreELEC-Ziels abgeschlossen. Der Nutzer bestätigt hörbare Wiedergabe, sichtbaren Interpret und brauchbares Cover. Der Titelwechselpfad der 0.3.8-Version wurde vom Nutzer auf dem Zielgerät als funktionierend bestätigt: Metadaten werden aktualisiert, ohne die RTP/SDP-Quelle neu zu öffnen. Kodis native Zeit-/Fortschrittsanzeige bleibt unsynchronisiert. Gewünscht ist eine bereinigte Soloist-Anzeige ohne CD-Grafik links oben, Zeiten und Fortschrittsbalken, aber mit Titel, Interpret, Album, Cover, Albuminterpret, Wiedergabestatus und Inhaltskennzeichnung; ein Hinweis auf Steuerung am Spotify-Handgerät ist optional. Kodi-Python kann Metadaten setzen, aber nicht gezielt native Estuary-Controls ausblenden. Die eigene Python-Progress-OSD bleibt zurückgestellt; ein separates Infofenster ohne Zeit/Progress wäre noch zu prüfen. Artist Slideshow 4.2.1 startet laut älterem Kodi-Log, aber Debuglogging ist aus, daher ist die Ursache für fehlende Bilder offen.
 
-Spotify-Soloist-Binaries, API-Schlüssel, Sitzungsdaten und Laufzeitdaten gehören nicht in dieses Repository. Das Add-on soll das proprietäre Binary später zur Laufzeit direkt von Spotify beziehen. Das vorhandene Kodi-Service-Gerüst startet noch keine Soloist-Laufzeit oder Audiofunktion. Ein ZIP liegt lokal unter `build/service.soloist.native-0.1.0.zip`; es wurde noch nicht in Kodi installiert.
+Version 0.3.9 ergänzt eine nicht blockierende MusicBrainz-Auflösung für Soloist-Künstler und übergibt eindeutige Treffer an Kodis Musik-InfoTag. Die Zielgeräteprüfung der Artist-Slideshow-Aktualisierung steht noch aus.
+
+Spotify-Soloist-Binaries, API-Schlüssel, Sitzungsdaten und Laufzeitdaten gehören nicht in dieses Repository. Das Add-on lädt das proprietäre Binary zur Laufzeit direkt von Spotify. Die Kodi-Integration bleibt Python-basiert; ein nativer Kodi-InputStream-Build ist nicht Teil des aktuellen Lösungswegs. Generierte ZIP-Dateien werden nicht versioniert.
 
 ## Struktur
 
 - `ziel.md`, `Etappenplan.md`, `ETAPPENSTATUS.md`, `CODING_RULES.md`: Projektauftrag und Arbeitssteuerung.
 - `Analyse_Phase_1.md`: technische Voranalyse.
 - `docs/`: ergänzende technische Dokumentation.
-- `service.soloist.native/`: Kodi-Add-on-Grundgerüst aus Etappe 2.
+- `service.soloist.native/`: Kodi-Service-Add-on und seine Ressourcen.
+- `icon.png`, `fanart.png`: vom Projektverantwortlichen bereitgestellte Ausgangsgrafiken; die Add-on-Kopien liegen im Add-on-Ordner.
 - `repository.soloist.native/`: für Kodi-Repository-Metadaten in einer späteren Etappe.
-- `tests/`: Struktur- und API-Vertragstests; Ausführung und Kodi-Zielabnahme stehen noch aus.
+- `tests/`: Struktur-, Kodi-API-Stub- und Laufzeittests; die Tests laufen unter Python 3.11.
 - `build/` und `dist/`: lokale, generierte Ausgaben; werden nicht versioniert.
 
 ## Git- und Release-Ablauf

@@ -2,11 +2,89 @@
 
 notifications = []
 dialogs = []
+list_items = []
+selected_index = 0
+input_value = ""
+yesno_value = True
+window_properties = {}
+
+INPUT_ALPHANUM = 0
+ALPHANUM_HIDE_INPUT = 2
+NOTIFICATION_INFO = "info"
+NOTIFICATION_ERROR = "error"
+
+
+class Window:
+    def __init__(self, window_id):
+        self.window_id = window_id
+
+    def setProperty(self, key, value):
+        window_properties[key] = value
+
+    def getProperty(self, key):
+        return window_properties.get(key, "")
+
+    def clearProperty(self, key):
+        window_properties.pop(key, None)
 
 
 class Dialog:
-    def notification(self, heading, message):
-        notifications.append((heading, message))
+    def notification(self, heading, message, icon=None, time=5000, sound=True):
+        notifications.append((heading, message, icon))
 
     def ok(self, heading, message):
         dialogs.append((heading, message))
+
+    def input(self, heading, defaultt="", type=INPUT_ALPHANUM, option=0):
+        return input_value
+
+    def yesno(self, heading, message, nolabel="No", yeslabel="Yes", autoclose=0):
+        return yesno_value
+
+    def select(self, heading, options):
+        return selected_index
+
+
+class ListItem:
+    def __init__(self, label="", path=""):
+        self.label = label
+        self.path = path
+        self.info = {}
+        self.art = {}
+        self.music_info_tag = MusicInfoTag()
+        list_items.append(self)
+
+    def setInfo(self, info_type, labels):
+        self.info[info_type] = labels
+
+    def setArt(self, values):
+        self.art.update(values)
+
+    def getMusicInfoTag(self):
+        return self.music_info_tag
+
+
+class MusicInfoTag:
+    def __init__(self):
+        self.values = {}
+
+    def setTitle(self, value):
+        self.values["title"] = value
+
+    def setArtist(self, value):
+        self.values["artist"] = value
+
+    def setAlbum(self, value):
+        self.values["album"] = value
+
+    def setAlbumArtist(self, value):
+        self.values["albumartist"] = value
+
+    def setComment(self, value):
+        self.values["comment"] = value
+
+    def setDuration(self, value):
+        self.values["duration"] = value
+
+    def setMediaType(self, value):
+        self.values["mediatype"] = value

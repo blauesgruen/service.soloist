@@ -3,6 +3,13 @@
   <section id="service.soloist.native">
     <category id="general" label="32004">
       <group id="1">
+        <setting id="device_name"
+                 type="string"
+                 label="32008">
+          <level>0</level>
+          <default>Kodi Soloist</default>
+          <control type="edit" format="string" />
+        </setting>
         <setting id="show_startup_notification"
                  type="boolean"
                  label="32005"
@@ -10,6 +17,15 @@
           <level>0</level>
           <default>false</default>
           <control type="toggle" />
+        </setting>
+        <setting id="open_control_menu"
+                 type="action"
+                 label="32036">
+          <level>0</level>
+          <control type="button" format="action">
+            <data>RunAddon(service.soloist.native)</data>
+            <close>true</close>
+          </control>
         </setting>
       </group>
     </category>

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <addon id="service.soloist.native"
        name="Kodi Soloist Native"
-       version="0.1.0"
+       version="0.3.9"
        provider-name="blauesgruen">
   <requires>
     <import addon="xbmc.python" version="3.0.0" />
@@ -11,12 +11,16 @@
     <provides>executable</provides>
   </extension>
   <extension point="xbmc.addon.metadata">
-    <summary lang="de_DE">Kodi-Service-Grundgerüst für CoreELEC 22 und Kodi 22</summary>
-    <summary lang="en_GB">Kodi service skeleton for CoreELEC 22 and Kodi 22</summary>
-    <description lang="de_DE">Technisches Add-on-Grundgerüst für das Projektziel Odroid N2+ / CoreELEC 22 RC1 / Kodi 22 RC1 / AArch64. Keine Spotify- oder Audiofunktion; keine Supportfreigabe.</description>
-    <description lang="en_GB">Technical add-on skeleton for the Odroid N2+ / CoreELEC 22 RC1 / Kodi 22 RC1 / AArch64 project target. No Spotify or audio features; not a support release.</description>
+    <summary lang="de_DE">Spotify-Soloist-Dienst für Kodi auf CoreELEC 22</summary>
+    <summary lang="en_GB">Spotify Soloist service for Kodi on CoreELEC 22</summary>
+    <description lang="de_DE">Verwaltet den offiziellen Spotify-Soloist-Prozess und übergibt dessen Wiedergabe mit Titel-/Interpretmetadaten an Kodi. Die aktuelle Integration ist noch nicht auf dem Zielgerät abgenommen; keine Supportfreigabe.</description>
+    <description lang="en_GB">Manages the official Spotify Soloist process and passes playback with title and artist metadata to Kodi. This integration has not yet passed target-device acceptance; not a support release.</description>
     <platform>linux</platform>
     <license>GPL-2.0-only</license>
     <source>https://github.com/blauesgruen/service.soloist</source>
+    <assets>
+      <icon>icon.png</icon>
+      <fanart>fanart.png</fanart>
+    </assets>
   </extension>
 </addon>
