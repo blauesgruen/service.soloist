@@ -15,7 +15,7 @@
                  label="32005"
                  help="32006">
           <level>0</level>
-          <default>false</default>
+          <default>true</default>
           <control type="toggle" />
         </setting>
         <setting id="open_control_menu"

@@ -41,7 +41,9 @@ def _data_path(addon):
     return xbmcvfs.translatePath(addon.getAddonInfo("profile"))
 
 
-def _request_service(action, allow_download=False, control=None):
+def _request_service(
+    action, allow_download=False, control=None, timeout=REQUEST_TIMEOUT_SECONDS
+):
     window = xbmcgui.Window(WINDOW_ID)
     monitor = xbmc.Monitor()
     request_id = uuid.uuid4().hex
@@ -53,7 +55,7 @@ def _request_service(action, allow_download=False, control=None):
     if control is not None:
         payload["control"] = control
     window.setProperty(COMMAND_PROPERTY, json.dumps(payload))
-    for _ in range(int(REQUEST_TIMEOUT_SECONDS / 0.25)):
+    for _ in range(int(timeout / 0.25)):
         if monitor.waitForAbort(0.25):
             return "invalid_command"
         raw_result = window.getProperty(RESULT_PROPERTY)
@@ -75,12 +77,21 @@ def show_status():
     data_path = _data_path(addon)
     binary_path = os.path.join(data_path, "soloist", "bin", "soloist")
     installed = os.path.isfile(binary_path)
-    configured = load_api_key(data_path) is not None
+    runtime = _request_service("status", timeout=3)
+    runtime_string = {
+        "ready": 32048,
+        "running_disconnected": 32049,
+        "not_running": 32050,
+        "configuration_missing": 32042,
+        "binary_missing": 32043,
+        "request_timeout": 32051,
+        "invalid_command": 32051,
+    }.get(runtime, 32051)
     xbmcgui.Dialog().ok(
         addon.getLocalizedString(32002),
         "{}\n{}".format(
+            addon.getLocalizedString(runtime_string),
             addon.getLocalizedString(32015 if installed else 32014),
-            addon.getLocalizedString(32016 if configured else 32013),
         ),
     )
 

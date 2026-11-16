@@ -1,6 +1,6 @@
 msgid ""
 msgstr ""
-"Project-Id-Version: Kodi Soloist Native 0.3.9\n"
+"Project-Id-Version: Kodi Soloist Native 0.3.10\n"
 "Language: en_GB\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
@@ -10,8 +10,8 @@ msgid "Kodi Soloist Native"
 msgstr "Kodi Soloist Native"
 
 msgctxt "#32001"
-msgid "Kodi service is running. Soloist starts only when requested."
-msgstr "Kodi service is running. Soloist starts only when requested."
+msgid "Soloist starts automatically after a short Kodi startup delay."
+msgstr "Soloist starts automatically after a short Kodi startup delay."
 
 msgctxt "#32002"
 msgid "Project status"
@@ -26,12 +26,12 @@ msgid "General"
 msgstr "General"
 
 msgctxt "#32005"
-msgid "Show a notification when the service starts"
-msgstr "Show a notification when the service starts"
+msgid "Show notifications when Soloist status changes"
+msgstr "Show notifications when Soloist status changes"
 
 msgctxt "#32006"
-msgid "Shows a brief status message after Kodi starts the service."
-msgstr "Shows a brief status message after Kodi starts the service."
+msgid "Notifications are sent when the Soloist process or its control connection changes state."
+msgstr "Notifications are sent when the Soloist process or its control connection changes state."
 
 msgctxt "#32007"
 msgid "Start / set up Soloist"
@@ -75,11 +75,11 @@ msgstr "API key is configured."
 
 msgctxt "#32017"
 msgid "Soloist started."
-msgstr "Soloist started."
+msgstr "Soloist process started; waiting for its control connection."
 
 msgctxt "#32018"
-msgid "Soloist is already running."
-msgstr "Soloist is already running."
+msgid "Soloist is running; checking its control connection."
+msgstr "Soloist is running; checking its control connection."
 
 msgctxt "#32019"
 msgid "Soloist stopped."
@@ -168,3 +168,43 @@ msgstr "The playback command was queued for Soloist."
 msgctxt "#32040"
 msgid "Next track"
 msgstr "Next track"
+
+msgctxt "#32042"
+msgid "Soloist was not started: enter the API key and device name in the add-on menu."
+msgstr "Soloist was not started: enter the API key and device name in the add-on menu."
+
+msgctxt "#32043"
+msgid "Soloist was not started: use Start / set up Soloist once to install its runtime."
+msgstr "Soloist was not started: use Start / set up Soloist once to install its runtime."
+
+msgctxt "#32044"
+msgid "Soloist stopped unexpectedly. Check the Kodi log for details."
+msgstr "Soloist stopped unexpectedly. Check the Kodi log for details."
+
+msgctxt "#32045"
+msgid "Soloist control connection is ready. Select Kodi Soloist in Spotify."
+msgstr "Soloist control connection is ready. Select Kodi Soloist in Spotify."
+
+msgctxt "#32046"
+msgid "Soloist control connection was lost; reconnecting."
+msgstr "Soloist control connection was lost; reconnecting."
+
+msgctxt "#32047"
+msgid "Soloist is running, but its control connection is unavailable. Check the Kodi log."
+msgstr "Soloist is running, but its control connection is unavailable. Check the Kodi log."
+
+msgctxt "#32048"
+msgid "Soloist process and control connection are running."
+msgstr "Soloist process and control connection are running."
+
+msgctxt "#32049"
+msgid "Soloist process is running; control connection is reconnecting."
+msgstr "Soloist process is running; control connection is reconnecting."
+
+msgctxt "#32050"
+msgid "Soloist is not running. Use Start / set up Soloist to start it."
+msgstr "Soloist is not running. Use Start / set up Soloist to start it."
+
+msgctxt "#32051"
+msgid "The service did not answer the status request. Check the Kodi service and log."
+msgstr "The service did not answer the status request. Check the Kodi service and log."

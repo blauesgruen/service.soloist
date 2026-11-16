@@ -22,6 +22,7 @@ class SoloistWebSocket:
         self.events = queue.Queue(maxsize=200)
         self.commands = queue.Queue(maxsize=100)
         self.stop_event = threading.Event()
+        self.connection_ready = threading.Event()
         self.thread = None
 
     def start(self):
@@ -34,6 +35,7 @@ class SoloistWebSocket:
                 except queue.Empty:
                     break
         self.stop_event.clear()
+        self.connection_ready.clear()
         self.thread = threading.Thread(
             target=self._run,
             name="soloist-websocket",
@@ -43,6 +45,7 @@ class SoloistWebSocket:
 
     def stop(self, timeout=3):
         self.stop_event.set()
+        self.connection_ready.clear()
         if self.thread is not None:
             self.thread.join(timeout=timeout)
             if not self.thread.is_alive():
@@ -54,6 +57,12 @@ class SoloistWebSocket:
                         event_queue.get_nowait()
                     except queue.Empty:
                         break
+
+    def is_connected(self):
+        return self.connection_ready.is_set()
+
+    def wait_until_connected(self, timeout):
+        return self.connection_ready.wait(max(0.0, float(timeout)))
 
     def send_command(self, command, **fields):
         if not isinstance(command, str) or not command:
@@ -231,6 +240,7 @@ class SoloistWebSocket:
                 connection = socket.create_connection((host, port), timeout=3)
                 connection.settimeout(0.5)
                 self._handshake(connection, host, port)
+                self.connection_ready.set()
                 self._send_frame(
                     connection,
                     json.dumps({"type": "command", "command": "get_auth_state"}),
@@ -274,6 +284,7 @@ class SoloistWebSocket:
                         message += ": {}".format(detail)
                     self.logger(message)
             finally:
+                self.connection_ready.clear()
                 if connection is not None:
                     try:
                         connection.close()

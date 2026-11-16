@@ -124,7 +124,8 @@ Eine Architekturdatei allein belegt keine Kodi- oder Audio-Kompatibilität. Core
 - macOS/Windows: eigene Audioadapter nur für Plattformen bauen, deren Kodi-Übergabe nachgewiesen wurde.
 - Kodi-ListItem/InfoTag, Cover und Status über die Python-API anbinden.
 - Für Soloist-Künstler MBIDs über MusicBrainz zuordnen und in Kodis `InfoTagMusic` setzen. URI-Zuordnung bevorzugen, Namenssuche nur bei eindeutiger exakter Übereinstimmung; Treffer cachen und MusicBrainz-Anfragerate einhalten.
-- Das installierte Service-Add-on soll bei jedem Kodi-Start automatisch mitstarten. Seine Initialisierung soll kurz und abbrechbar verzögert werden, bis Kodi und die Oberfläche bereit sind; bei Kodi-Shutdown darf der verzögerte Start nicht weiterlaufen.
+- Kodi lädt das Service-Add-on automatisch. Nach fünf Sekunden abbrechbarer Bereitschaftsverzögerung startet der Service den Soloist-Kindprozess ohne manuellen Menüaufruf, sofern Laufzeit und Einrichtung bereits vorhanden sind. Ein Binary-Download braucht die einmalige ausdrückliche Freigabe über die Einrichtung. Bei Kodi-Shutdown darf ein verzögerter Start nicht weiterlaufen.
+- Statusdialog und Meldungen spiegeln den beobachteten Prozess- und WebSocket-Zustand wider; der Service-Start allein ist kein Beleg dafür, dass Soloist oder seine Steuerverbindung bereit ist.
 - Fortschritt und OSD-Steuerung nur dann als integriert ausweisen, wenn Kodis Player-Zeitbasis tatsächlich mit Soloist synchronisiert und Kodi-Aktionen nachweisbar an Soloist geleitet werden. InfoTag-Metadaten allein erfüllen diese Kriterien nicht.
 - Eine Add-on-eigene Fortschrittsanzeige mit Kodi `WindowXMLDialog`/`ControlProgress` und Soloist-Positionsankern wäre eine getrennte Python-OSD-Alternative, keine native Kodi-Fortschrittsanzeige. Der Nutzer hat diese Option am 15. November 2026 zurückgestellt; nicht weiterverfolgen, bis sie ausdrücklich wieder aufgenommen wird.
 - Konfliktregeln für Kodi-Video/-Musik und Spotify sowie Stop-/Freigabeverhalten umsetzen.
@@ -132,7 +133,7 @@ Eine Architekturdatei allein belegt keine Kodi- oder Audio-Kompatibilität. Core
 **Abnahmekriterien:**
 - Audio ist stabil und ohne dauerhafte Änderung der System-Audiokonfiguration hörbar.
 - Pause, Fortsetzen, Trackwechsel und Kodi-Shutdown funktionieren.
-- Nach einem Kodi-Neustart wird das installierte Add-on ohne manuelle Aktion gestartet; der Start wartet eine kurze Zeit auf Kodi-Bereitschaft und wird bei Shutdown sauber abgebrochen.
+- Nach einem Kodi-Neustart laufen Service und Soloist-Kindprozess ohne manuellen Menüaufruf an; der Kindprozess wartet kurz auf Kodi-Bereitschaft und wird bei Shutdown sauber beendet.
 - Bei Titelwechsel bleiben Audio und Vollbildwiedergabe erhalten. Fortschritt folgt nur dann als native Kodi-Anzeige, wenn Kodis Player-Zeitbasis nachweisbar synchron ist; sonst bleibt diese Funktion als Python/API-Blocker dokumentiert. Ein `stop()`/`play()`-Neustart gilt nicht als Lösung, wenn er den Vollbildmodus verlässt. Eine eigene Add-on-Anzeige ist zurückgestellt.
 - Kodi-eigene Transportaktionen und Artist-Slideshow-Verhalten sind am Zielgerät geprüft. Nicht belegbare Python-/Kodi-Grenzen sind als Blocker dokumentiert und nicht als implementierte Unterstützung dargestellt.
 - HDMI-/Gerätewechsel, parallele Wiedergabe und Rückkopplungstests sind protokolliert.

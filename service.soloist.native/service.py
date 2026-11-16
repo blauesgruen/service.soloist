@@ -28,6 +28,8 @@ COMMAND_PROPERTY = "service.soloist.native.command"
 RESULT_PROPERTY = "service.soloist.native.result"
 WINDOW_ID = 10000
 POSITION_DIAGNOSTIC_INTERVAL = 15.0
+STARTUP_DELAY_SECONDS = 5.0
+CONNECTION_NOTICE_TIMEOUT = 15.0
 
 
 def _safe_log(message, api_key=None, level=xbmc.LOGINFO):
@@ -42,6 +44,13 @@ def _result(window, request_id, code):
         window.setProperty(
             RESULT_PROPERTY,
             json.dumps({"request_id": request_id, "code": code}),
+        )
+
+
+def _notify(addon, message_id, icon=xbmcgui.NOTIFICATION_INFO):
+    if addon.getSettingBool("show_startup_notification"):
+        xbmcgui.Dialog().notification(
+            addon.getLocalizedString(32000), addon.getLocalizedString(message_id), icon
         )
 
 
@@ -183,6 +192,68 @@ def _control_request(websocket, process, control, playback):
     return "control_queued" if websocket.send_command(command) else "command_failed"
 
 
+def _start_soloist(addon, data_path, process, audio, websocket, allow_download=False):
+    """Start Soloist without reporting success before the process exists."""
+    api_key = load_api_key(data_path)
+    device_name = addon.getSetting("device_name").strip()
+    if not api_key or not device_name:
+        return "configuration_missing"
+
+    binary_path = os.path.join(data_path, "soloist", "bin", "soloist")
+    if not os.path.isfile(binary_path):
+        if not allow_download:
+            return "binary_missing"
+        try:
+            binary_path, version = install_soloist(data_path)
+            _safe_log("Spotify Soloist installiert: {}".format(version), api_key)
+        except SoloistRuntimeError as error:
+            _safe_log(
+                "Soloist-Installation fehlgeschlagen: {}".format(error),
+                api_key,
+                xbmc.LOGERROR,
+            )
+            return "install_failed"
+        process.binary_path = binary_path
+
+    if process.is_running():
+        return "already_running"
+
+    try:
+        audio.setup()
+    except AudioSetupError as error:
+        _safe_log(
+            "PulseAudio-RTP konnte nicht eingerichtet werden: {}".format(error),
+            api_key,
+            xbmc.LOGERROR,
+        )
+        return "audio_setup_failed"
+
+    try:
+        code = process.start(device_name, api_key, audio_sink=audio.sink_name)
+    except Exception:
+        audio.cleanup()
+        raise
+    if code != "started":
+        audio.cleanup()
+        if code == "start_failed":
+            _safe_log("Soloist-Prozess konnte nicht gestartet werden.", api_key, xbmc.LOGERROR)
+        return code
+
+    try:
+        websocket.start()
+    except Exception:
+        process.stop()
+        audio.cleanup()
+        raise
+    if not process.is_running():
+        websocket.stop()
+        process.poll_exit()
+        audio.cleanup()
+        return "start_failed"
+    _safe_log("Soloist-Prozess läuft; Steuerverbindung wird aufgebaut.", api_key)
+    return "started"
+
+
 def _handle_command(command, addon, data_path, process, window, audio, websocket, player_state):
     request_id = command.get("request_id")
     action = command.get("action")
@@ -194,6 +265,20 @@ def _handle_command(command, addon, data_path, process, window, audio, websocket
         player_state["last_status"] = None
         player_state["manual_stop"] = False
         audio.cleanup()
+        player_state["connection_notice_deadline"] = None
+        player_state["connection_failure_notified"] = False
+        player_state["connection_was_ready"] = False
+        _result(window, request_id, code)
+        return
+    if action == "status":
+        if process.is_running():
+            code = "ready" if websocket.is_connected() else "running_disconnected"
+        elif not load_api_key(data_path) or not addon.getSetting("device_name").strip():
+            code = "configuration_missing"
+        elif not os.path.isfile(os.path.join(data_path, "soloist", "bin", "soloist")):
+            code = "binary_missing"
+        else:
+            code = "not_running"
         _result(window, request_id, code)
         return
     if action == "control":
@@ -208,61 +293,20 @@ def _handle_command(command, addon, data_path, process, window, audio, websocket
     if action != "start":
         _result(window, request_id, "invalid_command")
         return
-
-    api_key = load_api_key(data_path)
-    device_name = addon.getSetting("device_name").strip()
-    if not api_key or not device_name:
-        _result(window, request_id, "configuration_missing")
-        return
-
-    binary_path = os.path.join(data_path, "soloist", "bin", "soloist")
-    version = None
-    if not os.path.isfile(binary_path):
-        if not command.get("allow_download"):
-            _result(window, request_id, "download_consent_required")
-            return
-        try:
-            binary_path, version = install_soloist(data_path)
-            _safe_log("Spotify Soloist installiert: {}".format(version), api_key)
-        except SoloistRuntimeError as error:
-            _safe_log(
-                "Soloist-Installation fehlgeschlagen: {}".format(error),
-                api_key,
-                xbmc.LOGERROR,
-            )
-            _result(window, request_id, "install_failed")
-            return
-
-        process.binary_path = binary_path
-
-    try:
-        audio.setup()
-    except AudioSetupError as error:
-        _safe_log(
-            "PulseAudio-RTP konnte nicht eingerichtet werden: {}".format(error),
-            api_key,
-            xbmc.LOGERROR,
+    code = _start_soloist(
+        addon,
+        data_path,
+        process,
+        audio,
+        websocket,
+        allow_download=bool(command.get("allow_download")),
+    )
+    if code in ("started", "already_running"):
+        player_state["connection_notice_deadline"] = (
+            time.monotonic() + CONNECTION_NOTICE_TIMEOUT
         )
-        _result(window, request_id, "audio_setup_failed")
-        return
-
-    try:
-        code = process.start(device_name, api_key, audio_sink=audio.sink_name)
-    except Exception:
-        audio.cleanup()
-        raise
-    if code == "started":
-        try:
-            websocket.start()
-        except Exception:
-            process.stop()
-            audio.cleanup()
-            raise
-        _safe_log("Soloist-Prozess gestartet.", api_key)
-    elif code not in ("already_running",):
-        audio.cleanup()
-        if code == "start_failed":
-            _safe_log("Soloist-Prozess konnte nicht gestartet werden.", api_key, xbmc.LOGERROR)
+        player_state["connection_failure_notified"] = False
+        player_state["connection_was_ready"] = websocket.is_connected()
     _result(window, request_id, code)
 
 
@@ -404,7 +448,7 @@ def run_service():
     )
     musicbrainz_resolver = MusicBrainzResolver(
         os.path.join(data_path, "musicbrainz_artist_cache.json"),
-        "Kodi-Soloist-Native/0.3.9 (https://github.com/blauesgruen/service.soloist)",
+        "Kodi-Soloist-Native/0.3.10 (https://github.com/blauesgruen/service.soloist)",
         lambda message: _safe_log(message, level=xbmc.LOGDEBUG),
     )
     audio = PulseRtpAudio(data_path, lambda message: _safe_log(message, process.api_key))
@@ -418,15 +462,45 @@ def run_service():
         "last_active": None,
         "pending_info_tag": None,
         "last_position_diagnostic": 0.0,
+        "connection_notice_deadline": None,
+        "connection_failure_notified": False,
+        "connection_was_ready": False,
     }
     player_state["player"] = SoloistKodiPlayer(websocket, player_state)
-    _safe_log("Service-Grundgeruest gestartet")
-    if addon.getSettingBool("show_startup_notification"):
-        xbmcgui.Dialog().notification(
-            addon.getLocalizedString(32000), addon.getLocalizedString(32001)
-        )
+    _safe_log("Kodi-Service gestartet; Soloist-Autostart wartet kurz.")
 
     try:
+        startup_deadline = time.monotonic() + STARTUP_DELAY_SECONDS
+        while time.monotonic() < startup_deadline:
+            if monitor.waitForAbort(min(0.25, startup_deadline - time.monotonic())):
+                return
+        try:
+            startup_result = _start_soloist(addon, data_path, process, audio, websocket)
+        except Exception as error:
+            startup_result = "start_failed"
+            _safe_log(
+                "Automatischer Soloist-Start fehlgeschlagen ({})".format(
+                    type(error).__name__
+                ),
+                load_api_key(data_path),
+                xbmc.LOGERROR,
+            )
+        if startup_result in ("started", "already_running"):
+            player_state["connection_notice_deadline"] = (
+                time.monotonic() + CONNECTION_NOTICE_TIMEOUT
+            )
+            _safe_log("Automatischer Soloist-Start: {}".format(startup_result))
+        else:
+            player_state["connection_notice_deadline"] = None
+            player_state["connection_failure_notified"] = False
+            _notify(addon, {
+                "configuration_missing": 32042,
+                "binary_missing": 32043,
+                "audio_setup_failed": 32035,
+                "install_failed": 32023,
+                "start_failed": 32024,
+            }.get(startup_result, 32024), xbmcgui.NOTIFICATION_ERROR)
+            _safe_log("Automatischer Soloist-Start nicht möglich: {}".format(startup_result))
         while not monitor.waitForAbort(0.25):
             exit_code = process.poll_exit()
             if exit_code is not None:
@@ -435,6 +509,27 @@ def run_service():
                 player_state["playback"] = {}
                 player_state["last_status"] = None
                 audio.cleanup()
+                player_state["connection_notice_deadline"] = None
+                _notify(addon, 32044, xbmcgui.NOTIFICATION_ERROR)
+            connected = process.is_running() and websocket.is_connected()
+            was_connected = player_state.get("connection_was_ready", False)
+            if connected and not was_connected:
+                _notify(addon, 32045)
+                player_state["connection_failure_notified"] = False
+                player_state["connection_notice_deadline"] = None
+            elif was_connected and not connected and process.is_running():
+                _notify(addon, 32046, xbmcgui.NOTIFICATION_ERROR)
+            player_state["connection_was_ready"] = connected
+            deadline = player_state.get("connection_notice_deadline")
+            if (
+                process.is_running()
+                and not connected
+                and deadline is not None
+                and time.monotonic() >= deadline
+                and not player_state.get("connection_failure_notified")
+            ):
+                _notify(addon, 32047, xbmcgui.NOTIFICATION_ERROR)
+                player_state["connection_failure_notified"] = True
             raw_command = window.getProperty(COMMAND_PROPERTY)
             if raw_command:
                 window.clearProperty(COMMAND_PROPERTY)
