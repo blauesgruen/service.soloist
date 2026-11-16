@@ -394,6 +394,13 @@ Nächster Schritt: Beim nächsten Hänger vor Stoppen möglichst den laufenden S
 - Eine Garantie über den Kodi-Dialog „Aktualisieren“ ist damit in reinem Python nicht erreichbar. Das Paket bleibt bis zur Zielgeräteprüfung zurückgehalten; ein sicherer automatischer Updatepfad über die Kodi-UI ist weiterhin offen.
 - Kodi-Core-Tests wurden nicht ausgeführt. Es wurden keine automatischen Tests ausgeführt (Nutzeranweisung); lokaler Paketbau und strukturelle Prüfung folgen separat.
 
+## Updatevorbereitung aus dem Add-on-Menü (0.3.20)
+
+- Das Menü bietet „Kodi-Add-on-Update vorbereiten“. Der laufende Dienst beendet Kodi-Player und Soloist, bereinigt Audio-/WebSocket-Ressourcen und signalisiert nach erfolgreicher Bereinigung die Bereitschaft. Das Menü wartet auf diese Bestätigung und gibt erst dann die Anweisung, zum Kodi-Add-on-Dialog zurückzukehren und dort auf „Aktualisieren“ zu drücken.
+- Falls ein Schritt fehlschlägt oder die Bestätigung ausbleibt, meldet das Add-on „Update nicht starten“. Bei abgebrochener Aktualisierung muss Soloist über das Add-on-Menü erneut gestartet werden.
+- Dieser zweistufige Python-Weg beendet den Dienst, bevor Kodi mit dem Dateiaustausch beginnt. Der direkte Updateknopf während laufender Wiedergabe bleibt ohne vorherige Vorbereitung riskant. Zielgerätetest ausstehend; die ZIP bleibt bis dahin unveröffentlicht.
+- Lokales ZIP `build/service.soloist.native-0.3.20.zip` enthält 14 Dateien, Manifestversion 0.3.20, die aktuellen Projektgrafiken und keine Python-Caches. CRC und Bildgleichheit geprüft. SHA-256: `41e9a5a3632461bd29720c99cb7e8d4ab0e7d9e697b0ffa10c6a4fdcfbe7946f`. Keine Tests ausgeführt.
+
 ## CoreELEC-Log: Radioblock, Artist Slideshow und Repository-Artwork (0.3.17)
 
 - Im aktuellen Kodi-Log startet SAT>IP-Radio um 16:00:39. Um 16:00:42 sendet Soloist `pause`. Als um 16:00:52 ein neuer Spotify-Titel ankommt, meldet das Add-on „Kodi spielt bereits“ und übernimmt den Titel nicht in Kodi. Es sendet dabei keinen zweiten Pausebefehl; dadurch kann der Titel in Soloist/Spotify weiterlaufen, obwohl Kodi beim Radio bleibt.

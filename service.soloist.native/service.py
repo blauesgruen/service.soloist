@@ -26,6 +26,7 @@ from soloist_websocket import SoloistWebSocket
 ADDON_ID = "service.soloist.native"
 COMMAND_PROPERTY = "service.soloist.native.command"
 RESULT_PROPERTY = "service.soloist.native.result"
+UPDATE_READY_PROPERTY = "service.soloist.native.update_ready"
 WINDOW_ID = 10000
 POSITION_DIAGNOSTIC_INTERVAL = 15.0
 AUDIO_FLOW_DIAGNOSTIC_INTERVAL = 5.0
@@ -381,11 +382,25 @@ def _stop_owned_player(player_state):
         player_state["player"].stop()
 
 
+def _stop_owned_player_and_wait(player_state, timeout=3.0):
+    was_owned = player_state["owned"]
+    _stop_owned_player(player_state)
+    if not was_owned:
+        return True
+    player = player_state["player"]
+    deadline = time.monotonic() + max(0.0, float(timeout))
+    while time.monotonic() < deadline:
+        if not player.isPlaying():
+            return True
+        xbmc.sleep(100)
+    return not player.isPlaying()
+
+
 def _shutdown_step(name, callback, api_key):
     """Run one shutdown action without skipping the remaining cleanup on failure."""
     _safe_log("Kodi-Shutdown: {} beginnt.".format(name), api_key, xbmc.LOGDEBUG)
     try:
-        callback()
+        result = callback()
     except Exception as error:
         _safe_log(
             "Kodi-Shutdown: {} fehlgeschlagen ({}).".format(
@@ -394,8 +409,10 @@ def _shutdown_step(name, callback, api_key):
             api_key,
             xbmc.LOGERROR,
         )
+        return False
     else:
         _safe_log("Kodi-Shutdown: {} abgeschlossen.".format(name), api_key, xbmc.LOGDEBUG)
+        return result is not False
 
 
 def _control_request(websocket, process, control, playback):
@@ -489,6 +506,14 @@ def _handle_command(command, addon, data_path, process, window, audio, websocket
         player_state["connection_failure_notified"] = False
         player_state["connection_was_ready"] = False
         _result(window, request_id, code)
+        return
+    if action == "prepare_update":
+        if not request_id:
+            _result(window, request_id, "invalid_command")
+            return
+        player_state["update_request_id"] = request_id
+        _result(window, request_id, "stopping_for_update")
+        _safe_log("Kodi-Updatevorbereitung angefordert; Dienst fährt kontrolliert herunter.", process.api_key)
         return
     if action == "status":
         if process.is_running():
@@ -738,11 +763,12 @@ def run_service():
     )
     musicbrainz_resolver = MusicBrainzResolver(
         os.path.join(data_path, "musicbrainz_artist_cache.json"),
-        "Kodi-Soloist-Native/0.3.19 (https://github.com/blauesgruen/service.soloist)",
+        "Kodi-Soloist-Native/0.3.20 (https://github.com/blauesgruen/service.soloist)",
         lambda message: _safe_log(message, level=xbmc.LOGDEBUG),
     )
     audio = PulseRtpAudio(data_path, lambda message: _safe_log(message, process.api_key))
     window = xbmcgui.Window(WINDOW_ID)
+    window.clearProperty(UPDATE_READY_PROPERTY)
     player_state = {
         "player": None,
         "owned": False,
@@ -759,6 +785,7 @@ def run_service():
         "connection_notice_deadline": None,
         "connection_failure_notified": False,
         "connection_was_ready": False,
+        "update_request_id": None,
     }
     player_state["player"] = SoloistKodiPlayer(websocket, player_state)
     player_state["debug_logging_enabled"] = lambda: addon.getSettingBool(
@@ -856,6 +883,8 @@ def run_service():
                         websocket,
                         player_state,
                     )
+                    if player_state.get("update_request_id"):
+                        break
                 except Exception as error:
                     api_key = load_api_key(data_path)
                     _safe_log(
@@ -911,24 +940,43 @@ def run_service():
                 )
     finally:
         shutdown_api_key = process.api_key
+        update_request_id = player_state.get("update_request_id")
         _safe_log("Kodi-Shutdown: Wiedergabe wird vor der Bereinigung gestoppt.", shutdown_api_key)
-        _shutdown_step(
+        player_stopped = _shutdown_step(
             "Kodi-Player stoppen",
-            lambda: _stop_owned_player(player_state),
+            lambda: (
+                _stop_owned_player_and_wait(player_state)
+                if update_request_id
+                else _stop_owned_player(player_state)
+            ),
             shutdown_api_key,
         )
-        _shutdown_step(
+        soloist_stopped = _shutdown_step(
             "Soloist-Prozess beenden",
-            lambda: process.stop(timeout=0.5),
+            lambda: process.stop(timeout=5.0 if update_request_id else 0.5),
             shutdown_api_key,
         )
-        _shutdown_step("Audio-Ressourcen bereinigen", audio.cleanup, shutdown_api_key)
-        _shutdown_step(
+        audio_cleaned = _shutdown_step("Audio-Ressourcen bereinigen", audio.cleanup, shutdown_api_key)
+        websocket_stopped = _shutdown_step(
             "WebSocket beenden",
-            lambda: websocket.stop(timeout=0.25),
+            lambda: websocket.stop(timeout=3.0 if update_request_id else 0.25),
             shutdown_api_key,
         )
-        _shutdown_step("MusicBrainz-Resolver schließen", musicbrainz_resolver.close, shutdown_api_key)
+        resolver_closed = _shutdown_step(
+            "MusicBrainz-Resolver schließen",
+            musicbrainz_resolver.close,
+            shutdown_api_key,
+        )
+        if update_request_id:
+            if all((player_stopped, soloist_stopped, audio_cleaned, websocket_stopped, resolver_closed)):
+                window.setProperty(UPDATE_READY_PROPERTY, update_request_id)
+                _safe_log("Kodi-Updatevorbereitung abgeschlossen; Wiedergabe beendet.", shutdown_api_key)
+            else:
+                _safe_log(
+                    "Kodi-Updatevorbereitung fehlgeschlagen; Update nicht starten.",
+                    shutdown_api_key,
+                    xbmc.LOGERROR,
+                )
         _safe_log("Kodi-Shutdown erkannt")
 
 

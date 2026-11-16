@@ -15,6 +15,7 @@ from credentials import delete_api_key, load_api_key, save_api_key
 ADDON_ID = "service.soloist.native"
 COMMAND_PROPERTY = "service.soloist.native.command"
 RESULT_PROPERTY = "service.soloist.native.result"
+UPDATE_READY_PROPERTY = "service.soloist.native.update_ready"
 WINDOW_ID = 10000
 REQUEST_TIMEOUT_SECONDS = 90
 
@@ -178,6 +179,47 @@ def _stop(addon):
     )
 
 
+def _prepare_update(addon):
+    dialog = xbmcgui.Dialog()
+    if not dialog.yesno(
+        addon.getLocalizedString(32000), addon.getLocalizedString(32054)
+    ):
+        return
+
+    window = xbmcgui.Window(WINDOW_ID)
+    monitor = xbmc.Monitor()
+    request_id = uuid.uuid4().hex
+    window.clearProperty(UPDATE_READY_PROPERTY)
+    window.setProperty(
+        COMMAND_PROPERTY,
+        json.dumps({"action": "prepare_update", "request_id": request_id}),
+    )
+    stopping_acknowledged = False
+    for _ in range(int(REQUEST_TIMEOUT_SECONDS / 0.25)):
+        if monitor.waitForAbort(0.25):
+            return
+        raw_result = window.getProperty(RESULT_PROPERTY)
+        if raw_result:
+            try:
+                result = json.loads(raw_result)
+            except ValueError:
+                result = {}
+            if result.get("request_id") == request_id:
+                window.clearProperty(RESULT_PROPERTY)
+                if result.get("code") != "stopping_for_update":
+                    break
+                stopping_acknowledged = True
+        if stopping_acknowledged and window.getProperty(UPDATE_READY_PROPERTY) == request_id:
+            window.clearProperty(UPDATE_READY_PROPERTY)
+            xbmc.sleep(500)
+            dialog.ok(
+                addon.getLocalizedString(32000), addon.getLocalizedString(32055)
+            )
+            return
+
+    dialog.ok(addon.getLocalizedString(32000), addon.getLocalizedString(32056))
+
+
 def _control(addon, control):
     result = _request_service("control", control=control)
     message_id = RESULT_STRINGS.get(result, 32026)
@@ -215,6 +257,7 @@ def show_menu():
         addon.getLocalizedString(32031),
         addon.getLocalizedString(32032),
         addon.getLocalizedString(32033),
+        addon.getLocalizedString(32058),
     ]
     selected = dialog.select(addon.getLocalizedString(32000), choices)
     if selected == 0:
@@ -233,6 +276,8 @@ def show_menu():
         _save_key(addon)
     elif selected == 7:
         _delete_key(addon)
+    elif selected == 8:
+        _prepare_update(addon)
 
 
 if __name__ == "__main__":

@@ -220,3 +220,19 @@ msgstr "When enabled, logs track titles/artists, playback and control events, an
 msgctxt "#32054"
 msgid "Kodi radio is playing. Stop radio and restart the song in Spotify."
 msgstr "Kodi radio is playing. Stop radio and restart the song in Spotify."
+
+msgctxt "#32055"
+msgid "Soloist playback and its Kodi service will stop. After shutdown is confirmed, return to the add-on dialog and choose Update. If you cancel the update, start Soloist again from its menu. Continue?"
+msgstr "Soloist playback and its Kodi service will stop. After shutdown is confirmed, return to the add-on dialog and choose Update. If you cancel the update, start Soloist again from its menu. Continue?"
+
+msgctxt "#32056"
+msgid "Soloist and its Kodi playback have stopped. Return to the add-on dialog and choose Update. Kodi should restart the service after the update. If you cancel, start Soloist again from its menu."
+msgstr "Soloist and its Kodi playback have stopped. Return to the add-on dialog and choose Update. Kodi should restart the service after the update. If you cancel, start Soloist again from its menu."
+
+msgctxt "#32057"
+msgid "The service could not confirm a clean shutdown. Do not update yet; check kodi.log."
+msgstr "The service could not confirm a clean shutdown. Do not update yet; check kodi.log."
+
+msgctxt "#32058"
+msgid "Prepare Kodi add-on update"
+msgstr "Prepare Kodi add-on update"

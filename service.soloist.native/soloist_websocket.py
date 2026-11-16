@@ -57,6 +57,7 @@ class SoloistWebSocket:
                         event_queue.get_nowait()
                     except queue.Empty:
                         break
+        return self.thread is None
 
     def is_connected(self):
         return self.connection_ready.is_set()

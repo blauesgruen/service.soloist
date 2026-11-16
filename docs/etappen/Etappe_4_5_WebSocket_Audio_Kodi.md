@@ -201,6 +201,12 @@ Nächster Schritt: für die Anzeige zwischen Estuary-Skin-Anpassung (durch Proje
 - Das Add-on stoppt nun zuerst den Kodi-Player, terminiert anschließend Soloist und versucht jeden Bereinigungsschritt unabhängig. Das ist eine Risikominderung, keine Zusicherung für den Standard-Updateknopf.
 - Ohne Kodi/CoreELEC-Änderung oder einen separaten Update-Koordinator ist kein vom Add-on kontrolliertes Warten vor dem Kodi-Dateiaustausch verfügbar. Das Verhalten ist auf dem Zielgerät noch nicht geprüft; die Feed-Freigabe bleibt zurückgehalten.
 
+## Updatevorbereitung per Python-Menü (0.3.20)
+
+- Ein neuer Menüpunkt beendet den Kodi-Player und Soloist, wartet auf die Add-on-eigene Ressourcenbereinigung und meldet erst danach, dass der Kodi-Updateknopf verwendet werden kann. Das Vorbereitungsskript endet vor der anschließenden Aktualisierung.
+- Bei einem fehlgeschlagenen Shutdown wird keine Bereitschaft bestätigt. Wird das Update nach erfolgreicher Vorbereitung abgebrochen, muss Soloist über das Menü wieder gestartet werden.
+- Der Standard-Updateknopf kann von einem Python-Service nicht abgefangen werden. Updatevorbereitung und anschließendes Aktualisieren sind daher zwei Schritte. Zielgerätetest und Freigabe im Kodi-Feed stehen aus.
+
 ## Maßgebliche Dokumentation
 
 - Spotify Soloist [WebSocket API](https://developer.spotify.com/documentation/soloist/reference/websocket-api), [CLI](https://developer.spotify.com/documentation/soloist/reference/command-line), [Downloads](https://developer.spotify.com/documentation/soloist/reference/downloads-and-updates).

@@ -220,3 +220,19 @@ msgstr "Schreibt bei Aktivierung Titel/Interpret, Wiedergabe- und Steuerungserei
 msgctxt "#32054"
 msgid "Kodi radio is playing. Stop it and restart the song in Spotify."
 msgstr "Kodi-Radio läuft. Radio stoppen, Song in Spotify neu starten."
+
+msgctxt "#32055"
+msgid "Soloist playback and its Kodi service will stop. After shutdown is confirmed, return to the add-on dialog and choose Update. If you cancel the update, start Soloist again from its menu. Continue?"
+msgstr "Soloist-Wiedergabe und Kodi-Dienst werden beendet. Nach bestätigtem Herunterfahren können Sie im Add-on-Dialog Aktualisieren wählen. Wenn Sie das Update abbrechen, starten Sie Soloist über das Menü erneut. Fortfahren?"
+
+msgctxt "#32056"
+msgid "Soloist and its Kodi playback have stopped. Return to the add-on dialog and choose Update. Kodi should restart the service after the update. If you cancel, start Soloist again from its menu."
+msgstr "Soloist und die Kodi-Wiedergabe sind beendet. Kehren Sie zum Add-on-Dialog zurück und wählen Sie Aktualisieren. Kodi sollte den Dienst nach dem Update neu starten. Wenn Sie abbrechen, starten Sie Soloist über das Menü erneut."
+
+msgctxt "#32057"
+msgid "The service could not confirm a clean shutdown. Do not update yet; check kodi.log."
+msgstr "Der Dienst konnte das saubere Herunterfahren nicht bestätigen. Führen Sie das Update noch nicht aus und prüfen Sie kodi.log."
+
+msgctxt "#32058"
+msgid "Prepare Kodi add-on update"
+msgstr "Kodi-Add-on-Update vorbereiten"
