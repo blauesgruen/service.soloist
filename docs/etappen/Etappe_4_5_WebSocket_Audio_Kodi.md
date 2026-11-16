@@ -142,9 +142,58 @@ Die eigene Fortschrittsanzeige ist mit den dokumentierten Kodi- und Soloist-Pyth
 
 - Falls Artist Slideshow keine Bilder liefert, als nächsten getrennten Prüfschritt untersuchen, ob Metis auf bereits vorhandenes Kodi-Datenbank-Artwork zurückfallen kann. Die Skin bindet `ArtistSlideshow.Image` ein und besitzt einen `Player.Art(fanart)`-Fallback. Noch nicht belegt ist, welches Artwork beim Soloist-Stream von Kodi tatsächlich geliefert wird oder ob es mit dem Bibliotheksbild identisch ist. `ArtistSlideshow.Image` und `Player.Art(fanart)` am Ziel vergleichen; bisher keine Skin-Datei verändert.
 
+## Diagnosemodus für Audio-Unterbrechungen (0.3.11)
+
+- Im aktuellen CoreELEC-Log erscheint einmalig `CVideoPlayerAudio::Process - stream stalled`, nachdem Kodi den 48-kHz-Stereo-PCM-SDP-Stream geöffnet hat. Kodi schließt die SDP-Datei nach dem Nutzer-Stop; nach Play in der Spotify-App wird sie erneut geöffnet. Ein Prozess- oder Service-Neustart ist dabei nicht geloggt. Der genaue Ursprung des fehlenden Audioflusses ist mit diesem Log offen.
+- Add-on-Einstellung `debug_logging` (Standard `false`) aktiviert ausgewählte INFO-Diagnoseeinträge: Soloist-Playbackstatus/aktiv/Position/Tempo, Kodi-Playercallbacks und an Soloist vorgemerkte Aktionen, WebSocket-Verbindungswechsel sowie die bereits rate-limitierte Soloist-/Kodi-Zeitprobe. Die Einträge enthalten keine Titel/Interpreten oder Zugangsdaten und keine rohen WebSocket-Nachrichten.
+- Vor der nächsten Reproduktion 0.3.11 installieren und Diagnoselogging in den Add-on-Einstellungen einschalten. Bei erneutem Stillstand vor Stoppen den Kodi-Log um den Hänger sichern und danach die Einstellung wieder ausschalten. Die Instrumentierung erfasst keine RTP-Paketzähler und ersetzt daher keine spätere PulseAudio/RTP-Messung, falls Soloist weiter „playing“ meldet, während Kodi den Stream als stalled markiert.
+- Diagnosemodus wurde nicht auf CoreELEC geprüft. Lokales ZIP `build/service.soloist.native-0.3.11.zip` enthält 14 Add-on-Dateien; CRC/Manifestversion geprüft. Keine Tests ausgeführt; kein Commit/Push.
+
+## PVR-Quellwechsel (0.3.12, Log bestätigt)
+
+- Im CoreELEC-Log öffnet Kodi PVR-Radio um 11:56:04. Der `onAVStarted()`-Diagnoseeintrag folgt um 11:56:07, doch kein Soloist-Pauseereignis tritt beim PVR-Start auf. Erst beim Schließen des PVR-Streams um 11:56:31 sendet Kodis `onPlayBackStopped()`-Callback `pause` an Soloist. Das zeigt, warum Spotify während des Radiohörens weiterlief.
+- 0.3.12 prüft `xbmc.Player.getPlayingFile()` in `onAVStarted()` gegen die gespeicherte Soloist-SDP-Datei. Bei einer anderen aktuellen Kodi-Quelle sendet das Add-on sofort `pause` an Soloist und gibt seine Playerbesitzmarkierung frei; das neue PVR/Video/Audio wird nicht gestoppt. Die Kodi-API dokumentiert `getPlayingFile()` als aktuelle Wiedergabedatei, auch für Live-TV als `pvr://`-URL ([Kodi Player API](https://xbmc.github.io/docs.kodi.tv/master/kodi-dev-kit/group__python___player.html)).
+- Das aktuelle CoreELEC-Log bestätigt: PVR-Radio startet und bleibt aktiv; der Service erkennt die fremde Quelle und Soloist meldet kurz darauf `paused`. Ein späterer Songstart aus Spotify ändert Soloist, übernimmt Kodi aber nicht vom Radio. Diese Rückübernahme wird in 0.3.13 mit einer Kodi-Meldung samt Lösung erklärt, nicht automatisch ausgeführt.
+
+## Kodi-Blockmeldung und Audiofluss-Diagnose (0.3.13)
+
+- Der aktuelle Loglauf belegt: `stream stalled` trat um 12:25:17 vor dem Radiostart auf. Kodi öffnete Radio um 12:25:35; danach wurden Soloist-Pause und `paused` protokolliert. Später aktualisierten Songwechsel in Spotify Soloist, während das Kodi-PVR-Radio weiterlief. Kodi protokolliert, dass bereits eine Wiedergabe aktiv ist und diese unberührt bleibt. Eine Rückübernahme von Kodi-Radio zu Soloist ist nicht umgesetzt.
+- Bei einem Soloist-Start/-Titelwechsel mit aktiver fremder Kodi-Quelle erscheint nun eine Benachrichtigung mit Ursache und Lösung: Kodi-Wiedergabe stoppen, anschließend den Song erneut in Spotify starten. Die Benachrichtigung verwendet die bestehende Statusmeldungs-Einstellung und wird pro Titel nicht wiederholt.
+- Das aktivierbare Diagnoselog schreibt höchstens alle fünf Sekunden Soloist-Status/Position/Tempo, Kodi-Playerstatus/Quelltyp/Zeit sowie PulseAudio-Sinkzustand, Zahl der an den add-on-eigenen Sink gerouteten Audioeingänge, pausierte Eingänge, RTP-Modulstatus und lokalen RTP-Port. Titel, Interpret, Dateipfade und Zugangsdaten werden nicht protokolliert.
+- Diese Werte helfen, Kodi-Stillstand und lokale Audioeinspeisung zeitlich zu korrelieren, sind aber kein RTP-Paketzähler. Sie beweisen nicht, dass PulseAudio Pakete ausgesendet oder Kodi sie empfangen hat. Dafür bleibt bei Bedarf eine separate gezielte Paketmessung nötig.
+- Lokales ZIP `build/service.soloist.native-0.3.13.zip` enthält 14 Add-on-Dateien, Manifest und keine Python-Caches. Version 0.3.13 ist noch nicht am Zielgerät geprüft. Keine Tests ausgeführt und kein Commit/Push. Zielprobe: Diagnoseoption aktivieren; Songstart in Spotify während laufendem Kodi-Radio auslösen und Meldung prüfen; danach bei einem Audiohänger den Log sichern, bevor Kodi gestoppt wird.
+
+## Folgemeldung und Trackversatz (0.3.14)
+
+- Die Kodi-Meldung ist verkürzt und stellt klar, dass Kodi noch Radio spielt. Lösung: Radio stoppen und den Song in Spotify neu starten.
+- Im aktuellen CoreELEC-Log sieht man bei Songwechseln `buffering` → `track_changed` → `playing`; Kodi behält denselben SDP/RTP-Player. Der Pausendruck um 15:10:53 wird von Soloist als `paused` bestätigt.
+- Der gemeldete Versatz zwischen sichtbarem Titel und hörbarem vorherigem Titel lässt sich aus diesen Daten nicht lokalisieren. Die bestehende Probe kontrolliert weder RTP-Nutzdaten noch Paketfolge am Sender/Empfänger. Eine Stream-Neustartänderung ist daher noch nicht begründet.
+- Diagnose für den nächsten Loglauf: bei aktiviertem Debugmodus Trackbezug ergänzen sowie RTP-Sende-/Empfangszähler und Paketzeitpunkte erfassen, soweit auf CoreELEC verfügbar. Dadurch kann geklärt werden, ob alte Audiodaten schon aus Soloist kommen oder erst bei Kodi gepuffert werden.
+- Lokales ZIP `build/service.soloist.native-0.3.14.zip` enthält 14 Add-on-Dateien, Manifestversion 0.3.14 und keine Python-Caches; ZIP-Struktur/CRC geprüft. Keine Tests, kein Commit/Push; Zielgerätetest ausstehend.
+
+## RTP-Stillstand und Trackkorrelation (0.3.15)
+
+- Im aktuellen Kodi-Log steht die Player-Zeit nach `stream stalled` um 15:05:26 für knapp drei Minuten bei 9,791 s und läuft ab 15:08:21 weiter. Ein zweiter Stillstand folgt um 15:13:53; um 15:14:00 beendet ein großer Audio-Sync-Fehler den Audiostream. `OnPlayBackEnded` folgt, kurz danach startet PVR-Radio. Das lokalisiert den Abbruch in Kodis RTP-/Audio-Wiedergabepfad, nicht die vorgelagerte Ursache des Datenstillstands.
+- Das opt-in Diagnoselog protokolliert jetzt zu den Trackwechseln und Audioflussproben Titel/Interpret sowie Soloist-Status/Position und Kodis Quelle/Zeit. Das soll die angezeigten Metadaten mit Kodis Stillstands- und Endereignissen zeitlich korrelieren. Zugangsdaten und rohe WebSocket-Nachrichten werden nie protokolliert.
+- Bleibt der Trackversatz bestehen, folgt eine getrennte Loopback-RTP-Paketmessung am Sender und Empfänger. So lässt sich der Fehler auf Soloist/PulseAudio oder Kodi-Empfang/Decoder eingrenzen. Ein Player-Neustart bei jedem Trackwechsel bleibt bis zu diesem Nachweis aus.
+- Lokales ZIP `build/service.soloist.native-0.3.15.zip` enthält 14 Add-on-Dateien, Manifestversion 0.3.15 und keine Python-Caches; ZIP-Struktur/CRC geprüft. Keine Tests, kein Commit/Push; Zielgerätetest ausstehend.
+
+## RTP-Paket- und Steuerungsdiagnose (0.3.16)
+
+- Bei aktiviertem Diagnoselog wird das lokale RTP zwischen PulseAudio und Kodis UDP-Ziel über ein Python-Relay gezählt. Pro fünf Sekunden werden eingegangene Pakete/Bytes, erfolgreiche Weiterleitungen, Sequenzlücken, Duplikate, Reordering, Zeitstempelsprünge, ungültige Pakete, Sendefehler und das Alter des letzten Pakets ausgegeben. Die Audio-Payload wird nicht gespeichert.
+- `sendto`-Erfolg heißt nur, dass das lokale System das Paket angenommen hat, nicht dass Kodis FFmpeg es verarbeitet hat. Dafür werden weiterhin Kodis `stream stalled`, Sync- und Player-Ende-Einträge mit den Zählern korreliert. Die Diagnose nutzt einen zusätzlichen lokalen Python-Verarbeitungsschritt und kann Timing leicht beeinflussen; bei deaktiviertem Diagnoselog bleibt der direkte UDP-Pfad erhalten.
+- WebSocket-Befehle werden nach erfolgreichem Versand protokolliert; spätere Soloist-Playbackzustände und überlaufende Eventpuffer werden separat erfasst. Keine Credentials oder rohen Ereignisdaten.
+- Lokales ZIP `build/service.soloist.native-0.3.16.zip` enthält 14 Add-on-Dateien, Manifestversion 0.3.16 und keine Python-Caches; ZIP-Struktur/CRC geprüft. Keine Tests, kein Commit/Push; Zielgerätetest ausstehend.
+
 ## Übergabe
 
 Nächster Schritt: für die Anzeige zwischen Estuary-Skin-Anpassung (durch Projektregeln ausgeschlossen) und einem eigenen Python-Informationsdialog ohne Zeiten/Progress entscheiden. Artist Slideshow mit aktiviertem internem Debuglogging am Ziel erneut erfassen und `ArtistSlideshow.Image` gegen die Skin-Anzeige abgrenzen. Kodi-Playlists nicht ungeprüft überschreiben. Keine Genre-/Jahr-/Tracknummern ergänzen und unbewiesene Funktionen nicht behaupten.
+
+## Aktuelle Paketierung und Artwork (0.3.18, 16. November 2026)
+
+- Die neuen Projektgrafiken `icon.png` und `fanart.png` werden als Add-on-Ressourcen mit ausgeliefert.
+- Version 0.3.18 bündelt den aktuellen Arbeitsstand; 0.3.17 wird wegen der vorherigen kurzen Feed-Veröffentlichung nicht wiederverwendet.
+- Das Paket ist für lokale Prüfung vorgesehen. Es darf erst in den Kodi-Piers-Feed aufgenommen werden, wenn das Zielgerät nicht durch eine automatische Aktualisierung während des laufenden Add-on-Dienstes gefährdet ist.
 
 ## Maßgebliche Dokumentation
 

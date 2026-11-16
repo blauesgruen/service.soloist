@@ -1,6 +1,6 @@
 msgid ""
 msgstr ""
-"Project-Id-Version: Kodi Soloist Native 0.3.10\n"
+"Project-Id-Version: Kodi Soloist Native 0.3.17\n"
 "Language: de_DE\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
@@ -31,7 +31,7 @@ msgstr "Meldungen bei tatsächlichen Soloist-Statusänderungen anzeigen"
 
 msgctxt "#32006"
 msgid "Notifications are sent when the Soloist process or its control connection changes state."
-msgstr "Meldungen erscheinen, wenn sich der Soloist-Prozess oder seine Steuerverbindung tatsächlich ändert."
+msgstr "Meldungen erscheinen bei tatsächlichen Soloist-Statusänderungen und wenn Kodi einen Songstart wegen einer anderen laufenden Wiedergabe nicht übernehmen kann."
 
 msgctxt "#32007"
 msgid "Soloist starten / einrichten"
@@ -208,3 +208,15 @@ msgstr "Soloist läuft nicht. Bitte „Soloist starten / einrichten“ wählen."
 msgctxt "#32051"
 msgid "The service did not answer the status request. Check the Kodi service and log."
 msgstr "Der Service hat nicht auf die Statusabfrage geantwortet. Bitte Kodi-Service und Log prüfen."
+
+msgctxt "#32052"
+msgid "Enable Soloist diagnostic logging"
+msgstr "Soloist-Diagnoselog aktivieren"
+
+msgctxt "#32053"
+msgid "Writes selected playback state, track titles, Kodi player callbacks, and connection changes to the Kodi log when enabled. Credentials are never logged."
+msgstr "Schreibt bei Aktivierung Titel/Interpret, Wiedergabe- und Steuerungsereignisse sowie PulseAudio-/RTP-Zähler ins Kodi-Log. Der RTP-Fluss läuft dann über ein lokales Python-Messrelais, das Timing leicht beeinflussen kann. Keine Audioinhalte oder Zugangsdaten werden gespeichert."
+
+msgctxt "#32054"
+msgid "Kodi radio is playing. Stop it and restart the song in Spotify."
+msgstr "Kodi-Radio läuft. Radio stoppen, Song in Spotify neu starten."

@@ -4,8 +4,11 @@ import json
 import os
 import random
 import socket
+import struct
 import subprocess
 import tempfile
+import threading
+import time
 
 
 RATE = 48000
@@ -18,7 +21,7 @@ class AudioSetupError(Exception):
 
 
 class PulseRtpAudio:
-    def __init__(self, data_dir, logger, runner=None):
+    def __init__(self, data_dir, logger, runner=None, diagnostic_relay=False):
         self.data_dir = data_dir
         self.logger = logger
         self.runner = runner or subprocess.run
@@ -30,8 +33,31 @@ class PulseRtpAudio:
             random.randrange(100000, 1000000),
         )
         self.port = None
+        self.relay_port = None
+        self.diagnostic_relay = bool(diagnostic_relay)
         self.default_sink = None
         self.original_inputs = {}
+        self._rtp_receiver = None
+        self._rtp_forwarder = None
+        self._rtp_thread = None
+        self._rtp_stop = threading.Event()
+        self._rtp_lock = threading.Lock()
+        self._rtp_stats = {
+            "received": 0,
+            "forwarded": 0,
+            "bytes_received": 0,
+            "sequence_gaps": 0,
+            "duplicates": 0,
+            "out_of_order": 0,
+            "timestamp_jumps": 0,
+            "malformed": 0,
+            "forward_errors": 0,
+            "last_packet_at": None,
+            "last_sequence": None,
+            "last_timestamp": None,
+            "last_payload_bytes": None,
+        }
+        self._rtp_reported = dict(self._rtp_stats)
 
     def _pactl(self, *arguments, check=True):
         try:
@@ -66,8 +92,10 @@ class PulseRtpAudio:
         return message
 
     @staticmethod
-    def _free_rtp_port():
+    def _free_rtp_port(exclude=()):
         for port in random.sample(range(30000, 50000, 2), 128):
+            if port in exclude:
+                continue
             probe = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
             try:
                 probe.bind(("127.0.0.1", port))
@@ -78,6 +106,113 @@ class PulseRtpAudio:
             finally:
                 probe.close()
         raise AudioSetupError("Kein freier lokaler RTP-Port gefunden")
+
+    @staticmethod
+    def _rtp_header(packet):
+        """Parse the RTP sequence, timestamp and payload length if valid."""
+        if len(packet) < 12 or packet[0] >> 6 != 2:
+            return None
+        header_length = 12 + (packet[0] & 0x0F) * 4
+        if header_length > len(packet):
+            return None
+        if packet[0] & 0x10:
+            if header_length + 4 > len(packet):
+                return None
+            extension_words = struct.unpack_from("!H", packet, header_length + 2)[0]
+            header_length += 4 + extension_words * 4
+            if header_length > len(packet):
+                return None
+        payload_end = len(packet)
+        if packet[0] & 0x20:
+            padding = packet[-1]
+            if padding < 1 or padding > payload_end - header_length:
+                return None
+            payload_end -= padding
+        sequence, timestamp = struct.unpack_from("!HI", packet, 2)
+        return sequence, timestamp, payload_end - header_length
+
+    def _start_rtp_relay(self):
+        receiver = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        try:
+            receiver.bind(("127.0.0.1", self.relay_port))
+            receiver.settimeout(0.5)
+            forwarder = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        except OSError as error:
+            receiver.close()
+            raise AudioSetupError("Lokales RTP-Messrelais konnte nicht starten") from error
+        self._rtp_receiver = receiver
+        self._rtp_forwarder = forwarder
+        self._rtp_stop.clear()
+        self._rtp_thread = threading.Thread(
+            target=self._rtp_relay_loop,
+            name="soloist-rtp-diagnostic-relay",
+            daemon=True,
+        )
+        self._rtp_thread.start()
+
+    def _rtp_relay_loop(self):
+        while not self._rtp_stop.is_set():
+            try:
+                packet, sender = self._rtp_receiver.recvfrom(65535)
+            except socket.timeout:
+                continue
+            except OSError:
+                if not self._rtp_stop.is_set():
+                    with self._rtp_lock:
+                        self._rtp_stats["forward_errors"] += 1
+                break
+
+            if sender[0] != "127.0.0.1":
+                continue
+            now = time.monotonic()
+            parsed = self._rtp_header(packet)
+            with self._rtp_lock:
+                stats = self._rtp_stats
+                stats["received"] += 1
+                stats["bytes_received"] += len(packet)
+                stats["last_packet_at"] = now
+                if parsed is None:
+                    stats["malformed"] += 1
+                else:
+                    sequence, timestamp, payload_bytes = parsed
+                    previous_sequence = stats["last_sequence"]
+                    previous_timestamp = stats["last_timestamp"]
+                    previous_payload_bytes = stats["last_payload_bytes"]
+                    if previous_sequence is None:
+                        stats["last_sequence"] = sequence
+                        stats["last_timestamp"] = timestamp
+                        stats["last_payload_bytes"] = payload_bytes
+                    else:
+                        sequence_delta = (sequence - previous_sequence) & 0xFFFF
+                        if sequence_delta == 0:
+                            stats["duplicates"] += 1
+                        elif sequence_delta < 0x8000:
+                            if sequence_delta > 1:
+                                stats["sequence_gaps"] += sequence_delta - 1
+                            if previous_timestamp is not None:
+                                timestamp_delta = (timestamp - previous_timestamp) & 0xFFFFFFFF
+                                expected_delta = (
+                                    previous_payload_bytes // (CHANNELS * 2)
+                                    if previous_payload_bytes is not None
+                                    else 0
+                                )
+                                if expected_delta and timestamp_delta != expected_delta:
+                                    stats["timestamp_jumps"] += 1
+                            stats["last_sequence"] = sequence
+                            stats["last_timestamp"] = timestamp
+                            stats["last_payload_bytes"] = payload_bytes
+                        else:
+                            stats["out_of_order"] += 1
+            try:
+                sent = self._rtp_forwarder.sendto(packet, ("127.0.0.1", self.port))
+                with self._rtp_lock:
+                    if sent == len(packet):
+                        self._rtp_stats["forwarded"] += 1
+                    else:
+                        self._rtp_stats["forward_errors"] += 1
+            except OSError:
+                with self._rtp_lock:
+                    self._rtp_stats["forward_errors"] += 1
 
     def _load_module(self, module_name, *arguments):
         result = self._pactl("load-module", module_name, *arguments)
@@ -95,7 +230,16 @@ class PulseRtpAudio:
             raise AudioSetupError("PulseAudio meldet keinen aktiven Standard-Sink")
         self.original_inputs = self._sink_input_routes()
         self.port = self._free_rtp_port()
+        self.relay_port = self.port
+        if self.diagnostic_relay:
+            self.relay_port = self._free_rtp_port(exclude=(self.port,))
         try:
+            if self.diagnostic_relay:
+                try:
+                    self._start_rtp_relay()
+                except AudioSetupError:
+                    self.logger("RTP-Messrelais nicht verfügbar; nutze direkten Audiofluss")
+                    self.relay_port = self.port
             self._load_module(
                 "module-null-sink",
                 "sink_name={}".format(self.sink_name),
@@ -108,7 +252,7 @@ class PulseRtpAudio:
                 "module-rtp-send",
                 "source={}.monitor".format(self.sink_name),
                 "destination_ip=127.0.0.1",
-                "port={}".format(self.port),
+                "port={}".format(self.relay_port),
                 "format=s16be",
                 "rate={}".format(RATE),
                 "channels={}".format(CHANNELS),
@@ -158,7 +302,12 @@ class PulseRtpAudio:
         except Exception:
             self.cleanup()
             raise
-        self.logger("PulseAudio-RTP für Kodi eingerichtet ({} Hz).".format(RATE))
+        self.logger(
+            "PulseAudio-RTP für Kodi eingerichtet ({} Hz, {}Messrelais).".format(
+                RATE,
+                "mit " if self._rtp_thread is not None else "ohne ",
+            )
+        )
         return self.sdp_path
 
     def _sink_input_routes(self):
@@ -177,6 +326,81 @@ class PulseRtpAudio:
             for item in inputs
             if item.get("index") is not None and names_by_index.get(item.get("sink"))
         }
+
+    def diagnostic_snapshot(self):
+        """Return PulseAudio state and optional RTP relay counters."""
+        if not self.module_ids or self.port is None:
+            return "RTP-Pfad=nicht eingerichtet"
+
+        try:
+            sinks = json.loads(self._pactl("--format=json", "list", "sinks"))
+            sink_inputs = json.loads(
+                self._pactl("--format=json", "list", "sink-inputs")
+            )
+        except (AudioSetupError, ValueError):
+            return "RTP-Pfad=Statusabfrage fehlgeschlagen"
+
+        if not isinstance(sinks, list) or not isinstance(sink_inputs, list):
+            return "RTP-Pfad=ungültige PulseAudio-Antwort"
+
+        sink = next(
+            (entry for entry in sinks if entry.get("name") == self.sink_name),
+            None,
+        )
+        if sink is None:
+            return "RTP-Pfad=Soloist-Sink fehlt"
+
+        sink_index = sink.get("index")
+        routed_inputs = [
+            entry
+            for entry in sink_inputs
+            if str(entry.get("sink")) == str(sink_index)
+        ]
+        corked_inputs = sum(
+            1
+            for entry in routed_inputs
+            if entry.get("corked") is True
+            or str(entry.get("corked", "")).lower() in ("yes", "true", "1")
+        )
+        if self._rtp_thread is None:
+            rtp = "RTP-Messrelais=aus"
+        else:
+            with self._rtp_lock:
+                stats = dict(self._rtp_stats)
+                previous = dict(self._rtp_reported)
+                self._rtp_reported = dict(stats)
+            last_packet_at = stats.get("last_packet_at")
+            packet_age_ms = (
+                "unbekannt"
+                if last_packet_at is None
+                else str(int(max(0.0, time.monotonic() - last_packet_at) * 1000))
+            )
+            rtp = (
+                "RTP_von_PulseAudio_empfangen=+{received} an_Kodi_gesendet=+{forwarded} "
+                "Lücken=+{sequence_gaps} Duplikate=+{duplicates} "
+                "ungeordnet=+{out_of_order} Zeitstempelsprünge=+{timestamp_jumps} "
+                "ungültig=+{malformed} Weiterleitungsfehler=+{forward_errors} "
+                "Bytes=+{bytes_received} letztes_Paket_vor={packet_age_ms}ms"
+            ).format(
+                received=stats["received"] - previous["received"],
+                forwarded=stats["forwarded"] - previous["forwarded"],
+                sequence_gaps=stats["sequence_gaps"] - previous["sequence_gaps"],
+                duplicates=stats["duplicates"] - previous["duplicates"],
+                out_of_order=stats["out_of_order"] - previous["out_of_order"],
+                timestamp_jumps=stats["timestamp_jumps"] - previous["timestamp_jumps"],
+                malformed=stats["malformed"] - previous["malformed"],
+                forward_errors=stats["forward_errors"] - previous["forward_errors"],
+                bytes_received=stats["bytes_received"] - previous["bytes_received"],
+                packet_age_ms=packet_age_ms,
+            )
+        return "PulseAudio-Sinkzustand={} Eingänge={} pausierte_Eingänge={} " \
+            "RTP-Sendemodul=geladen RTP-Port={} {}".format(
+                sink.get("state", "unbekannt"),
+                len(routed_inputs),
+                corked_inputs,
+                self.port,
+                rtp,
+            )
 
     def _sink_names(self):
         try:
@@ -232,6 +456,18 @@ class PulseRtpAudio:
             except AudioSetupError:
                 self.logger("Ein vom Add-on angelegtes PulseAudio-Modul blieb geladen")
         self.module_ids = []
+        self._rtp_stop.set()
+        for rtp_socket in (self._rtp_receiver, self._rtp_forwarder):
+            if rtp_socket is not None:
+                try:
+                    rtp_socket.close()
+                except OSError:
+                    pass
+        if self._rtp_thread is not None and self._rtp_thread.is_alive():
+            self._rtp_thread.join(timeout=1.0)
+        self._rtp_receiver = None
+        self._rtp_forwarder = None
+        self._rtp_thread = None
         self.original_inputs = {}
         try:
             os.unlink(self.sdp_path)
@@ -240,6 +476,7 @@ class PulseRtpAudio:
         except OSError:
             self.logger("Temporäre SDP-Datei konnte nicht entfernt werden")
         self.port = None
+        self.relay_port = None
         self.default_sink = None
 
 

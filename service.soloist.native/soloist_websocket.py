@@ -219,9 +219,18 @@ class SoloistWebSocket:
             self.events.put_nowait(event)
         except queue.Full:
             try:
-                self.events.get_nowait()
+                dropped = self.events.get_nowait()
             except queue.Empty:
-                pass
+                dropped = None
+            dropped_type = (
+                dropped.get("type")
+                if isinstance(dropped, dict) and isinstance(dropped.get("type"), str)
+                else "unknown"
+            )
+            self.logger(
+                "Soloist-WebSocket-Ereigniswarteschlange voll; "
+                "ältestes Ereignis verworfen (type={})".format(dropped_type)
+            )
             try:
                 self.events.put_nowait(event)
             except queue.Full:
@@ -257,6 +266,15 @@ class SoloistWebSocket:
                         except queue.Empty:
                             break
                         self._send_frame(connection, json.dumps(command, separators=(",", ":")))
+                        name = command.get("command", "unknown")
+                        detail = ""
+                        if name == "seek" and isinstance(command.get("position_ms"), int):
+                            detail = " position_ms={}".format(command["position_ms"])
+                        self.logger(
+                            "Soloist-WebSocket-Steuerbefehl gesendet: {}{}".format(
+                                name, detail
+                            )
+                        )
                     try:
                         opcode, payload = self._receive_message(connection)
                     except socket.timeout:
