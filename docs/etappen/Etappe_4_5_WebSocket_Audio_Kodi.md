@@ -195,6 +195,12 @@ Nächster Schritt: für die Anzeige zwischen Estuary-Skin-Anpassung (durch Proje
 - Version 0.3.18 bündelt den aktuellen Arbeitsstand; 0.3.17 wird wegen der vorherigen kurzen Feed-Veröffentlichung nicht wiederverwendet.
 - Das Paket ist für lokale Prüfung vorgesehen. Es darf erst in den Kodi-Piers-Feed aufgenommen werden, wenn das Zielgerät nicht durch eine automatische Aktualisierung während des laufenden Add-on-Dienstes gefährdet ist.
 
+## Update-Shutdown (0.3.19)
+
+- Kodis Installationsablauf entlädt das Add-on vor dem Dateiaustausch. Der Service-Manager fordert den Python-Thread-Stopp asynchron an (`wait=false`), sodass der Installer nicht auf den Abschluss der Python-Bereinigung wartet.
+- Das Add-on stoppt nun zuerst den Kodi-Player, terminiert anschließend Soloist und versucht jeden Bereinigungsschritt unabhängig. Das ist eine Risikominderung, keine Zusicherung für den Standard-Updateknopf.
+- Ohne Kodi/CoreELEC-Änderung oder einen separaten Update-Koordinator ist kein vom Add-on kontrolliertes Warten vor dem Kodi-Dateiaustausch verfügbar. Das Verhalten ist auf dem Zielgerät noch nicht geprüft; die Feed-Freigabe bleibt zurückgehalten.
+
 ## Maßgebliche Dokumentation
 
 - Spotify Soloist [WebSocket API](https://developer.spotify.com/documentation/soloist/reference/websocket-api), [CLI](https://developer.spotify.com/documentation/soloist/reference/command-line), [Downloads](https://developer.spotify.com/documentation/soloist/reference/downloads-and-updates).

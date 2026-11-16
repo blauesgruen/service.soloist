@@ -386,6 +386,14 @@ Nächster Schritt: Beim nächsten Hänger vor Stoppen möglichst den laufenden S
 - Lokales ZIP `build/service.soloist.native-0.3.18.zip` enthält 14 Add-on-Dateien, Version 0.3.18, die beiden neuen Projektgrafiken und keine Python-Caches. CRC und Bytegleichheit der Bilder geprüft. SHA-256: `ebf14f6a7afe5407f225ada16c2adc6270e62f24f6bbe65efa5d6af829e901c0`. Tests wurden nicht ausgeführt.
 - Das Paket wird nicht in den aktiven Kodi-Feed eingetragen, solange ein Update den laufenden Dienst treffen könnte. Die sichere Installationsprozedur muss vor der Feed-Freigabe feststehen. Der lokale Quellstand wird committet; die ZIP liegt wegen der bestehenden `.gitignore`-Regel lokal unter `build/` und ist kein Bestandteil dieses Quellcode-Commits.
 
+## Update-Shutdown ohne Kodi/CoreELEC-Anpassung (0.3.19)
+
+- Kodi ruft vor dem Ersetzen `UnloadAddon()` auf. Der Python-Service-Manager reagiert auf das Unload-Ereignis, ruft aber `CScriptInvocationManager::Stop()` mit dem Standard `wait=false` auf. Kodi wartet daher nicht auf den Python-Shutdown. Quellen: [Kodi AddonInstaller](https://github.com/xbmc/xbmc/blob/master/xbmc/addons/AddonInstaller.cpp), [Service.cpp](https://github.com/xbmc/xbmc/blob/master/xbmc/addons/Service.cpp), [ScriptInvocationManager.cpp](https://github.com/xbmc/xbmc/blob/master/xbmc/interfaces/generic/ScriptInvocationManager.cpp).
+- Der bisherige `finally`-Pfad wartete zuerst bis zu drei Sekunden auf den WebSocket und stoppte danach den Kodi-Player. Wenn ein Shutdown-Schritt eine Exception warf, konnten weitere Aufräumschritte ausfallen.
+- 0.3.19 stoppt zuerst den Kodi-Player und beendet danach Soloist mit kürzerem Timeout. Jeder Aufräumschritt ist einzeln abgefangen und wird im Kodi-Log mit Beginn/Ergebnis protokolliert. Das verkleinert das Zeitfenster, in dem Wiedergabe während eines Updates weiterläuft, kann aber den asynchronen Kodi-Installer nicht zum Warten zwingen.
+- Eine Garantie über den Kodi-Dialog „Aktualisieren“ ist damit in reinem Python nicht erreichbar. Das Paket bleibt bis zur Zielgeräteprüfung zurückgehalten; ein sicherer automatischer Updatepfad über die Kodi-UI ist weiterhin offen.
+- Kodi-Core-Tests wurden nicht ausgeführt. Es wurden keine automatischen Tests ausgeführt (Nutzeranweisung); lokaler Paketbau und strukturelle Prüfung folgen separat.
+
 ## CoreELEC-Log: Radioblock, Artist Slideshow und Repository-Artwork (0.3.17)
 
 - Im aktuellen Kodi-Log startet SAT>IP-Radio um 16:00:39. Um 16:00:42 sendet Soloist `pause`. Als um 16:00:52 ein neuer Spotify-Titel ankommt, meldet das Add-on „Kodi spielt bereits“ und übernimmt den Titel nicht in Kodi. Es sendet dabei keinen zweiten Pausebefehl; dadurch kann der Titel in Soloist/Spotify weiterlaufen, obwohl Kodi beim Radio bleibt.

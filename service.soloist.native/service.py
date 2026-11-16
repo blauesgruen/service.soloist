@@ -381,6 +381,23 @@ def _stop_owned_player(player_state):
         player_state["player"].stop()
 
 
+def _shutdown_step(name, callback, api_key):
+    """Run one shutdown action without skipping the remaining cleanup on failure."""
+    _safe_log("Kodi-Shutdown: {} beginnt.".format(name), api_key, xbmc.LOGDEBUG)
+    try:
+        callback()
+    except Exception as error:
+        _safe_log(
+            "Kodi-Shutdown: {} fehlgeschlagen ({}).".format(
+                name, type(error).__name__
+            ),
+            api_key,
+            xbmc.LOGERROR,
+        )
+    else:
+        _safe_log("Kodi-Shutdown: {} abgeschlossen.".format(name), api_key, xbmc.LOGDEBUG)
+
+
 def _control_request(websocket, process, control, playback):
     if not process.is_running():
         return "not_running"
@@ -721,7 +738,7 @@ def run_service():
     )
     musicbrainz_resolver = MusicBrainzResolver(
         os.path.join(data_path, "musicbrainz_artist_cache.json"),
-        "Kodi-Soloist-Native/0.3.16 (https://github.com/blauesgruen/service.soloist)",
+        "Kodi-Soloist-Native/0.3.19 (https://github.com/blauesgruen/service.soloist)",
         lambda message: _safe_log(message, level=xbmc.LOGDEBUG),
     )
     audio = PulseRtpAudio(data_path, lambda message: _safe_log(message, process.api_key))
@@ -893,11 +910,25 @@ def run_service():
                     ),
                 )
     finally:
-        musicbrainz_resolver.close()
-        websocket.stop()
-        _stop_owned_player(player_state)
-        process.stop()
-        audio.cleanup()
+        shutdown_api_key = process.api_key
+        _safe_log("Kodi-Shutdown: Wiedergabe wird vor der Bereinigung gestoppt.", shutdown_api_key)
+        _shutdown_step(
+            "Kodi-Player stoppen",
+            lambda: _stop_owned_player(player_state),
+            shutdown_api_key,
+        )
+        _shutdown_step(
+            "Soloist-Prozess beenden",
+            lambda: process.stop(timeout=0.5),
+            shutdown_api_key,
+        )
+        _shutdown_step("Audio-Ressourcen bereinigen", audio.cleanup, shutdown_api_key)
+        _shutdown_step(
+            "WebSocket beenden",
+            lambda: websocket.stop(timeout=0.25),
+            shutdown_api_key,
+        )
+        _shutdown_step("MusicBrainz-Resolver schließen", musicbrainz_resolver.close, shutdown_api_key)
         _safe_log("Kodi-Shutdown erkannt")
 
 
