@@ -7,6 +7,7 @@ import stat
 import sys
 import tarfile
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
@@ -28,8 +29,13 @@ from soloist_websocket import SoloistWebSocket
 from service import (
     SoloistKodiPlayer,
     _control_request,
+    _confirm_playback_command,
+    _expire_playback_command_confirmations,
     _handle_playback_event,
+    _item_identity_key,
+    _log_audio_flow_diagnostic,
     _player_can_seek,
+    _record_command_acceptance,
 )
 import xbmc
 
@@ -142,7 +148,11 @@ class RuntimeInstallTests(unittest.TestCase):
 
 class FakeProcess:
     def __init__(self):
-        self.stdout = io.StringIO("ERROR: secret leaked secret\n")
+        self.stdout = io.StringIO(
+            "ERROR: secret leaked secret\n"
+            "I Timeline attacher paused due to sink paused and empty timeline\n"
+            "I unrelated verbose detail\n"
+        )
         self.return_code = None
         self.terminated = False
 
@@ -186,21 +196,60 @@ class ProcessOwnershipTests(unittest.TestCase):
             audio_sink = "soloist_native_test"
             self.assertEqual(
                 "started",
-                manager.start("Kodi Soloist", "secret", audio_sink=audio_sink),
+                manager.start(
+                    "Kodi Soloist", "secret", audio_sink=audio_sink
+                ),
             )
             self.assertEqual(
                 "already_running",
                 manager.start("Kodi Soloist", "secret", audio_sink=audio_sink),
             )
             self.assertEqual(1, len(started))
-            self.assertEqual("127.0.0.1:0", started[0][0][-1])
+            self.assertIn("127.0.0.1:0", started[0][0])
+            self.assertIn("--verbose", started[0][0])
             self.assertEqual(audio_sink, started[0][1]["env"]["PULSE_SINK"])
             self.assertEqual("stopped:-15", manager.stop())
             self.assertTrue(child.terminated)
             self.assertTrue(all("secret" not in message for message in messages))
+            self.assertTrue(
+                any("sink paused and empty timeline" in message for message in messages)
+            )
+            self.assertFalse(
+                any("unrelated verbose detail" in message for message in messages)
+            )
 
 
 class WebSocketAndKodiMetadataTests(unittest.TestCase):
+    def test_command_acceptance_is_not_mistaken_for_playback_confirmation(self):
+        logs = []
+        state = {
+            "playback": {"status": "playing", "is_active": True},
+            "pending_command_confirmations": [],
+            "debug_log": logs.append,
+        }
+        _record_command_acceptance({"command": "pause"}, state)
+        self.assertEqual(1, len(state["pending_command_confirmations"]))
+
+        state["playback"] = {"status": "paused", "is_active": True}
+        _confirm_playback_command({"type": "volume_changed"}, state)
+        self.assertEqual(1, len(state["pending_command_confirmations"]))
+        _confirm_playback_command({"type": "playback_changed"}, state)
+        self.assertEqual([], state["pending_command_confirmations"])
+        self.assertTrue(any("passender Status" in message for message in logs))
+
+    def test_accepted_command_without_state_change_is_logged_without_retry(self):
+        logs = []
+        state = {
+            "playback": {"status": "paused", "is_active": True},
+            "pending_command_confirmations": [],
+            "debug_log": logs.append,
+        }
+        _record_command_acceptance({"command": "play"}, state)
+        state["pending_command_confirmations"][0]["accepted_at"] = 10.0
+        _expire_playback_command_confirmations(state, now=19.0)
+        self.assertEqual([], state["pending_command_confirmations"])
+        self.assertTrue(any("keine automatische Wiederholung" in message for message in logs))
+
     def test_kodi_seek_capability_probe_is_read_only_and_handles_unknown(self):
         original_execute_json_rpc = xbmc.executeJSONRPC
         requests = []
@@ -259,6 +308,54 @@ class WebSocketAndKodiMetadataTests(unittest.TestCase):
             with open(os.path.join(data_dir, "ws.addr"), "w", encoding="ascii") as address:
                 address.write("0.0.0.0")
             self.assertIsNone(client._endpoint())
+
+    def test_disconnected_control_commands_are_rejected_and_unsent_ones_dropped(self):
+        logs = []
+        with tempfile.TemporaryDirectory() as data_dir:
+            client = SoloistWebSocket(data_dir, logs.append)
+            self.assertFalse(client.send_command("pause"))
+            self.assertEqual(0, client.commands.qsize())
+
+            client.connection_ready.set()
+            self.assertTrue(client.send_command("skip_next"))
+            self.assertEqual(1, client._discard_disconnected_commands())
+            self.assertFalse(client.is_connected())
+            self.assertEqual(0, client.commands.qsize())
+
+        self.assertTrue(any("skip_next" in message and "verworfen" in message for message in logs))
+
+    def test_event_queue_overflow_requests_a_fresh_playback_snapshot(self):
+        logs = []
+        with tempfile.TemporaryDirectory() as data_dir:
+            client = SoloistWebSocket(data_dir, logs.append)
+            client.events.maxsize = 1
+            client._queue_event({"type": "playback_changed", "status": "paused"})
+            client._queue_event(
+                {"type": "track_changed", "item": {"uri": "spotify:track:new"}}
+            )
+
+            self.assertTrue(client.resync_requested.is_set())
+            self.assertEqual("track_changed", client.get_event()["type"])
+            client._queue_event({"type": "volume_changed", "volume": 50})
+            client.resync_requested.clear()
+            client._queue_event({"type": "playback_changed", "status": "playing"})
+            self.assertFalse(client.resync_requested.is_set())
+
+        self.assertTrue(any("playback_changed" in message for message in logs))
+        self.assertTrue(any("gedrosselt" in message for message in logs))
+
+    def test_inflight_command_send_failure_is_logged_without_replay(self):
+        logs = []
+        with tempfile.TemporaryDirectory() as data_dir:
+            client = SoloistWebSocket(data_dir, logs.append)
+            client._log_uncertain_command_send(
+                ({"command": "seek", "position_ms": 12345}, 0.0)
+            )
+
+        self.assertEqual(1, len(logs))
+        self.assertIn("Sendestatus unsicher", logs[0])
+        self.assertIn("seek position_ms=12345", logs[0])
+        self.assertIn("keine automatische Wiederholung", logs[0])
 
     def test_playback_events_map_track_and_artist_to_kodi_music_item(self):
         event = {
@@ -319,6 +416,7 @@ class WebSocketAndKodiMetadataTests(unittest.TestCase):
 
             def send_command(self, command, **fields):
                 self.commands.append((command, fields))
+                return True
 
         websocket = FakeWebSocket()
         state = {"owned": True, "manual_stop": False}
@@ -361,8 +459,9 @@ class WebSocketAndKodiMetadataTests(unittest.TestCase):
         }
         _handle_playback_event(
             {"type": "playback_changed", "status": "playing"},
-            SimpleNamespace(sdp_path="/tmp/soloist.sdp"),
+            SimpleNamespace(playback_url="http://127.0.0.1:40000/soloist.pcm"),
             state,
+            None,
         )
         self.assertEqual(1, len(player.played))
         self.assertTrue(state["owned"])
@@ -399,8 +498,9 @@ class WebSocketAndKodiMetadataTests(unittest.TestCase):
                 "is_active": True,
                 "item": {"decorations": {"identity": {"name": "Title"}}},
             },
-            SimpleNamespace(sdp_path="/tmp/soloist.sdp"),
+            SimpleNamespace(playback_url="http://127.0.0.1:40000/soloist.pcm"),
             state,
+            None,
         )
         self.assertEqual([], player.played)
         self.assertTrue(state["manual_stop"])
@@ -464,8 +564,9 @@ class WebSocketAndKodiMetadataTests(unittest.TestCase):
                     },
                 },
             },
-            SimpleNamespace(sdp_path="/tmp/soloist.sdp"),
+            SimpleNamespace(playback_url="http://127.0.0.1:40000/soloist.pcm"),
             state,
+            None,
         )
         self.assertEqual(0, player.stops)
         self.assertEqual([], player.played)
@@ -514,8 +615,9 @@ class WebSocketAndKodiMetadataTests(unittest.TestCase):
                     },
                 },
             },
-            SimpleNamespace(sdp_path="/tmp/soloist.sdp"),
+            SimpleNamespace(playback_url="http://127.0.0.1:40000/soloist.pcm"),
             state,
+            None,
         )
         self.assertEqual([], player.updated)
         self.assertIsNotNone(state["pending_info_tag"])
@@ -556,6 +658,158 @@ class WebSocketAndKodiMetadataTests(unittest.TestCase):
 
 
 class AudioPathTests(unittest.TestCase):
+    def test_rtp_outage_recovery_runs_without_detailed_diagnostics(self):
+        class FakePlayer:
+            def isPlaying(self):
+                return True
+
+            def getPlayingFile(self):
+                return "http://127.0.0.1:12345/soloist.pcm"
+
+            def getTime(self):
+                return 11.0
+
+        class FakeAudio:
+            def __init__(self):
+                self.recoveries = 0
+
+            def recovery_snapshot(self):
+                return {
+                    "connections": 1,
+                    "packet_age_ms": 12000,
+                    "nonzero_pcm_age_ms": 12000,
+                    "nonzero_packets": 50,
+                    "zero_packets": 0,
+                    "zero_pcm_run_ms": 0,
+                    "sent_bytes": 100000,
+                    "dropped_bytes": 0,
+                }
+
+            def request_zero_pcm_recovery(self):
+                self.recoveries += 1
+                return "started"
+
+        class FakeWebSocket:
+            def is_connected(self):
+                return True
+
+        now = time.monotonic()
+        item = {"decorations": {"identity": {"uri": "soloist:test-track"}}}
+        track_identity = _item_identity_key(item)
+        audio = FakeAudio()
+        state = {
+            "debug_logging_enabled": lambda: False,
+            "last_audio_flow_diagnostic": 0.0,
+            "player": FakePlayer(),
+            "playback_url": "http://127.0.0.1:12345/soloist.pcm",
+            "owned": True,
+            "playback": {
+                "status": "playing",
+                "is_active": True,
+                "item": item,
+                "position": {
+                    "position_ms": 20000,
+                    "timestamp_ms": time.time() * 1000,
+                    "speed": 1.0,
+                },
+            },
+            "last_audio_flow_sample": {
+                "at": now - 12.0,
+                "kodi_time": 11.0,
+                "soloist_ms": 10000,
+                "track_identity": track_identity,
+                "http_bytes_sent": 90000,
+                "http_dropped_bytes": 0,
+                "zero_packets": 0,
+            },
+            "zero_pcm_recovery_pending": None,
+            "zero_pcm_recovery_nonzero_samples": 0,
+        }
+
+        _log_audio_flow_diagnostic(audio, state, FakeWebSocket())
+
+        self.assertEqual(1, audio.recoveries)
+        self.assertIsNotNone(state["zero_pcm_recovery_pending"])
+
+    def test_zero_pcm_recovery_only_cycles_the_addon_owned_active_sink(self):
+        calls = []
+        logs = []
+
+        def runner(arguments, **kwargs):
+            calls.append(arguments)
+            command = arguments[1:]
+            if command[:3] == ["--format=json", "list", "sinks"]:
+                output = '[{"index": 9, "name": "soloist_test"}]'
+            elif command[:3] == ["--format=json", "list", "sink-inputs"]:
+                output = '[{"index": 4, "sink": 9, "corked": false}]'
+            else:
+                output = ""
+            return SimpleNamespace(returncode=0, stdout=output)
+
+        with tempfile.TemporaryDirectory() as data_dir:
+            audio = PulseRtpAudio(data_dir, logs.append, runner=runner)
+            audio.sink_name = "soloist_test"
+            audio.module_ids = ["10", "11"]
+            audio._reset_owned_sink()
+
+        self.assertIn(
+            ["pactl", "suspend-sink", "soloist_test", "1"], calls
+        )
+        self.assertIn(
+            ["pactl", "suspend-sink", "soloist_test", "0"], calls
+        )
+        self.assertTrue(any("Queue und Track bleiben unangetastet" in line for line in logs))
+
+    def test_zero_pcm_recovery_does_not_cycle_a_corked_sink_input(self):
+        calls = []
+
+        def runner(arguments, **kwargs):
+            calls.append(arguments)
+            command = arguments[1:]
+            if command[:3] == ["--format=json", "list", "sinks"]:
+                output = '[{"index": 9, "name": "soloist_test"}]'
+            elif command[:3] == ["--format=json", "list", "sink-inputs"]:
+                output = '[{"index": 4, "sink": 9, "corked": true}]'
+            else:
+                output = ""
+            return SimpleNamespace(returncode=0, stdout=output)
+
+        with tempfile.TemporaryDirectory() as data_dir:
+            audio = PulseRtpAudio(data_dir, lambda message: None, runner=runner)
+            audio.sink_name = "soloist_test"
+            audio.module_ids = ["10", "11"]
+            audio._reset_owned_sink()
+
+        self.assertFalse(any("suspend-sink" in call for call in calls))
+
+    def test_zero_pcm_recovery_always_attempts_to_resume_after_suspend_error(self):
+        calls = []
+        logs = []
+
+        def runner(arguments, **kwargs):
+            calls.append(arguments)
+            command = arguments[1:]
+            if command[:3] == ["--format=json", "list", "sinks"]:
+                output = '[{"index": 9, "name": "soloist_test"}]'
+                return SimpleNamespace(returncode=0, stdout=output)
+            if command[:3] == ["--format=json", "list", "sink-inputs"]:
+                output = '[{"index": 4, "sink": 9, "corked": false}]'
+                return SimpleNamespace(returncode=0, stdout=output)
+            if command == ["suspend-sink", "soloist_test", "1"]:
+                return SimpleNamespace(returncode=1, stdout="could not suspend")
+            return SimpleNamespace(returncode=0, stdout="")
+
+        with tempfile.TemporaryDirectory() as data_dir:
+            audio = PulseRtpAudio(data_dir, logs.append, runner=runner)
+            audio.sink_name = "soloist_test"
+            audio.module_ids = ["10", "11"]
+            audio._reset_owned_sink()
+
+        self.assertIn(
+            ["pactl", "suspend-sink", "soloist_test", "0"], calls
+        )
+        self.assertTrue(any("Wiederherstellung fehlgeschlagen" in line for line in logs))
+
     def test_pactl_failure_includes_bounded_command_diagnostic(self):
         def runner(arguments, **kwargs):
             return SimpleNamespace(
@@ -653,9 +907,9 @@ class AudioPathTests(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as data_dir:
             audio = PulseRtpAudio(data_dir, lambda message: None, runner=runner)
-            sdp_path = audio.setup()
-            with open(sdp_path, "r", encoding="ascii") as sdp_file:
-                self.assertIn("L16/48000/2", sdp_file.read())
+            playback_url = audio.setup()
+            self.assertTrue(playback_url.startswith("http://127.0.0.1:"))
+            self.assertTrue(playback_url.endswith("/soloist.pcm"))
             audio.cleanup()
 
         unloads = [call[-1] for call in calls if len(call) > 2 and call[1] == "unload-module"]

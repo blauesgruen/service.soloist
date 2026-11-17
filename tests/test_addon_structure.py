@@ -99,7 +99,7 @@ class AddonStructureTests(unittest.TestCase):
     def test_script_menu_opens_status_dialog(self):
         menu.show_status()
         self.assertEqual(
-            [("localized:32002", "localized:32014\nlocalized:32013")], xbmcgui.dialogs
+            [("localized:32002", "localized:32051\nlocalized:32014")], xbmcgui.dialogs
         )
 
 

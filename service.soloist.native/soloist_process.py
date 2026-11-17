@@ -15,6 +15,7 @@ class SoloistProcess:
         self.process = None
         self.api_key = None
         self.output_thread = None
+        self.verbose_logging = False
 
     def is_running(self):
         return self.process is not None and self.process.poll() is None
@@ -36,7 +37,6 @@ class SoloistProcess:
                 os.unlink(os.path.join(self.data_dir, filename))
             except FileNotFoundError:
                 pass
-        self.api_key = api_key
         arguments = [
             self.binary_path,
             "--device-name",
@@ -50,8 +50,13 @@ class SoloistProcess:
             "--ws",
             "127.0.0.1:0",
         ]
+        # Always collect Soloist's detailed output, but only forward the
+        # selected audio-renderer/backend markers to Kodi's log.
+        arguments.append("--verbose")
         if audio_sink and (not audio_sink.replace("_", "").isalnum()):
             return "invalid_audio_sink"
+        self.api_key = api_key
+        self.verbose_logging = True
         environment = os.environ.copy()
         if audio_sink:
             environment["PULSE_SINK"] = audio_sink
@@ -70,6 +75,7 @@ class SoloistProcess:
         except OSError as error:
             self.process = None
             self.api_key = None
+            self.verbose_logging = False
             self.logger(
                 "Soloist konnte nicht gestartet werden ({})".format(
                     type(error).__name__
@@ -96,6 +102,7 @@ class SoloistProcess:
                     pass
             self.process = None
             self.api_key = None
+            self.verbose_logging = False
             self.output_thread = None
             return "start_failed"
         return "started"
@@ -112,7 +119,32 @@ class SoloistProcess:
                 if len(message) > 2000:
                     message = message[:2000] + "…"
                 lowered = message.lower()
-                if any(word in lowered for word in ("error", "failed", "failure", "expired")):
+                is_error = any(
+                    word in lowered for word in ("error", "failed", "failure", "expired")
+                )
+                audio_markers = (
+                    "pulseaudio",
+                    "pipewire",
+                    "renderer_source",
+                    "audiorendererimpl",
+                    "timeline attacher",
+                    "onpreparetransition",
+                    "ontransitiontrigger",
+                    "mixer@",
+                    "onaudiostarted",
+                    "onaudioended",
+                    "audiobufferedsinkimpl",
+                    "eof at",
+                    "format [",
+                    "reason_end:",
+                    "next_transition:",
+                    "open prepared track",
+                    "written eos to driver",
+                )
+                if is_error or (
+                    self.verbose_logging
+                    and any(marker in lowered for marker in audio_markers)
+                ):
                     self.logger("Soloist: {}".format(message))
         except (OSError, ValueError):
             return
@@ -127,6 +159,7 @@ class SoloistProcess:
             self.process = None
             self.api_key = None
             self.output_thread = None
+            self.verbose_logging = False
             self.logger("Soloist-Prozess beendet (Exit-Code {}).".format(return_code))
             return return_code
         return None
@@ -151,4 +184,5 @@ class SoloistProcess:
         self.process = None
         self.api_key = None
         self.output_thread = None
+        self.verbose_logging = False
         return "stopped:{}".format(return_code)

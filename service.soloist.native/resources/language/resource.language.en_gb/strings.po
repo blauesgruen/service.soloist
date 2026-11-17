@@ -1,6 +1,6 @@
 msgid ""
 msgstr ""
-"Project-Id-Version: Kodi Soloist Native 0.3.10\n"
+"Project-Id-Version: Kodi Soloist Native 0.3.17\n"
 "Language: en_GB\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
@@ -31,7 +31,7 @@ msgstr "Show notifications when Soloist status changes"
 
 msgctxt "#32006"
 msgid "Notifications are sent when the Soloist process or its control connection changes state."
-msgstr "Notifications are sent when the Soloist process or its control connection changes state."
+msgstr "Notifications appear for actual Soloist status changes and when Kodi cannot take over a song because another source is playing."
 
 msgctxt "#32007"
 msgid "Start / set up Soloist"
@@ -208,3 +208,31 @@ msgstr "Soloist is not running. Use Start / set up Soloist to start it."
 msgctxt "#32051"
 msgid "The service did not answer the status request. Check the Kodi service and log."
 msgstr "The service did not answer the status request. Check the Kodi service and log."
+
+msgctxt "#32052"
+msgid "Enable Soloist audio diagnostics"
+msgstr "Enable Soloist audio diagnostics"
+
+msgctxt "#32053"
+msgid "Logs Soloist track metadata, Kodi playback-clock progress, Soloist audio-renderer events, PulseAudio state, RTP packet and forwarding counters, WebSocket connection and command-queue state, and Kodi player callbacks. RTP measurement uses a local Python relay and may slightly affect timing. Enabled by default for diagnosis; turn it off to restore direct RTP forwarding. Changes take effect after Soloist restarts. Track title and artist are logged locally; credentials, raw messages, and audio samples are never logged."
+msgstr "Logs Soloist track metadata, Kodi playback-clock progress, Soloist audio-renderer events, PulseAudio state, RTP packet and forwarding counters, WebSocket connection and command-queue state, and Kodi player callbacks. RTP measurement uses a local Python relay and may slightly affect timing. Enabled by default for diagnosis; turn it off to restore direct RTP forwarding. Changes take effect after Soloist restarts. Track title and artist are logged locally; credentials, raw messages, and audio samples are never logged."
+
+msgctxt "#32054"
+msgid "Kodi radio is playing. Stop radio and restart the song in Spotify."
+msgstr "Kodi radio is playing. Stop radio and restart the song in Spotify."
+
+msgctxt "#32055"
+msgid "Soloist playback and its Kodi service will stop. After shutdown is confirmed, return to the add-on dialog and choose Update. If you cancel the update, start Soloist again from its menu. Continue?"
+msgstr "Soloist playback and its Kodi service will stop. After shutdown is confirmed, return to the add-on dialog and choose Update. If you cancel the update, start Soloist again from its menu. Continue?"
+
+msgctxt "#32056"
+msgid "Soloist and its Kodi playback have stopped. Return to the add-on dialog and choose Update. Kodi should restart the service after the update. If you cancel, start Soloist again from its menu."
+msgstr "Soloist and its Kodi playback have stopped. Return to the add-on dialog and choose Update. Kodi should restart the service after the update. If you cancel, start Soloist again from its menu."
+
+msgctxt "#32057"
+msgid "The service could not confirm a clean shutdown. Do not update yet; check kodi.log."
+msgstr "The service could not confirm a clean shutdown. Do not update yet; check kodi.log."
+
+msgctxt "#32058"
+msgid "Prepare Kodi add-on update"
+msgstr "Prepare Kodi add-on update"
