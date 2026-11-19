@@ -8,6 +8,7 @@ import queue
 import socket
 import struct
 import threading
+import time
 
 
 MAX_FRAME_BYTES = 1024 * 1024
@@ -21,9 +22,23 @@ class SoloistWebSocket:
         self.logger = logger
         self.events = queue.Queue(maxsize=200)
         self.commands = queue.Queue(maxsize=100)
+        self.resync_requested = threading.Event()
         self.stop_event = threading.Event()
         self.connection_ready = threading.Event()
+        self._resync_lock = threading.Lock()
+        self._last_resync_requested_at = None
         self.thread = None
+        self._command_lock = threading.Lock()
+        self._diagnostic_lock = threading.Lock()
+        self._connected_since = None
+        self._connection_count = 0
+        self._last_received_at = None
+        self._last_received_type = None
+        self._last_command_queued_at = None
+        self._last_command_queued = None
+        self._last_command_sent_at = None
+        self._last_command_sent = None
+        self._last_disconnect_type = None
 
     def start(self):
         if self.thread is not None and self.thread.is_alive():
@@ -35,7 +50,11 @@ class SoloistWebSocket:
                 except queue.Empty:
                     break
         self.stop_event.clear()
-        self.connection_ready.clear()
+        self.resync_requested.clear()
+        with self._resync_lock:
+            self._last_resync_requested_at = None
+        with self._command_lock:
+            self.connection_ready.clear()
         self.thread = threading.Thread(
             target=self._run,
             name="soloist-websocket",
@@ -45,7 +64,8 @@ class SoloistWebSocket:
 
     def stop(self, timeout=3):
         self.stop_event.set()
-        self.connection_ready.clear()
+        with self._command_lock:
+            self.connection_ready.clear()
         if self.thread is not None:
             self.thread.join(timeout=timeout)
             if not self.thread.is_alive():
@@ -57,6 +77,7 @@ class SoloistWebSocket:
                         event_queue.get_nowait()
                     except queue.Empty:
                         break
+        self.resync_requested.clear()
         return self.thread is None
 
     def is_connected(self):
@@ -70,18 +91,125 @@ class SoloistWebSocket:
             return False
         message = {"type": "command", "command": command}
         message.update(fields)
-        try:
-            self.commands.put_nowait(message)
+        queued_at = time.monotonic()
+        with self._command_lock:
+            if not self.connection_ready.is_set():
+                self.logger(
+                    "Soloist-WebSocket-Befehl {} verworfen: Steuerverbindung getrennt.".format(
+                        command
+                    )
+                )
+                return False
+            try:
+                self.commands.put_nowait((message, queued_at))
+            except queue.Full:
+                self.logger("Soloist-WebSocket-Befehlswarteschlange ist voll")
+                return False
+            with self._diagnostic_lock:
+                self._last_command_queued = command
+                self._last_command_queued_at = queued_at
             return True
-        except queue.Full:
-            self.logger("Soloist-WebSocket-Befehlswarteschlange ist voll")
-            return False
+
+    @staticmethod
+    def _drain_queue(event_queue):
+        discarded = []
+        while True:
+            try:
+                discarded.append(event_queue.get_nowait())
+            except queue.Empty:
+                return discarded
+
+    def _discard_disconnected_commands(self):
+        with self._command_lock:
+            self.connection_ready.clear()
+            discarded = self._drain_queue(self.commands)
+        if discarded:
+            names = [
+                command.get("command", "unknown")
+                for command, _queued_at in discarded
+                if isinstance(command, dict)
+            ]
+            self.logger(
+                "Soloist-WebSocket-Verbindung getrennt; {} nicht gesendete "
+                "Steuerbefehle verworfen ({}). Sie werden nach Reconnect nicht "
+                "nachträglich ausgeführt.".format(
+                    len(discarded), ", ".join(names[:5]) or "unbekannt"
+                )
+            )
+        return len(discarded)
+
+    def _log_uncertain_command_send(self, inflight_command):
+        command, queued_at = inflight_command
+        name = command.get("command", "unknown")
+        detail = ""
+        if name == "seek" and isinstance(command.get("position_ms"), int):
+            detail = " position_ms={}".format(command["position_ms"])
+        self.logger(
+            "Soloist-WebSocket-Sendestatus unsicher: Befehl {}{} wurde beim "
+            "Verbindungsabbruch nicht bestätigt; keine automatische "
+            "Wiederholung (Wartedauer={}ms).".format(
+                name,
+                detail,
+                int(max(0.0, time.monotonic() - queued_at) * 1000),
+            )
+        )
 
     def get_event(self):
         try:
             return self.events.get_nowait()
         except queue.Empty:
             return None
+
+    def diagnostic_snapshot(self):
+        """Return bounded connection/command telemetry without message contents."""
+        now = time.monotonic()
+        with self._diagnostic_lock:
+            connected_since = self._connected_since
+            received_at = self._last_received_at
+            received_type = self._last_received_type
+            queued_at = self._last_command_queued_at
+            queued_command = self._last_command_queued
+            sent_at = self._last_command_sent_at
+            sent_command = self._last_command_sent
+            disconnect_type = self._last_disconnect_type
+            connection_count = self._connection_count
+        thread_alive = bool(self.thread and self.thread.is_alive())
+        connected_age = (
+            "unbekannt" if connected_since is None
+            else "{}s".format(int(max(0.0, now - connected_since)))
+        )
+        receive_age = (
+            "nie" if received_at is None
+            else "{}ms".format(int(max(0.0, now - received_at) * 1000))
+        )
+        queued_age = (
+            "keine" if queued_at is None
+            else "{}ms".format(int(max(0.0, now - queued_at) * 1000))
+        )
+        sent_age = (
+            "nie" if sent_at is None
+            else "{}ms".format(int(max(0.0, now - sent_at) * 1000))
+        )
+        return (
+            "WebSocket={} Thread={} Verbindungen={} verbunden_seit={}s "
+            "letztes_Ereignis={} vor={} letzter_Befehl_eingereiht={}_vor={} "
+            "wartende_Befehle={} wartende_Ereignisse={} zuletzt_gesendet={}_vor={} "
+            "Trennung={}"
+        ).format(
+            "verbunden" if self.is_connected() else "getrennt",
+            "läuft" if thread_alive else "steht",
+            connection_count,
+            connected_age,
+            received_type or "keins",
+            receive_age,
+            queued_command or "keiner",
+            queued_age,
+            self.commands.qsize(),
+            self.events.qsize(),
+            sent_command or "keiner",
+            sent_age,
+            disconnect_type or "keine",
+        )
 
     def _endpoint(self):
         try:
@@ -216,6 +344,9 @@ class SoloistWebSocket:
     def _queue_event(self, event):
         if not isinstance(event, dict) or not isinstance(event.get("type"), str):
             return
+        with self._diagnostic_lock:
+            self._last_received_at = time.monotonic()
+            self._last_received_type = event.get("type")
         try:
             self.events.put_nowait(event)
         except queue.Full:
@@ -232,10 +363,27 @@ class SoloistWebSocket:
                 "Soloist-WebSocket-Ereigniswarteschlange voll; "
                 "ältestes Ereignis verworfen (type={})".format(dropped_type)
             )
+            if not self._request_resync():
+                self.logger(
+                    "Soloist-WebSocket-Vollstatusanforderung wegen jüngstem "
+                    "Ereignisverlust gedrosselt."
+                )
             try:
                 self.events.put_nowait(event)
             except queue.Full:
                 pass
+
+    def _request_resync(self):
+        now = time.monotonic()
+        with self._resync_lock:
+            if (
+                self._last_resync_requested_at is not None
+                and now - self._last_resync_requested_at < 5.0
+            ):
+                return False
+            self._last_resync_requested_at = now
+            self.resync_requested.set()
+            return True
 
     def _run(self):
         retry_delay = 1
@@ -245,12 +393,40 @@ class SoloistWebSocket:
                 self.stop_event.wait(retry_delay)
                 continue
             connection = None
+            inflight_command = None
             try:
                 host, port = endpoint
                 connection = socket.create_connection((host, port), timeout=3)
                 connection.settimeout(0.5)
                 self._handshake(connection, host, port)
-                self.connection_ready.set()
+                # The fresh auth/state request below supersedes any resync
+                # request left behind by the connection that just failed.
+                self.resync_requested.clear()
+                with self._resync_lock:
+                    self._last_resync_requested_at = None
+                stale_events = self._drain_queue(self.events)
+                if stale_events:
+                    event_types = [
+                        event.get("type", "unknown")
+                        for event in stale_events
+                        if isinstance(event, dict)
+                    ]
+                    self.logger(
+                        "Soloist-WebSocket-Reconnect: {} veraltete Ereignisse "
+                        "vor neuem Zustandsabruf verworfen ({}).".format(
+                            len(stale_events),
+                            ", ".join(event_types[:5]) or "unbekannt",
+                        )
+                    )
+                with self._command_lock:
+                    self.connection_ready.set()
+                with self._diagnostic_lock:
+                    self._connection_count += 1
+                    self._connected_since = time.monotonic()
+                    self._last_disconnect_type = None
+                self.logger("Soloist-WebSocket verbunden (Verbindung {}).".format(
+                    self._connection_count
+                ))
                 self._send_frame(
                     connection,
                     json.dumps({"type": "command", "command": "get_auth_state"}),
@@ -263,18 +439,39 @@ class SoloistWebSocket:
                 while not self.stop_event.is_set():
                     while True:
                         try:
-                            command = self.commands.get_nowait()
+                            command, queued_at = self.commands.get_nowait()
                         except queue.Empty:
                             break
+                        inflight_command = (command, queued_at)
                         self._send_frame(connection, json.dumps(command, separators=(",", ":")))
+                        inflight_command = None
                         name = command.get("command", "unknown")
+                        sent_at = time.monotonic()
+                        with self._diagnostic_lock:
+                            self._last_command_sent = name
+                            self._last_command_sent_at = sent_at
                         detail = ""
                         if name == "seek" and isinstance(command.get("position_ms"), int):
                             detail = " position_ms={}".format(command["position_ms"])
                         self.logger(
-                            "Soloist-WebSocket-Steuerbefehl gesendet: {}{}".format(
-                                name, detail
+                            "Soloist-WebSocket-Steuerbefehl gesendet: {}{} Wartedauer={}ms".format(
+                                name,
+                                detail,
+                                int(max(0.0, sent_at - queued_at) * 1000),
                             )
+                        )
+                    if self.resync_requested.is_set():
+                        self.resync_requested.clear()
+                        self._send_frame(
+                            connection,
+                            json.dumps(
+                                {"type": "command", "command": "get_state"},
+                                separators=(",", ":"),
+                            ),
+                        )
+                        self.logger(
+                            "Soloist-WebSocket-Ereignisverlust erkannt; "
+                            "vollständigen playback_state zur Synchronisierung angefordert."
                         )
                     try:
                         opcode, payload = self._receive_message(connection)
@@ -292,6 +489,8 @@ class SoloistWebSocket:
                     except (UnicodeError, ValueError):
                         self.logger("Soloist-WebSocket-Nachricht ist ungültig")
             except (OSError, ConnectionError, ValueError) as error:
+                with self._diagnostic_lock:
+                    self._last_disconnect_type = type(error).__name__
                 if not self.stop_event.is_set():
                     detail = " ".join(
                         char for char in str(error) if char.isprintable()
@@ -303,7 +502,11 @@ class SoloistWebSocket:
                         message += ": {}".format(detail)
                     self.logger(message)
             finally:
-                self.connection_ready.clear()
+                if inflight_command is not None:
+                    self._log_uncertain_command_send(inflight_command)
+                self._discard_disconnected_commands()
+                with self._diagnostic_lock:
+                    self._connected_since = None
                 if connection is not None:
                     try:
                         connection.close()

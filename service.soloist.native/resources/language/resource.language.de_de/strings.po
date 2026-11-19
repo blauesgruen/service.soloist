@@ -210,12 +210,12 @@ msgid "The service did not answer the status request. Check the Kodi service and
 msgstr "Der Service hat nicht auf die Statusabfrage geantwortet. Bitte Kodi-Service und Log prüfen."
 
 msgctxt "#32052"
-msgid "Enable Soloist diagnostic logging"
-msgstr "Soloist-Diagnoselog aktivieren"
+msgid "Enable Soloist audio diagnostics"
+msgstr "Soloist-Audiadiagnose aktivieren"
 
 msgctxt "#32053"
-msgid "Writes selected playback state, track titles, Kodi player callbacks, and connection changes to the Kodi log when enabled. Credentials are never logged."
-msgstr "Schreibt bei Aktivierung Titel/Interpret, Wiedergabe- und Steuerungsereignisse sowie PulseAudio-/RTP-Zähler ins Kodi-Log. Der RTP-Fluss läuft dann über ein lokales Python-Messrelais, das Timing leicht beeinflussen kann. Keine Audioinhalte oder Zugangsdaten werden gespeichert."
+msgid "Logs Soloist track metadata, Kodi playback-clock progress, Soloist audio-renderer events, PulseAudio state, RTP packet and forwarding counters, WebSocket connection and command-queue state, and Kodi player callbacks. RTP measurement uses a local Python relay and may slightly affect timing. Enabled by default for diagnosis; turn it off to restore direct RTP forwarding. Changes take effect after Soloist restarts. Track title and artist are logged locally; credentials, raw messages, and audio samples are never logged."
+msgstr "Protokolliert Soloist-Titel/Interpret, Kodis Playeruhr, Soloist-Audioereignisse, PulseAudio-Zustand, RTP-Paket- und Weiterleitungszähler, WebSocket-Verbindung und Befehlswarteschlange sowie Kodi-Playercallbacks. Die RTP-Messung verwendet ein lokales Python-Relay und kann das Timing leicht beeinflussen. Für die Diagnose standardmäßig aktiviert; zum direkten RTP-Weg ausschalten. Änderungen gelten nach einem Neustart von Soloist. Titel und Interpret werden lokal protokolliert; Zugangsdaten, rohe Nachrichten und Audiomitschnitte werden nie gespeichert."
 
 msgctxt "#32054"
 msgid "Kodi radio is playing. Stop it and restart the song in Spotify."

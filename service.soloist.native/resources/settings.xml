@@ -18,12 +18,12 @@
           <default>true</default>
           <control type="toggle" />
         </setting>
-        <setting id="debug_logging"
+        <setting id="audio_diagnostics"
                  type="boolean"
                  label="32052"
                  help="32053">
           <level>0</level>
-          <default>false</default>
+          <default>true</default>
           <control type="toggle" />
         </setting>
         <setting id="open_control_menu"

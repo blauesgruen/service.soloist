@@ -60,6 +60,12 @@ class ListItem:
     def setArt(self, values):
         self.art.update(values)
 
+    def setMimeType(self, value):
+        self.mime_type = value
+
+    def setContentLookup(self, value):
+        self.content_lookup = value
+
     def getMusicInfoTag(self):
         return self.music_info_tag
 

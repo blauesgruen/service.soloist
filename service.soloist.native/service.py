@@ -1,6 +1,7 @@
 """Kodi service entry point and owner of the Soloist child process."""
 
 import json
+import hashlib
 import math
 import os
 import time
@@ -32,6 +33,7 @@ POSITION_DIAGNOSTIC_INTERVAL = 15.0
 AUDIO_FLOW_DIAGNOSTIC_INTERVAL = 5.0
 STARTUP_DELAY_SECONDS = 5.0
 CONNECTION_NOTICE_TIMEOUT = 15.0
+COMMAND_CONFIRMATION_TIMEOUT = 8.0
 
 
 def _safe_log(message, api_key=None, level=xbmc.LOGINFO):
@@ -70,7 +72,7 @@ def _notify(
 
 def _debug_log(addon, message, api_key=None):
     """Write selected, redacted diagnostics when add-on logging is enabled."""
-    if addon.getSettingBool("debug_logging"):
+    if addon.getSettingBool("audio_diagnostics"):
         _safe_log("[Diagnose] {}".format(message), api_key, xbmc.LOGINFO)
 
 
@@ -175,6 +177,222 @@ def _playback_attempted(event, state, previous_status, previous_active):
     )
 
 
+def _recover_stalled_kodi_stream(audio, player_state, playback):
+    """Reopen Kodi's stream only after confirming the source is still delivering PCM."""
+    now = time.monotonic()
+    attempts = [
+        attempt
+        for attempt in player_state.get("audio_recovery_attempts", [])
+        if now - attempt < 300.0
+    ]
+    player_state["audio_recovery_attempts"] = attempts
+    if len(attempts) >= 2:
+        if not player_state.get("audio_recovery_exhausted_logged"):
+            _player_debug_log(
+                player_state,
+                "Kodi-Audiostream blieb nach zwei Wiederöffnungen stehen; "
+                "keine weitere automatische Unterbrechung in diesem Zeitfenster.",
+            )
+            player_state["audio_recovery_exhausted_logged"] = True
+        return
+    last_attempt = player_state.get("audio_recovery_last_attempt", 0.0)
+    if now - last_attempt < 30.0:
+        return
+
+    url = audio.playback_url
+    item = kodi_music_item(
+        {"item": playback.get("item")},
+        url,
+        xbmcgui.ListItem,
+    )
+    if not url or item is None:
+        return
+
+    player = player_state["player"]
+    player_state["audio_recovery_last_attempt"] = now
+    attempts.append(now)
+    player_state["audio_recovery_exhausted_logged"] = False
+    _player_debug_log(
+        player_state,
+        "Kodi-Audiostream wird nach bestätigtem Stillstand kontrolliert "
+        "wieder geöffnet; Soloist meldet weiter Wiedergabe und RTP liefert Daten.",
+    )
+    try:
+        player.suppress_next("stop")
+        player.stop()
+        deadline = time.monotonic() + 1.5
+        while player.isPlaying() and time.monotonic() < deadline:
+            xbmc.sleep(100)
+        if player.isPlaying():
+            raise RuntimeError("Kodi-Player stoppte vor Wiederöffnung nicht")
+        player_state["owned"] = True
+        player_state["pending_audio_recovery"] = {
+            "requested_at": time.monotonic(),
+            "track_identity": _item_identity_key(playback.get("item")),
+        }
+        player.play(url, item)
+        player_state["pending_info_tag"] = None
+        player_state["kodi_stall_samples"] = 0
+        _player_debug_log(
+            player_state,
+            "Kodi-Wiederöffnung angefordert; Erfolg wird erst nach onAVStarted bestätigt.",
+        )
+    except Exception as error:
+        player_state["pending_audio_recovery"] = None
+        player_state["owned"] = False
+        _player_debug_log(
+            player_state,
+            "Automatische Kodi-Audiowiederöffnung fehlgeschlagen ({}).".format(
+                type(error).__name__
+            ),
+        )
+
+
+def _reattach_after_kodi_error(audio, player_state, websocket, musicbrainz_resolver=None):
+    """Refresh Soloist state, then reattach a failed Kodi player if still active."""
+    requested_at = player_state.get("kodi_error_reconnect_requested_at")
+    if requested_at is None:
+        return
+
+    if not player_state.get("kodi_error_state_confirmed"):
+        state_request_at = player_state.get("kodi_error_state_request_at")
+        attempts = player_state.get("kodi_error_state_request_attempts", 0)
+        now = time.monotonic()
+        if state_request_at is not None and now - state_request_at < 5.0:
+            return
+        if attempts >= 2:
+            player_state["kodi_error_reconnect_requested_at"] = None
+            _player_debug_log(
+                player_state,
+                "Kodi-Wiederanbindung nach Playerfehler abgebrochen; "
+                "Soloist hat auf zwei get_state-Anfragen keinen frischen "
+                "Wiedergabestatus geliefert.",
+            )
+            xbmcgui.Dialog().notification(
+                "Soloist",
+                "Wiedergabestatus nicht erreichbar",
+                xbmcgui.NOTIFICATION_ERROR,
+                5000,
+                False,
+            )
+            return
+        if not websocket.is_connected():
+            return
+        if websocket.send_command("get_state"):
+            player_state["kodi_error_state_request_at"] = now
+            player_state["kodi_error_state_request_attempts"] = attempts + 1
+            _player_debug_log(
+                player_state,
+                "Kodi-Wiederanbindung wartet auf frischen Soloist-Status "
+                "(get_state-Anfrage {}).".format(attempts + 1),
+            )
+        return
+
+    playback = player_state.get("playback") or {}
+    if (
+        player_state.get("manual_stop")
+        or playback.get("status") not in ("playing", "buffering")
+        or playback.get("is_active") is not True
+        or not playback.get("item")
+    ):
+        player_state["kodi_error_reconnect_requested_at"] = None
+        _player_debug_log(
+            player_state,
+            "Kodi-Wiederanbindung nach Playerfehler verworfen; "
+            "Soloist meldet keine aktive Wiedergabe mehr.",
+        )
+        return
+
+    player = player_state["player"]
+    if player.isPlaying():
+        try:
+            current_file = player.getPlayingFile()
+        except Exception:
+            current_file = None
+        if current_file == audio.playback_url:
+            player_state["owned"] = True
+            player_state["kodi_error_reconnect_requested_at"] = None
+            _player_debug_log(
+                player_state,
+                "Kodi-Player ist wieder aktiv; keine zweite Quelle geöffnet.",
+            )
+        else:
+            player_state["kodi_error_reconnect_requested_at"] = None
+            _player_debug_log(
+                player_state,
+                "Kodi-Wiederanbindung nach Playerfehler abgebrochen; "
+                "eine andere Kodi-Quelle spielt.",
+            )
+        return
+
+    now = time.monotonic()
+    attempts = [
+        attempt
+        for attempt in player_state.get("audio_recovery_attempts", [])
+        if now - attempt < 300.0
+    ]
+    player_state["audio_recovery_attempts"] = attempts
+    if len(attempts) >= 2:
+        player_state["kodi_error_reconnect_requested_at"] = None
+        _player_debug_log(
+            player_state,
+            "Kodi-Wiederanbindung nach Playerfehler wegen des Limits "
+            "von zwei Versuchen in fünf Minuten ausgelassen.",
+        )
+        xbmcgui.Dialog().notification(
+            "Soloist",
+            "Kodi-Audiostream konnte nicht wiederhergestellt werden",
+            xbmcgui.NOTIFICATION_ERROR,
+            5000,
+            False,
+        )
+        return
+
+    url = audio.playback_url
+    item = kodi_music_item(
+        {"item": playback.get("item")},
+        url,
+        xbmcgui.ListItem,
+        artist_mbids_by_uri=_artist_mbids_for_item(
+            musicbrainz_resolver, playback.get("item")
+        ),
+    )
+    if not url or item is None:
+        player_state["kodi_error_reconnect_requested_at"] = None
+        _player_debug_log(
+            player_state,
+            "Kodi-Wiederanbindung nach Playerfehler fehlgeschlagen; "
+            "Quelle oder ListItem fehlt.",
+        )
+        return
+
+    attempts.append(now)
+    player_state["audio_recovery_attempts"] = attempts
+    player_state["audio_recovery_last_attempt"] = now
+    player_state["pending_audio_recovery"] = {
+        "requested_at": now,
+        "track_identity": _item_identity_key(playback.get("item")),
+        "cause": "player_error",
+    }
+    player_state["owned"] = True
+    player_state["kodi_error_reconnect_requested_at"] = None
+    _player_debug_log(
+        player_state,
+        "Kodi-Quelle nach Playerfehler wird aus dem letzten aktiven "
+        "Soloist-Status neu geöffnet.",
+    )
+    try:
+        player.play(url, item)
+    except Exception as error:
+        player_state["owned"] = False
+        player_state["pending_audio_recovery"] = None
+        _player_debug_log(
+            player_state,
+            "Kodi-Wiederanbindung nach Playerfehler konnte nicht angefordert "
+            "werden ({}).".format(type(error).__name__),
+        )
+
+
 def _item_identity_key(item):
     if not isinstance(item, dict):
         return None
@@ -184,7 +402,10 @@ def _item_identity_key(item):
     identity = decorations.get("identity")
     if not isinstance(identity, dict):
         return None
-    return identity.get("uri") or identity.get("name")
+    raw_identity = identity.get("uri") or identity.get("name")
+    if not isinstance(raw_identity, str) or not raw_identity:
+        return None
+    return hashlib.sha256(raw_identity.encode("utf-8")).hexdigest()[:10]
 
 
 def _diagnostic_track_label(item):
@@ -210,11 +431,10 @@ def _diagnostic_track_label(item):
     )
 
 
-def _log_audio_flow_diagnostic(audio, player_state):
-    """Compare Soloist, Kodi and local PulseAudio path at a low debug rate."""
+def _log_audio_flow_diagnostic(audio, player_state, websocket):
+    """Check recovery conditions and optionally log the detailed audio path."""
     enabled = player_state.get("debug_logging_enabled")
-    if not callable(enabled) or not enabled():
-        return
+    debug_enabled = bool(callable(enabled) and enabled())
     playback = player_state.get("playback", {})
     if not isinstance(playback, dict) or playback.get("status") not in (
         "playing", "buffering"
@@ -228,18 +448,19 @@ def _log_audio_flow_diagnostic(audio, player_state):
     player = player_state["player"]
     kodi_playing = False
     kodi_source = "unbekannt"
-    kodi_time = "unbekannt"
+    kodi_time = None
+    current_file = None
     try:
         kodi_playing = player.isPlaying()
         if kodi_playing:
             current_file = player.getPlayingFile()
-            if current_file == player_state.get("sdp_path"):
+            if current_file == player_state.get("playback_url"):
                 kodi_source = "soloist"
             elif isinstance(current_file, str) and current_file.startswith("pvr://"):
                 kodi_source = "pvr"
             elif current_file:
                 kodi_source = "andere"
-            kodi_time = "{:.3f}".format(player.getTime())
+            kodi_time = float(player.getTime())
         else:
             kodi_source = "keine"
     except Exception as error:
@@ -248,23 +469,287 @@ def _log_audio_flow_diagnostic(audio, player_state):
     position = playback.get("position")
     if not isinstance(position, dict):
         position = {}
-    audio_snapshot = audio.diagnostic_snapshot()
+    audio_snapshot = (
+        audio.diagnostic_snapshot()
+        if debug_enabled
+        else "PulseAudio-Detaildiagnose=deaktiviert"
+    )
+    transport_state = audio.recovery_snapshot()
+    socket_snapshot = (
+        websocket.diagnostic_snapshot()
+        if debug_enabled
+        else "WebSocket-Detaildiagnose=deaktiviert"
+    )
     track_label = _diagnostic_track_label(playback.get("item"))
-    _player_debug_log(
-        player_state,
-        "Audioflussprobe: {}; Soloist={} aktiv={} Position={}ms Tempo={}; "
-        "Kodi-Player={} Quelle={} Zeit={}s; {}.".format(
+    track_identity = _item_identity_key(playback.get("item")) or "unbekannt"
+    previous = player_state.get("last_audio_flow_sample")
+    position_ms = position.get("position_ms")
+    timestamp_ms = position.get("timestamp_ms")
+    speed = position.get("speed")
+    estimated_ms = position_ms
+    if all(
+        isinstance(value, (int, float)) and math.isfinite(value)
+        for value in (position_ms, timestamp_ms, speed)
+    ):
+        estimated_ms = int(
+            position_ms + max(0.0, time.time() * 1000 - timestamp_ms) * speed
+        )
+    now = time.monotonic()
+    interval = now - previous["at"] if previous else None
+    same_track = previous and previous.get("track_identity") == track_identity
+    kodi_delta = (
+        kodi_time - previous["kodi_time"]
+        if same_track and kodi_time is not None and previous.get("kodi_time") is not None
+        else None
+    )
+    soloist_delta = (
+        estimated_ms - previous["soloist_ms"]
+        if same_track and estimated_ms is not None and previous.get("soloist_ms") is not None
+        else None
+    )
+    if (
+        kodi_playing
+        and not player_state.get("kodi_paused", False)
+        and isinstance(speed, (int, float))
+        and speed > 0
+        and kodi_delta is not None
+        and interval is not None
+        and interval >= 4.0
+    ):
+        if 0 <= kodi_delta <= 0.1:
+            player_state["kodi_stall_samples"] = player_state.get("kodi_stall_samples", 0) + 1
+        else:
+            player_state["kodi_stall_samples"] = 0
+    else:
+        player_state["kodi_stall_samples"] = 0
+    stall_samples = player_state.get("kodi_stall_samples", 0)
+    stall_marker = " KODI-UHR-STILLSTAND" if stall_samples >= 3 else ""
+    zero_pcm_progressed = bool(
+        previous
+        and transport_state["zero_packets"] > previous.get("zero_packets", 0)
+    )
+    pcm_silence = bool(
+        playback.get("status") == "playing"
+        and playback.get("is_active") is True
+        and isinstance(speed, (int, float))
+        and speed > 0
+        and interval is not None
+        and interval >= 4.0
+        and soloist_delta is not None
+        and soloist_delta >= max(2000.0, interval * 500.0)
+        and transport_state["connections"] > 0
+        and transport_state["packet_age_ms"] is not None
+        and transport_state["packet_age_ms"] <= 1500
+        and zero_pcm_progressed
+        and transport_state["zero_pcm_run_ms"] >= 15000
+    )
+    # A complete RTP outage is different from a stream of zero-valued PCM:
+    # there are no packets to classify as silence, so the earlier detector
+    # would never attempt recovery. Require an established packet stream,
+    # advancing Soloist position, an owned Kodi stream and a long packet gap.
+    rtp_stalled = bool(
+        playback.get("status") == "playing"
+        and playback.get("is_active") is True
+        and isinstance(speed, (int, float))
+        and speed > 0
+        and interval is not None
+        and interval >= 4.0
+        and soloist_delta is not None
+        and soloist_delta >= max(2000.0, interval * 500.0)
+        and transport_state["connections"] > 0
+        and transport_state["packet_age_ms"] is not None
+        and transport_state["packet_age_ms"] >= 10000
+        and transport_state["nonzero_packets"] > 0
+    )
+    pcm_marker = " PCM_NULLSIGNAL_BEI_FORTSCHRITT" if pcm_silence else ""
+    rtp_marker = " RTP-PAKETSTILLSTAND" if rtp_stalled else ""
+    owns_current_kodi_source = bool(
+        kodi_playing
+        and kodi_source == "soloist"
+        and current_file == player_state.get("playback_url")
+        and player_state.get("owned")
+    )
+    pending = player_state.get("zero_pcm_recovery_pending")
+    if pending is not None:
+        still_active = bool(
+            owns_current_kodi_source
+            and playback.get("status") == "playing"
+            and playback.get("is_active") is True
+            and websocket.is_connected()
+        )
+        if not still_active:
+            player_state["zero_pcm_recovery_pending"] = None
+            player_state["zero_pcm_recovery_nonzero_samples"] = 0
+            _player_debug_log(
+                player_state,
+                "Prüfung der PulseAudio-Wiederherstellung beendet, da Soloist oder "
+                "Kodi den aktiven Stream inzwischen verlassen hat.",
+            )
+        else:
+            nonzero_recent = bool(
+                transport_state["nonzero_pcm_age_ms"] is not None
+                and transport_state["nonzero_pcm_age_ms"] <= 1500
+            )
+            no_full_zero_packet_since_sample = bool(
+                previous
+                and transport_state["zero_packets"]
+                == previous.get("zero_packets")
+            )
+            if nonzero_recent and no_full_zero_packet_since_sample:
+                recovered_samples = player_state.get(
+                    "zero_pcm_recovery_nonzero_samples", 0
+                ) + 1
+                player_state["zero_pcm_recovery_nonzero_samples"] = recovered_samples
+            else:
+                player_state["zero_pcm_recovery_nonzero_samples"] = 0
+
+            if player_state.get("zero_pcm_recovery_nonzero_samples", 0) >= 2:
+                player_state["zero_pcm_recovery_pending"] = None
+                player_state["zero_pcm_recovery_nonzero_samples"] = 0
+                _player_debug_log(
+                    player_state,
+                    "PulseAudio-Wiederherstellung bestätigt: Kodi empfing in zwei "
+                    "aufeinanderfolgenden Diagnoseproben Nichtnull-PCM ohne Nullpaket dazwischen.",
+                )
+                _safe_log(
+                    "PulseAudio-Wiederherstellung bestätigt; Nichtnull-Audio ist "
+                    "wieder am Kodi-Stream angekommen.",
+                    level=xbmc.LOGINFO,
+                )
+            elif now - pending.get("requested_at", now) >= 30.0:
+                player_state["zero_pcm_recovery_pending"] = None
+                player_state["zero_pcm_recovery_nonzero_samples"] = 0
+                _player_debug_log(
+                    player_state,
+                    "PulseAudio-Sink-Neustart hat innerhalb von 30 s keinen "
+                    "anhaltenden Nichtnull-PCM-Eingang zurückgebracht; "
+                    "Soloist-Renderer bleibt als Fehlerquelle bestehen.",
+                )
+                _safe_log(
+                    "PulseAudio-Wiederherstellung brachte innerhalb von 30 s "
+                    "keinen anhaltenden Nichtnull-Audiostrom zurück.",
+                    level=xbmc.LOGERROR,
+                )
+                xbmcgui.Dialog().notification(
+                    "Soloist",
+                    "Kein Ton; Audioausgabe konnte nicht wiederhergestellt werden",
+                    xbmcgui.NOTIFICATION_ERROR,
+                    5000,
+                    False,
+                )
+    prior_audio_was_present = transport_state["nonzero_pcm_age_ms"] is not None
+    audio_loss_recoverable = bool(
+        (pcm_silence or rtp_stalled)
+        and not player_state.get("kodi_paused", False)
+        and owns_current_kodi_source
+        and websocket.is_connected()
+        and prior_audio_was_present
+    )
+    if pending is None and audio_loss_recoverable:
+        recovery = audio.request_zero_pcm_recovery()
+        if recovery == "started":
+            player_state["zero_pcm_recovery_pending"] = {
+                "requested_at": now,
+                "track_identity": track_identity,
+            }
+            player_state["zero_pcm_recovery_nonzero_samples"] = 0
+            _player_debug_log(
+                player_state,
+                "Audioverlust bei fortschreitender Soloist-Position erkannt ({}); "
+                "kontrollierter Neustart nur des virtuellen PulseAudio-Sinks angefordert.".format(
+                    "RTP-Paketstillstand seit {} ms".format(
+                        transport_state["packet_age_ms"]
+                    )
+                    if rtp_stalled
+                    else "Null-PCM seit {} ms".format(
+                        transport_state["zero_pcm_run_ms"]
+                    )
+                ),
+            )
+            _safe_log(
+                "Audioverlust erkannt; kontrollierte PulseAudio-Wiederherstellung "
+                "angefordert ({}).".format(
+                    "RTP-Paketstillstand seit {} ms".format(
+                        transport_state["packet_age_ms"]
+                    )
+                    if rtp_stalled
+                    else "Null-PCM seit {} ms".format(
+                        transport_state["zero_pcm_run_ms"]
+                    )
+                ),
+                level=xbmc.LOGINFO,
+            )
+        elif recovery == "cooldown" and not player_state.get(
+            "zero_pcm_recovery_cooldown_logged"
+        ):
+            player_state["zero_pcm_recovery_cooldown_logged"] = True
+            _player_debug_log(
+                player_state,
+                "PulseAudio-Sink-Neustart wegen Sicherheitsabstand übersprungen; "
+                "Null-PCM besteht weiter.",
+            )
+    player_state["last_audio_flow_sample"] = {
+        "at": now,
+        "kodi_time": kodi_time,
+        "soloist_ms": estimated_ms,
+        "track_identity": track_identity,
+        "http_bytes_sent": transport_state["sent_bytes"],
+        "http_dropped_bytes": transport_state["dropped_bytes"],
+        "zero_packets": transport_state["zero_packets"],
+        "packet_age_ms": transport_state["packet_age_ms"],
+    }
+    source_progressed = bool(
+        previous
+        and (
+            transport_state["sent_bytes"] > previous.get("http_bytes_sent", 0)
+            or transport_state["dropped_bytes"]
+            > previous.get("http_dropped_bytes", 0)
+        )
+    )
+    if (
+        stall_samples >= 3
+        and not player_state.get("kodi_paused", False)
+        and kodi_playing
+        and kodi_source == "soloist"
+        and current_file == player_state.get("playback_url")
+        and playback.get("status") == "playing"
+        and playback.get("is_active") is True
+        and isinstance(speed, (int, float))
+        and speed > 0
+        and transport_state["connections"] > 0
+        and transport_state["packet_age_ms"] is not None
+        and transport_state["packet_age_ms"] <= 1500
+        and transport_state["nonzero_pcm_age_ms"] is not None
+        and transport_state["nonzero_pcm_age_ms"] <= 1500
+        and source_progressed
+    ):
+        _recover_stalled_kodi_stream(audio, player_state, playback)
+    if debug_enabled:
+        _player_debug_log(
+            player_state,
+            "Audioflussprobe: Track={} {}; Soloist={} aktiv={} Position={}ms "
+        "geschätzt={}ms Δ={}ms Tempo={}; Kodi-Player={} Quelle={} Zeit={}s Δ={}s "
+            "Messintervall={}s Stillstandproben={}/3{}; {}; {}.".format(
+            track_identity,
             track_label,
             playback.get("status"),
             str(playback.get("is_active")).lower(),
-            position.get("position_ms"),
-            position.get("speed"),
-            "läuft" if kodi_playing else "steht",
+            position_ms,
+            estimated_ms,
+            "unbekannt" if soloist_delta is None else int(soloist_delta),
+            speed,
+            ("pausiert" if player_state.get("kodi_paused", False)
+             else "läuft" if kodi_playing else "steht"),
             kodi_source,
-            kodi_time,
+            "unbekannt" if kodi_time is None else "{:.3f}".format(kodi_time),
+            "unbekannt" if kodi_delta is None else "{:.3f}".format(kodi_delta),
+            "unbekannt" if interval is None else "{:.1f}".format(interval),
+            stall_samples,
+            stall_marker + pcm_marker + rtp_marker,
+            socket_snapshot,
             audio_snapshot,
-        ),
-    )
+            ),
+        )
 
 
 class SoloistKodiPlayer(xbmc.Player):
@@ -272,12 +757,135 @@ class SoloistKodiPlayer(xbmc.Player):
         super().__init__()
         self.websocket = websocket
         self.player_state = player_state
-        self.suppressed_callbacks = set()
+        self.suppressed_callbacks = {}
 
     def suppress_next(self, callback_name):
-        self.suppressed_callbacks.add(callback_name)
+        self.suppressed_callbacks[callback_name] = time.monotonic()
+
+    def _consume_suppressed(self, callback_name):
+        suppressed_at = self.suppressed_callbacks.pop(callback_name, None)
+        if suppressed_at is None:
+            return False
+        if time.monotonic() - suppressed_at <= 10.0:
+            return True
+        _player_debug_log(
+            self.player_state,
+            "Veraltete interne Callback-Unterdrückung {} verworfen.".format(
+                callback_name
+            ),
+        )
+        return False
+
+    def _log_callback(self, callback_name, detail=""):
+        try:
+            is_playing = self.isPlaying()
+            source = self.getPlayingFile() if is_playing else "keine"
+            player_time = self.getTime() if is_playing else None
+        except Exception as error:
+            is_playing = "unbekannt"
+            source = "abfrage-fehler-{}".format(type(error).__name__)
+            player_time = None
+        source_kind = (
+            "soloist" if source == self.player_state.get("playback_url")
+            else "pvr" if isinstance(source, str) and source.startswith("pvr://")
+            else "andere" if source not in (None, "keine")
+            else "keine"
+        )
+        snapshot = getattr(self.websocket, "diagnostic_snapshot", None)
+        socket_state = snapshot() if callable(snapshot) else "WebSocket-Telemetrie=unbekannt"
+        _player_debug_log(
+            self.player_state,
+            "Kodi-Callback {}: Player={} Quelle={} Zeit={}s {}; {}".format(
+                callback_name,
+                "läuft" if is_playing is True else is_playing,
+                source_kind,
+                "unbekannt" if player_time is None else "{:.3f}".format(player_time),
+                detail,
+                socket_state,
+            ).strip(),
+        )
+
+    def onPlayBackStarted(self):
+        if self.player_state.get("owned"):
+            self.player_state["kodi_paused"] = False
+        self._log_callback("started")
+
+    def onPlayBackEnded(self):
+        self._log_callback("ended")
+        if (
+            self.player_state.get("paused_stream_detached")
+            and self.player_state.get("pause_stop_expected")
+        ):
+            _player_debug_log(self.player_state, "Erwartetes Streamende bei Soloist-Pause.")
+            return
+        if not self.player_state.get("owned"):
+            return
+        try:
+            kodi_still_playing = self.isPlaying()
+        except Exception:
+            kodi_still_playing = True
+        if kodi_still_playing:
+            return
+        self.player_state["owned"] = False
+        self.player_state["kodi_paused"] = False
+        self.player_state["pending_info_tag"] = None
+        self.player_state["kodi_error_reconnect_requested_at"] = time.monotonic()
+        self.player_state["kodi_error_state_confirmed"] = False
+        self.player_state["kodi_error_state_request_at"] = None
+        self.player_state["kodi_error_state_request_attempts"] = 0
+        _player_debug_log(
+            self.player_state,
+            "Kodi-Player endete während Soloist weiterlaufen kann; Besitz freigegeben, "
+            "vor einer Wiederöffnung wird frischer Soloist-Status abgefragt.",
+        )
+
+    def onPlayBackError(self):
+        self._log_callback("error")
+        if (
+            self.player_state.get("paused_stream_detached")
+            and self.player_state.get("pause_stop_expected")
+        ):
+            _player_debug_log(self.player_state, "Player meldet Abschluss des Pausenstreams.")
+            return
+        try:
+            kodi_still_playing = self.isPlaying()
+        except Exception:
+            kodi_still_playing = True
+
+        # Kodi can reject/terminate the HTTP PCM source without changing
+        # Soloist's upstream playback state. Release ownership so the next
+        # authoritative Soloist playback event can attach the stream again.
+        if self.player_state.get("owned") and not kodi_still_playing:
+            self.player_state["owned"] = False
+            self.player_state["pending_info_tag"] = None
+            self.player_state["kodi_error_reconnect_requested_at"] = time.monotonic()
+            self.player_state["kodi_error_state_confirmed"] = False
+            self.player_state["kodi_error_state_request_at"] = None
+            self.player_state["kodi_error_state_request_attempts"] = 0
+            _player_debug_log(
+                self.player_state,
+                "Kodi-Playerfehler hat den Soloist-Player beendet; "
+                "frage vor einer Wiederanbindung den aktuellen Soloist-Status ab.",
+            )
+        if self.player_state.get("pending_audio_recovery") is not None:
+            self.player_state["pending_audio_recovery"] = None
+            _player_debug_log(
+                self.player_state,
+                "Kodi meldet einen Playerfehler bei der Audio-Wiederöffnung.",
+            )
+            xbmcgui.Dialog().notification(
+                "Soloist",
+                "Kodi konnte den Audiostream nicht öffnen",
+                xbmcgui.NOTIFICATION_ERROR,
+                4000,
+                False,
+            )
+
+    def onPlayBackSpeedChanged(self, speed):
+        self._log_callback("speed_changed", "Tempo={}".format(speed))
 
     def onAVStarted(self):
+        self._log_callback("av_started")
         source_known = True
         try:
             current_file = self.getPlayingFile()
@@ -290,7 +898,29 @@ class SoloistKodiPlayer(xbmc.Player):
                     type(error).__name__
                 ),
             )
-        soloist_file = self.player_state.get("sdp_path")
+        soloist_file = self.player_state.get("playback_url")
+        pending_recovery = self.player_state.get("pending_audio_recovery")
+        if pending_recovery is not None and source_known:
+            if current_file == soloist_file:
+                self.player_state["pending_audio_recovery"] = None
+                _player_debug_log(
+                    self.player_state,
+                    "Kodi bestätigt nach der Wiederöffnung onAVStarted für den Soloist-Stream.",
+                )
+                if pending_recovery.get("reason") != "resume":
+                    xbmcgui.Dialog().notification(
+                        "Soloist",
+                        "Kodi hat den Audiostream erneut geöffnet",
+                        xbmcgui.NOTIFICATION_INFO,
+                        3000,
+                        False,
+                    )
+            else:
+                self.player_state["pending_audio_recovery"] = None
+                _player_debug_log(
+                    self.player_state,
+                    "Wiederöffnung wurde durch eine andere Kodi-Quelle abgelöst.",
+                )
         if (
             self.player_state["owned"]
             and current_file
@@ -325,8 +955,7 @@ class SoloistKodiPlayer(xbmc.Player):
             self.player_state["pending_info_tag"] = pending_info_tag
 
     def _user_action(self, callback_name, command, **fields):
-        if callback_name in self.suppressed_callbacks:
-            self.suppressed_callbacks.discard(callback_name)
+        if self._consume_suppressed(callback_name):
             _player_debug_log(
                 self.player_state,
                 "Kodi-Playercallback {} wurde intern unterdrückt.".format(callback_name)
@@ -340,7 +969,7 @@ class SoloistKodiPlayer(xbmc.Player):
                     callback_name, str(queued).lower()
                 )
             )
-            return True
+            return bool(queued)
         _player_debug_log(
             self.player_state,
             "Kodi-Playercallback {} ohne Add-on-Playerbesitz.".format(callback_name)
@@ -348,20 +977,40 @@ class SoloistKodiPlayer(xbmc.Player):
         return False
 
     def onPlayBackPaused(self):
+        if self.player_state.get("owned"):
+            self.player_state["kodi_paused"] = True
+        self._log_callback("paused")
         self._user_action("pause", "pause")
 
     def onPlayBackResumed(self):
+        if self.player_state.get("owned"):
+            self.player_state["kodi_paused"] = False
+        self._log_callback("resumed")
         self._user_action("resume", "play")
 
     def onPlayBackStopped(self):
-        if "stop" in self.suppressed_callbacks:
-            self.suppressed_callbacks.discard("stop")
+        self.player_state["kodi_paused"] = False
+        self._log_callback("stopped")
+        if (
+            self.player_state.get("paused_stream_detached")
+            and self.player_state.get("pause_stop_expected")
+        ):
+            self._consume_suppressed("stop")
+            self.player_state["owned"] = False
+            self.player_state["pause_stop_confirmed"] = True
+            self.player_state["pause_stop_expected"] = False
+            _player_debug_log(self.player_state, "Pausenstream in Kodi gestoppt.")
+            return
+        if self._consume_suppressed("stop"):
             return
         if self._user_action("stop", "pause"):
             self.player_state["manual_stop"] = True
         self.player_state["owned"] = False
 
     def onPlayBackSeek(self, time, seek_offset):
+        self._log_callback(
+            "seek", "Ziel={}s Offset={}s".format(time, seek_offset)
+        )
         if self.player_state["owned"]:
             queued = self.websocket.send_command(
                 "seek", position_ms=max(0, int(time * 1000))
@@ -375,17 +1024,57 @@ class SoloistKodiPlayer(xbmc.Player):
 
 
 def _stop_owned_player(player_state):
-    if player_state["owned"]:
+    if not player_state["owned"]:
+        return "not_owned"
+    player = player_state["player"]
+    try:
+        is_playing = player.isPlaying()
+    except Exception as error:
+        _player_debug_log(
+            player_state,
+            "Kodi-Playerstatus vor Stopp nicht lesbar; stop wird zur Sicherheit "
+            "nicht aufgerufen ({}).".format(type(error).__name__),
+        )
+        return "failed"
+    if not is_playing:
         player_state["owned"] = False
         player_state["pending_info_tag"] = None
-        player_state["player"].suppress_next("stop")
-        player_state["player"].stop()
+        _player_debug_log(
+            player_state,
+            "Kodi-Playerstopp übersprungen: Player steht bereits; "
+            "kein Kodi-Playeraufruf erforderlich.",
+        )
+        return "not_playing"
+    try:
+        current_file = player.getPlayingFile()
+    except Exception as error:
+        _player_debug_log(
+            player_state,
+            "Kodi-Quelle vor Stopp nicht lesbar; fremde Wiedergabe bleibt "
+            "unangetastet ({}).".format(type(error).__name__),
+        )
+        return "failed"
+    if current_file != player_state.get("playback_url"):
+        player_state["owned"] = False
+        player_state["pending_info_tag"] = None
+        _player_debug_log(
+            player_state,
+            "Kodi-Playerstopp übersprungen: Kodi spielt eine andere Quelle; "
+            "diese bleibt unangetastet.",
+        )
+        return "other_source"
+    player_state["owned"] = False
+    player_state["pending_info_tag"] = None
+    player.suppress_next("stop")
+    player.stop()
+    return "stopped"
 
 
 def _stop_owned_player_and_wait(player_state, timeout=3.0):
-    was_owned = player_state["owned"]
-    _stop_owned_player(player_state)
-    if not was_owned:
+    stop_result = _stop_owned_player(player_state)
+    if stop_result == "failed":
+        return False
+    if stop_result != "stopped":
         return True
     player = player_state["player"]
     deadline = time.monotonic() + max(0.0, float(timeout))
@@ -428,6 +1117,109 @@ def _control_request(websocket, process, control, playback):
     return "control_queued" if websocket.send_command(command) else "command_failed"
 
 
+def _command_state_matches(pending, state, event_type):
+    command = pending.get("command")
+    status = state.get("status")
+    if event_type != "command_result":
+        if command in ("pause", "play") and event_type not in (
+            "playback_changed",
+            "playback_state",
+            "position_sync",
+        ):
+            return False
+        if command in ("skip_next", "skip_prev") and event_type not in (
+            "track_changed",
+            "playback_state",
+        ):
+            return False
+    if command == "pause":
+        return status == "paused" or (
+            event_type == "position_sync"
+            and isinstance(state.get("position"), dict)
+            and state["position"].get("speed") == 0.0
+        )
+    if command == "play":
+        return status in ("playing", "buffering") and state.get("is_active") is True
+    if command in ("skip_next", "skip_prev"):
+        if event_type == "track_changed":
+            return True
+        current_track = _item_identity_key(state.get("item"))
+        if current_track and current_track != pending.get("track_before"):
+            return True
+        changed_at = state.get("last_track_changed_at")
+        accepted_at = pending.get("accepted_at")
+        return (
+            isinstance(changed_at, (int, float))
+            and isinstance(accepted_at, (int, float))
+            and -1.0 <= accepted_at - changed_at <= 3.0
+        )
+    return False
+
+
+def _record_command_acceptance(event, player_state):
+    command = event.get("command")
+    if command not in ("pause", "play", "skip_next", "skip_prev"):
+        return
+    state = dict(player_state.get("playback") or {})
+    state["last_track_changed_at"] = player_state.get("last_track_changed_at")
+    pending = {
+        "command": command,
+        "accepted_at": time.monotonic(),
+        "track_before": _item_identity_key(state.get("item")),
+    }
+    if _command_state_matches(pending, state, "command_result"):
+        _player_debug_log(
+            player_state,
+            "Soloist-Befehl {} angenommen; passender Wiedergabestatus ist "
+            "bereits beobachtet.".format(command),
+        )
+        return
+    pending_commands = player_state.setdefault("pending_command_confirmations", [])
+    pending_commands.append(pending)
+    if len(pending_commands) > 16:
+        expired = pending_commands.pop(0)
+        _player_debug_log(
+            player_state,
+            "Statusbestätigung für Befehl {} wegen zu vieler offener "
+            "Bestätigungen verworfen.".format(expired["command"]),
+        )
+
+
+def _confirm_playback_command(event, player_state):
+    pending_commands = player_state.get("pending_command_confirmations", [])
+    state = dict(player_state.get("playback") or {})
+    state["last_track_changed_at"] = player_state.get("last_track_changed_at")
+    remaining = []
+    for pending in pending_commands:
+        if _command_state_matches(pending, state, event.get("type")):
+            _player_debug_log(
+                player_state,
+                "Soloist-Befehl {}: passender Status nach Annahme beobachtet "
+                "(Ereignis {}).".format(pending["command"], event.get("type")),
+            )
+        else:
+            remaining.append(pending)
+    player_state["pending_command_confirmations"] = remaining
+
+
+def _expire_playback_command_confirmations(player_state, now=None):
+    now = time.monotonic() if now is None else now
+    remaining = []
+    for pending in player_state.get("pending_command_confirmations", []):
+        if now - pending.get("accepted_at", now) >= COMMAND_CONFIRMATION_TIMEOUT:
+            _player_debug_log(
+                player_state,
+                "Soloist-Befehl {} wurde angenommen, aber innerhalb von {} s "
+                "wurde kein passender Wiedergabestatus beobachtet; es erfolgt "
+                "keine automatische Wiederholung.".format(
+                    pending["command"], int(COMMAND_CONFIRMATION_TIMEOUT)
+                ),
+            )
+        else:
+            remaining.append(pending)
+    player_state["pending_command_confirmations"] = remaining
+
+
 def _start_soloist(addon, data_path, process, audio, websocket, allow_download=False):
     """Start Soloist without reporting success before the process exists."""
     api_key = load_api_key(data_path)
@@ -454,19 +1246,22 @@ def _start_soloist(addon, data_path, process, audio, websocket, allow_download=F
     if process.is_running():
         return "already_running"
 
-    audio.diagnostic_relay = addon.getSettingBool("debug_logging")
     try:
         audio.setup()
     except AudioSetupError as error:
         _safe_log(
-            "PulseAudio-RTP konnte nicht eingerichtet werden: {}".format(error),
+            "PulseAudio-/HTTP-Audiopfad konnte nicht eingerichtet werden: {}".format(error),
             api_key,
             xbmc.LOGERROR,
         )
         return "audio_setup_failed"
 
     try:
-        code = process.start(device_name, api_key, audio_sink=audio.sink_name)
+        code = process.start(
+            device_name,
+            api_key,
+            audio_sink=audio.sink_name,
+        )
     except Exception:
         audio.cleanup()
         raise
@@ -495,12 +1290,16 @@ def _handle_command(command, addon, data_path, process, window, audio, websocket
     request_id = command.get("request_id")
     action = command.get("action")
     if action == "stop":
+        audio.close_http_clients("Soloist-Stopp über Add-on-Menü")
         code = process.stop()
         websocket.stop()
         _stop_owned_player(player_state)
         player_state["playback"] = {}
         player_state["last_status"] = None
         player_state["manual_stop"] = False
+        player_state["paused_stream_detached"] = False
+        player_state["pause_stop_expected"] = False
+        player_state["pending_audio_recovery"] = None
         audio.cleanup()
         player_state["connection_notice_deadline"] = None
         player_state["connection_failure_notified"] = False
@@ -547,6 +1346,11 @@ def _handle_command(command, addon, data_path, process, window, audio, websocket
         allow_download=bool(command.get("allow_download")),
     )
     if code in ("started", "already_running"):
+        if code == "started":
+            player_state["paused_stream_detached"] = False
+            player_state["pause_stop_expected"] = False
+            player_state["pending_audio_recovery"] = None
+        player_state["playback_url"] = audio.playback_url
         player_state["connection_notice_deadline"] = (
             time.monotonic() + CONNECTION_NOTICE_TIMEOUT
         )
@@ -578,7 +1382,7 @@ def _apply_musicbrainz_result(result, resolver, audio, player_state):
     artist_mbids = _artist_mbids_for_item(resolver, item)
     list_item = kodi_music_item(
         {"item": item},
-        audio.sdp_path,
+        audio.playback_url,
         xbmcgui.ListItem,
         artist_mbids_by_uri=artist_mbids,
     )
@@ -592,9 +1396,93 @@ def _apply_musicbrainz_result(result, resolver, audio, player_state):
         player_state["pending_info_tag"] = list_item
 
 
+def _resume_detached_stream(audio, player_state, musicbrainz_resolver=None):
+    """Reopen at the live edge only after the old Kodi player has stopped."""
+    if not player_state.get("paused_stream_detached"):
+        return
+    if not player_state.get("pause_stop_confirmed"):
+        requested_at = player_state.get("pause_stop_requested_at", time.monotonic())
+        if time.monotonic() - requested_at < 3.0:
+            return
+        if not player_state["player"].isPlaying():
+            player_state["pause_stop_confirmed"] = True
+            player_state["pause_stop_expected"] = False
+            _player_debug_log(
+                player_state,
+                "Stoppcallback fehlt; Kodi bestätigt nach Statusabfrage "
+                "einen stehenden Player. Fortsetzen ist wieder zulässig.",
+            )
+        elif not player_state.get("pause_stop_timeout_logged"):
+            player_state["pause_stop_timeout_logged"] = True
+            _player_debug_log(
+                player_state,
+                "Kodi bestätigt den Pausenstopp nicht innerhalb von 3 s; "
+                "kein neuer Audiostream wird darübergelegt.",
+            )
+        if not player_state.get("pause_stop_confirmed"):
+            return
+    state = player_state.get("playback") or {}
+    if (
+        state.get("status") != "playing"
+        or state.get("is_active") is not True
+        or not state.get("item")
+        or player_state.get("manual_stop")
+        or player_state["player"].isPlaying()
+    ):
+        return
+    item = kodi_music_item(
+        {"item": state["item"]}, audio.playback_url, xbmcgui.ListItem,
+        artist_mbids_by_uri=_artist_mbids_for_item(musicbrainz_resolver, state["item"]),
+    )
+    if item is None:
+        return
+    audio.set_playback_enabled(True)
+    player_state["paused_stream_detached"] = False
+    player_state["pause_stop_expected"] = False
+    player_state["kodi_paused"] = False
+    player_state["owned"] = True
+    player_state["pending_info_tag"] = item
+    player_state["pending_audio_recovery"] = {
+        "requested_at": time.monotonic(),
+        "track_identity": _item_identity_key(state["item"]),
+        "reason": "resume",
+    }
+    _player_debug_log(
+        player_state,
+        "Soloist setzt fort: neuer WAV-Stream nach bestätigtem Kodi-Stopp; "
+        "Startbestätigung durch onAVStarted steht aus.",
+    )
+    try:
+        player_state["player"].play(audio.playback_url, item)
+    except Exception as error:
+        player_state["owned"] = False
+        player_state["pending_audio_recovery"] = None
+        player_state["kodi_error_reconnect_requested_at"] = time.monotonic()
+        player_state["kodi_error_state_confirmed"] = False
+        player_state["kodi_error_state_request_at"] = None
+        player_state["kodi_error_state_request_attempts"] = 0
+        _player_debug_log(
+            player_state,
+            "Pausenstream konnte nicht neu geöffnet werden ({}); "
+            "bestehende begrenzte Recovery fragt frischen Soloist-Status ab.".format(
+                type(error).__name__
+            ),
+        )
+
+
 def _handle_playback_event(
     event, audio, player_state, addon, musicbrainz_resolver=None, websocket=None
 ):
+    if (
+        event.get("type") == "playback_state"
+        and player_state.get("kodi_error_reconnect_requested_at") is not None
+        and player_state.get("kodi_error_state_request_at") is not None
+    ):
+        player_state["kodi_error_state_confirmed"] = True
+        _player_debug_log(
+            player_state,
+            "Frischer Soloist-playback_state nach Kodi-Playerfehler empfangen.",
+        )
     player_state["playback"] = playback_snapshot(event, player_state["playback"])
     state = player_state["playback"]
     previous_status = player_state["last_status"]
@@ -607,14 +1495,17 @@ def _handle_playback_event(
         or state.get("is_active") != previous_active
         or event.get("type") in ("track_changed", "device_changed", "auth_state")
     ):
+        snapshot = getattr(websocket, "diagnostic_snapshot", None)
+        socket_state = snapshot() if callable(snapshot) else "WebSocket-Telemetrie=unbekannt"
         _player_debug_log(
             player_state,
-            "Soloist-Ereignis type={} status={} aktiv={} position_ms={} tempo={}.".format(
+            "Soloist-Ereignis type={} status={} aktiv={} position_ms={} tempo={}; {}.".format(
                 event.get("type"),
                 state.get("status"),
                 state.get("is_active"),
                 position.get("position_ms"),
                 position.get("speed"),
+                socket_state,
             )
         )
     player_state["last_status"] = state.get("status")
@@ -648,12 +1539,91 @@ def _handle_playback_event(
             level=xbmc.LOGDEBUG,
         )
 
+    enabled = player_state.get("debug_logging_enabled")
+    buffer_snapshot = getattr(audio, "buffer_snapshot", None)
+    if (
+        callable(enabled) and enabled()
+        and callable(buffer_snapshot)
+        and event.get("type") in (
+            "position_sync", "volume_changed", "playback_changed", "track_changed"
+        )
+    ):
+        sequence = player_state.get("audio_marker_sequence", 0) + 1
+        player_state["audio_marker_sequence"] = sequence
+        marker_position = position.get("position_ms")
+        marker_speed = position.get("speed")
+        volume = event.get("volume")
+        if not isinstance(marker_position, (int, float)) or not math.isfinite(marker_position):
+            marker_position = "unbekannt"
+        if not isinstance(marker_speed, (int, float)) or not math.isfinite(marker_speed):
+            marker_speed = "unbekannt"
+        if not isinstance(volume, (int, float)) or not math.isfinite(volume):
+            volume = "unbekannt"
+        _player_debug_log(
+            player_state,
+            "Audio-Ereignismarke={} Typ={} Position={}ms Tempo={} Lautstärke={} "
+            "Status={} Kodi_pausiert={}; {}".format(
+                sequence, event.get("type"), marker_position,
+                marker_speed, volume, state.get("status"),
+                player_state.get("kodi_paused", False), buffer_snapshot(),
+            ),
+        )
+
+    if state.get("status") == "paused" and player_state["owned"]:
+        # Pause is an end of this live PCM response, not a time-shift point.
+        # Mark the transition before closing sockets: EOF callbacks can race
+        # the explicit Kodi stop and must not start error recovery.
+        player_state["paused_stream_detached"] = True
+        player_state["pause_stop_confirmed"] = False
+        player_state["pause_stop_expected"] = True
+        player_state["pause_stop_requested_at"] = time.monotonic()
+        player_state["pause_stop_timeout_logged"] = False
+        player_state["pending_audio_recovery"] = None
+        player_state["kodi_error_reconnect_requested_at"] = None
+        audio.set_playback_enabled(False)
+        try:
+            stop_result = _stop_owned_player(player_state)
+        except Exception as error:
+            stop_result = "fehlgeschlagen-{}".format(type(error).__name__)
+        if stop_result in ("not_playing", "other_source", "not_owned"):
+            player_state["pause_stop_confirmed"] = True
+            player_state["pause_stop_expected"] = False
+        _player_debug_log(
+            player_state,
+            "Bestätigte Soloist-Pause: HTTP gesperrt, Kodi-Stopp={}; "
+            "Fortsetzen öffnet einen neuen Live-Stream.".format(stop_result),
+        )
+        return
+
+    if player_state.get("paused_stream_detached"):
+        player = player_state["player"]
+        # A foreign player still follows the existing notification/pause path.
+        # An old Soloist player awaiting its stop acknowledgement must not be
+        # mistaken for a foreign source or cause a pause command upstream.
+        if not (
+            state.get("status") in ("playing", "buffering")
+            and player.isPlaying()
+            and player.getPlayingFile() != player_state.get("playback_url")
+        ):
+            return
+
+    # Position/volume notifications do not change metadata or transport.
+    # Keep diagnostics above, but avoid synchronous Kodi GUI updates for them.
+    if (
+        player_state["owned"]
+        and event.get("type") in ("position_sync", "volume_changed")
+        and state.get("status") == previous_status
+        and state.get("is_active") == previous_active
+    ):
+        return
+
     if (
         state.get("status") in ("playing", "buffering")
         and state.get("is_active")
         and state.get("item")
     ):
         if event.get("type") == "track_changed":
+            player_state["last_track_changed_at"] = time.monotonic()
             _player_debug_log(
                 player_state,
                 "Soloist-Trackwechsel: {} status={} position_ms={} tempo={}.".format(
@@ -671,7 +1641,7 @@ def _handle_playback_event(
         artist_mbids = _artist_mbids_for_item(musicbrainz_resolver, state.get("item"))
         list_item = kodi_music_item(
             metadata_event,
-            audio.sdp_path,
+            audio.playback_url,
             xbmcgui.ListItem,
             artist_mbids_by_uri=artist_mbids,
         )
@@ -682,17 +1652,55 @@ def _handle_playback_event(
             if player_is_playing:
                 player_state["player"].updateInfoTag(list_item)
                 player_state["pending_info_tag"] = None
+                if event.get("type") == "track_changed":
+                    _player_debug_log(
+                        player_state,
+                        "Kodi-InfoTag aktualisiert: Track={} {}.".format(
+                            _item_identity_key(state.get("item")) or "unbekannt",
+                            _diagnostic_track_label(state.get("item")),
+                        ),
+                    )
             else:
                 player_state["pending_info_tag"] = list_item
-            if previous_status == "paused" and not player_state["player"].isPlaying():
+                if event.get("type") == "track_changed":
+                    _player_debug_log(
+                        player_state,
+                        "Kodi-InfoTag vorgemerkt (Player steht): Track={} {}.".format(
+                            _item_identity_key(state.get("item")) or "unbekannt",
+                            _diagnostic_track_label(state.get("item")),
+                        ),
+                    )
+            if (
+                state.get("status") == "playing"
+                and player_is_playing
+                and player_state.get("kodi_paused", False)
+            ):
                 player_state["player"].suppress_next("resume")
+                player_state["kodi_paused"] = False
                 player_state["player"].pause()
         elif not player_state["player"].isPlaying():
-            player_state["player"].play(audio.sdp_path, list_item)
-            player_state["owned"] = True
+            if player_state.get("kodi_error_reconnect_requested_at") is not None:
+                player_state["pending_info_tag"] = list_item
+                _player_debug_log(
+                    player_state,
+                    "Kodi-Start nach Playerfehler wartet auf den angeforderten "
+                    "frischen Soloist-Status.",
+                )
+            else:
+                player_state["player"].play(audio.playback_url, list_item)
+                player_state["owned"] = True
         else:
             _safe_log("Kodi spielt bereits; bestehende Wiedergabe bleibt unberührt")
-            if _playback_attempted(
+            if (
+                player_state.get("kodi_error_reconnect_requested_at") is not None
+                and _playback_attempted(event, state, previous_status, previous_active)
+            ):
+                _player_debug_log(
+                    player_state,
+                    "Recovery nach Kodi-Playerfehler wird nicht auf eine "
+                    "laufende andere Kodi-Quelle gelegt.",
+                )
+            elif _playback_attempted(
                 event, state, previous_status, previous_active
             ):
                 track_key = _item_identity_key(item)
@@ -729,10 +1737,6 @@ def _handle_playback_event(
                             "angezeigt" if notification_shown else "deaktiviert",
                         ),
                     )
-    elif state.get("status") == "paused" and player_state["owned"]:
-        if previous_status != "paused" and player_state["player"].isPlaying():
-            player_state["player"].suppress_next("pause")
-            player_state["player"].pause()
     elif (
         (state.get("status") == "idle" or state.get("is_active") is False)
         and player_state["owned"]
@@ -763,7 +1767,7 @@ def run_service():
     )
     musicbrainz_resolver = MusicBrainzResolver(
         os.path.join(data_path, "musicbrainz_artist_cache.json"),
-        "Kodi-Soloist-Native/0.3.20 (https://github.com/blauesgruen/service.soloist)",
+        "Kodi-Soloist-Native/0.3.27 (https://github.com/blauesgruen/service.soloist)",
         lambda message: _safe_log(message, level=xbmc.LOGDEBUG),
     )
     audio = PulseRtpAudio(data_path, lambda message: _safe_log(message, process.api_key))
@@ -772,14 +1776,25 @@ def run_service():
     player_state = {
         "player": None,
         "owned": False,
-        "sdp_path": audio.sdp_path,
+        "playback_url": audio.playback_url,
         "manual_stop": False,
         "playback": {},
+        "pending_command_confirmations": [],
         "last_status": None,
         "last_active": None,
         "pending_info_tag": None,
+        "kodi_error_reconnect_requested_at": None,
+        "kodi_error_state_confirmed": False,
+        "kodi_error_state_request_at": None,
+        "kodi_error_state_request_attempts": 0,
+        "audio_recovery_attempts": [],
+        "zero_pcm_recovery_pending": None,
+        "zero_pcm_recovery_nonzero_samples": 0,
+        "last_track_changed_at": None,
         "last_position_diagnostic": 0.0,
         "last_audio_flow_diagnostic": 0.0,
+        "last_audio_flow_sample": None,
+        "kodi_stall_samples": 0,
         "last_blocked_track_key": None,
         "last_blocked_notification_at": None,
         "connection_notice_deadline": None,
@@ -789,7 +1804,7 @@ def run_service():
     }
     player_state["player"] = SoloistKodiPlayer(websocket, player_state)
     player_state["debug_logging_enabled"] = lambda: addon.getSettingBool(
-        "debug_logging"
+        "audio_diagnostics"
     )
     player_state["debug_log"] = lambda message: _debug_log(
         addon, message, process.api_key
@@ -803,6 +1818,7 @@ def run_service():
                 return
         try:
             startup_result = _start_soloist(addon, data_path, process, audio, websocket)
+            player_state["playback_url"] = audio.playback_url
         except Exception as error:
             startup_result = "start_failed"
             _safe_log(
@@ -829,12 +1845,33 @@ def run_service():
             }.get(startup_result, 32024), xbmcgui.NOTIFICATION_ERROR)
             _safe_log("Automatischer Soloist-Start nicht möglich: {}".format(startup_result))
         while not monitor.waitForAbort(0.25):
+            pending_recovery = player_state.get("pending_audio_recovery")
+            if (
+                isinstance(pending_recovery, dict)
+                and time.monotonic() - pending_recovery.get("requested_at", 0.0) >= 12.0
+            ):
+                player_state["pending_audio_recovery"] = None
+                _player_debug_log(
+                    player_state,
+                    "Kodi hat onAVStarted für die Wiederöffnung innerhalb von 12 s "
+                    "nicht gemeldet.",
+                )
+                xbmcgui.Dialog().notification(
+                    "Soloist",
+                    "Kodi bestätigt den Streamstart nicht",
+                    xbmcgui.NOTIFICATION_ERROR,
+                    4000,
+                    False,
+                )
             exit_code = process.poll_exit()
             if exit_code is not None:
                 websocket.stop()
                 _stop_owned_player(player_state)
                 player_state["playback"] = {}
                 player_state["last_status"] = None
+                player_state["paused_stream_detached"] = False
+                player_state["pause_stop_expected"] = False
+                player_state["pending_audio_recovery"] = None
                 audio.cleanup()
                 player_state["connection_notice_deadline"] = None
                 _notify(addon, 32044, xbmcgui.NOTIFICATION_ERROR)
@@ -898,6 +1935,37 @@ def run_service():
                 if event is None:
                     break
                 try:
+                    if event.get("type") == "command_result":
+                        command_name = event.get("command")
+                        if isinstance(command_name, str):
+                            _player_debug_log(
+                                player_state,
+                                "Soloist-WebSocket hat den Befehl {} angenommen "
+                                "und dispatcht; Zustandswechsel ist damit noch "
+                                "nicht bestätigt.".format(command_name),
+                            )
+                            _record_command_acceptance(event, player_state)
+                        continue
+                    if event.get("type") == "error":
+                        error_detail = event.get("message")
+                        if isinstance(error_detail, str):
+                            error_detail = "".join(
+                                char if char.isprintable() else " "
+                                for char in error_detail
+                            )
+                            error_detail = " ".join(error_detail.split())[:180]
+                        else:
+                            error_detail = ""
+                        _player_debug_log(
+                            player_state,
+                            "Soloist-WebSocket hat eine Fehlerantwort gesendet; "
+                            "der Befehl ist nicht bestätigt.{}".format(
+                                " Grund={}".format(error_detail)
+                                if error_detail
+                                else ""
+                            ),
+                        )
+                        continue
                     _handle_playback_event(
                         event,
                         audio,
@@ -906,11 +1974,27 @@ def run_service():
                         musicbrainz_resolver,
                         websocket,
                     )
+                    _confirm_playback_command(event, player_state)
                 except Exception as error:
                     _safe_log(
                         "Soloist-Ereignis ignoriert ({})".format(type(error).__name__),
                         level=xbmc.LOGERROR,
                     )
+            _expire_playback_command_confirmations(player_state)
+            try:
+                _resume_detached_stream(audio, player_state, musicbrainz_resolver)
+                _reattach_after_kodi_error(
+                    audio, player_state, websocket, musicbrainz_resolver
+                )
+            except Exception as error:
+                player_state["kodi_error_reconnect_requested_at"] = None
+                player_state["owned"] = False
+                _safe_log(
+                    "Kodi-Wiederanbindung nach Playerfehler fehlgeschlagen ({})".format(
+                        type(error).__name__
+                    ),
+                    level=xbmc.LOGERROR,
+                )
             while True:
                 result = musicbrainz_resolver.get_result()
                 if result is None:
@@ -930,7 +2014,7 @@ def run_service():
                         level=xbmc.LOGERROR,
                     )
             try:
-                _log_audio_flow_diagnostic(audio, player_state)
+                _log_audio_flow_diagnostic(audio, player_state, websocket)
             except Exception as error:
                 _player_debug_log(
                     player_state,
@@ -941,7 +2025,12 @@ def run_service():
     finally:
         shutdown_api_key = process.api_key
         update_request_id = player_state.get("update_request_id")
-        _safe_log("Kodi-Shutdown: Wiedergabe wird vor der Bereinigung gestoppt.", shutdown_api_key)
+        _safe_log("Kodi-Shutdown: PCM-Verbindung wird vor dem Playerstopp getrennt.", shutdown_api_key)
+        http_clients_closed = _shutdown_step(
+            "Kodi-PCM-Verbindungen schließen",
+            audio.close_http_clients,
+            shutdown_api_key,
+        )
         player_stopped = _shutdown_step(
             "Kodi-Player stoppen",
             lambda: (
@@ -968,7 +2057,7 @@ def run_service():
             shutdown_api_key,
         )
         if update_request_id:
-            if all((player_stopped, soloist_stopped, audio_cleaned, websocket_stopped, resolver_closed)):
+            if all((http_clients_closed, player_stopped, soloist_stopped, audio_cleaned, websocket_stopped, resolver_closed)):
                 window.setProperty(UPDATE_READY_PROPERTY, update_request_id)
                 _safe_log("Kodi-Updatevorbereitung abgeschlossen; Wiedergabe beendet.", shutdown_api_key)
             else:
