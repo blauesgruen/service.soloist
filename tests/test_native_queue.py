@@ -17,6 +17,7 @@ from audio import playback_snapshot
 from queue_bridge import PREFIX, REQUEST_PROPERTY, SoloistQueueBridge, neighbor, registry_data, result_key
 from soloist_websocket import SoloistWebSocket
 from stream import _queue_data, resolve
+from service import SoloistKodiPlayer, _flush_pending_info_tag
 
 
 def track(letter):
@@ -68,6 +69,7 @@ class NativeQueueTests(unittest.TestCase):
         self.messages, self.notifications, self.rpcs, self.posted = [], [], [], []
         self.bridge = SoloistQueueBridge(websocket, self.state, self.messages.append,
                                         lambda: self.notifications.append(True), lambda item: {})
+        self.state['queue_bridge'] = self.bridge
         self.bridge.current_path = self.path
         self.playlist = FakePlaylist(self.path)
         self.now = 100.0
@@ -408,6 +410,252 @@ class NativeQueueTests(unittest.TestCase):
         self.assertEqual(0, self.playlist.position)
         self.assertEqual(['Track B', 'Track C'],
                          [item.music_info_tag.values['title'] for item in self.playlist.items])
+
+    def cached_start(self, position):
+        # Kodi reuses a resolved TCP item. No plugin/window request is made.
+        self.playlist.position = position
+        generation = self.state.get('source_generation', 0) + 1
+        self.state['source_generation'] = generation
+        self.state['av_ready'] = False
+        self.bridge.callback('started', generation)
+        self.bridge.poll_request(accept=False)
+        return generation
+
+    def cached_av(self, apply_swap=True):
+        if apply_swap:
+            self.apply_posted()
+        self.state['av_ready'] = True
+        self.bridge.callback('av_started', self.source)
+        self.bridge.poll_request(accept=False)
+
+    def test_cached_next_without_plugin_sends_once_and_preserves_player(self):
+        self.install_neighbors()
+        self.cached_start(2)
+        self.assertEqual('', self.bridge.window.getProperty(REQUEST_PROPERTY))
+        self.assertEqual('cached', self.bridge.pending['route'])
+        self.event(dict(self.state['playback'], type='playback_state'))
+        self.event(queue_event())
+        self.assertEqual(1, self.commands.count(('skip_next', {})))
+        self.event({'type': 'track_changed', 'item': track('C')})
+        self.assertIsNotNone(self.bridge.pending)  # target alone is not AV-ready
+        self.event(queue_event(previous='B', upcoming='D'))
+        self.cached_av()
+        self.assertIsNone(self.bridge.pending)
+        self.assertEqual('Track C', self.state['pending_info_tag'].music_info_tag.values['title'])
+        self.sync()
+        self.assertEqual(1, self.playlist.position)
+        self.assertEqual(['Track B', 'Track C', 'Track D'],
+                         [item.music_info_tag.values['title'] for item in self.playlist.items])
+        self.assertFalse(any(method in ('Player.Open', 'Player.Stop') for method, _ in self.rpcs))
+
+    def test_cached_av_before_control_confirmation_shows_actual_current_title(self):
+        self.install_neighbors()
+        self.cached_start(2)
+        self.cached_av()
+        self.assertFalse(self.bridge.metadata_busy())
+        self.assertEqual('Track B', self.state['pending_info_tag'].music_info_tag.values['title'])
+        self.event(dict(self.state['playback'], type='playback_state'))
+        self.event(queue_event())
+        self.event({'type': 'track_changed', 'item': track('C')})
+        self.assertIsNone(self.bridge.pending)
+        self.assertEqual('Track C', self.state['pending_info_tag'].music_info_tag.values['title'])
+        self.assertEqual(1, self.commands.count(('skip_next', {})))
+
+    def test_cached_previous_restart_and_second_previous_use_real_soloist_targets(self):
+        self.install_neighbors()
+        self.cached_start(0)
+        self.event(dict(self.state['playback'], type='playback_state'))
+        self.event(queue_event())
+        self.event({'type': 'position_sync', 'position': {
+            'position_ms': 0, 'speed': 1.0, 'timestamp_ms': (1000 + self.now - 100) * 1000}})
+        self.cached_av()
+        self.sync()
+        self.assertEqual(['Track A', 'Track B', 'Track C'],
+                         [item.music_info_tag.values['title'] for item in self.playlist.items])
+        self.cached_start(0)
+        self.event(dict(self.state['playback'], type='playback_state'))
+        self.event(queue_event())
+        self.event({'type': 'track_changed', 'item': track('A')})
+        self.event(queue_event(previous='D', upcoming='B'))
+        self.cached_av()
+        self.sync()
+        self.assertEqual(2, self.commands.count(('skip_prev', {})))
+        self.assertEqual(['Track D', 'Track A', 'Track B'],
+                         [item.music_info_tag.values['title'] for item in self.playlist.items])
+        self.assertEqual('Track A', self.state['pending_info_tag'].music_info_tag.values['title'])
+        self.assertEqual(1, self.playlist.position)
+
+    def test_started_callback_after_resolver_does_not_send_a_second_skip(self):
+        self.check_and_skip()
+        self.event({'type': 'track_changed', 'item': track('C')})
+        self.bridge.window.clearProperty(REQUEST_PROPERTY)
+        self.cached_start(2)
+        self.assertNotEqual('cached', self.bridge.pending.get('route'))
+        self.cached_av()
+        self.assertIsNone(self.bridge.pending)
+        self.assertEqual(1, self.commands.count(('skip_next', {})))
+
+    def test_cached_selection_during_unobserved_swap_reads_fresh_direction(self):
+        self.install_neighbors()
+        self.cached_start(2)
+        self.event(dict(self.state['playback'], type='playback_state'))
+        self.event(queue_event())
+        self.event({'type': 'track_changed', 'item': track('C')})
+        self.cached_av(apply_swap=False)  # AV before the posted Swap takes effect
+        self.assertIsNone(self.bridge.pending)
+        self.assertIsNotNone(self.bridge.mutation)
+        self.apply_posted()  # changed native order; old bridge order still stored
+        self.cached_start(0)
+        self.event(dict(self.state['playback'], type='playback_state'))
+        self.event(queue_event(previous='B', upcoming='D'))
+        self.assertEqual('previous', self.bridge.pending['entry']['direction'])
+        self.assertEqual(1, self.commands.count(('skip_next', {})))
+        self.assertEqual(1, self.commands.count(('skip_prev', {})))
+
+    def test_further_cached_selection_keeps_one_inflight_command(self):
+        self.install_neighbors()
+        self.cached_start(2)
+        self.event(dict(self.state['playback'], type='playback_state'))
+        self.event(queue_event())
+        self.apply_posted()
+        self.cached_start(0)
+        self.assertEqual(1, self.commands.count(('skip_next', {})))
+        self.assertNotIn(('skip_prev', {}), self.commands)
+        self.event({'type': 'track_changed', 'item': track('C')})
+        self.cached_av()
+        self.assertIsNone(self.bridge.pending)
+        self.assertEqual('Track C', self.state['pending_info_tag'].music_info_tag.values['title'])
+        self.assertTrue(self.notifications)
+
+    def test_new_reader_generation_cannot_finish_with_old_av_confirmation(self):
+        self.install_neighbors()
+        self.cached_start(2)
+        self.cached_av()
+        self.event(dict(self.state['playback'], type='playback_state'))
+        self.event(queue_event())
+        self.state['source_generation'] += 1
+        self.state['av_ready'] = False  # another Started is queued, not yet processed
+        self.event({'type': 'track_changed', 'item': track('C')})
+        self.assertIsNotNone(self.bridge.pending)
+        self.assertEqual('cached_av', self.bridge.pending['phase'])
+
+    def test_cached_foreign_or_mixed_source_never_sends_a_skip(self):
+        self.install_neighbors()
+        self.state['player'].getPlayingFile = lambda: 'pvr://radio/channel'
+        self.cached_start(2)
+        self.assertIsNone(self.bridge.pending)
+        self.assertFalse(any(command.startswith('skip_') for command, _ in self.commands))
+
+    def test_old_av_during_resolver_wait_does_not_read_gui_or_confirm_new_reader(self):
+        self.request_next()
+        with patch('queue_bridge.xbmc.PlayList', side_effect=AssertionError('GUI during resolver wait')):
+            self.bridge.callback('av_started', self.source)
+            self.bridge.poll_request(accept=False)
+        self.assertEqual('checking', self.bridge.pending['phase'])
+        self.assertNotIn(('skip_next', {}), self.commands)
+
+    def test_old_reader_end_before_cached_av_does_not_cancel_selection(self):
+        self.install_neighbors()
+        self.cached_start(2)
+        ended = []
+        self.bridge.callback('ended', lambda: ended.append(True))
+        self.bridge.poll_request(accept=False)
+        self.assertFalse(ended)
+        self.assertEqual('cached', self.bridge.pending['route'])
+
+    def test_current_reader_end_after_cached_av_is_not_suppressed(self):
+        self.install_neighbors()
+        self.cached_start(2)
+        self.cached_av()
+        ended = []
+        self.bridge.callback('ended', lambda: ended.append(True))
+        self.bridge.poll_request(accept=False)
+        self.assertEqual([True], ended)
+        self.assertIsNone(self.bridge.pending)
+
+    def test_kodi_auto_selection_after_unexpected_eof_does_not_skip_spotify(self):
+        self.install_neighbors()
+        self.bridge.callback('ended', lambda: None)
+        self.bridge.poll_request(accept=False)
+        self.cached_start(2)  # Kodi advances its playlist after an unexpected EOF.
+        self.assertFalse(any(command.startswith('skip_') for command, _ in self.commands))
+        self.cached_av()
+        self.assertIsNone(self.bridge.pending)
+        self.assertEqual('Track B', self.state['pending_info_tag'].music_info_tag.values['title'])
+
+    def test_cached_av_timeout_is_bounded(self):
+        self.install_neighbors()
+        self.cached_start(2)
+        self.event(dict(self.state['playback'], type='playback_state'))
+        self.event(queue_event())
+        self.event({'type': 'track_changed', 'item': track('C')})
+        self.now += 11
+        self.bridge.poll_request()
+        self.assertIsNone(self.bridge.pending)
+        self.assertIsNotNone(self.state.get('kodi_error_reconnect_requested_at'))
+        self.assertEqual(1, self.commands.count(('skip_next', {})))
+
+    def test_real_player_callbacks_adopt_cached_slot_and_update_actual_tag(self):
+        self.install_neighbors()
+        player = SoloistKodiPlayer(self.bridge.websocket, self.state)
+        player.playing = True
+        player.getPlayingFile = lambda: self.source
+        self.state['player'] = player
+        self.playlist.position = 2
+        selected_path = self.playlist[2].getPath()
+        player.onPlayBackStarted()
+        self.assertFalse(self.state['av_ready'])
+        self.bridge.poll_request(accept=False)
+        self.assertEqual('cached', self.bridge.pending['route'])
+        self.event(dict(self.state['playback'], type='playback_state'))
+        self.event(queue_event())
+        self.event({'type': 'track_changed', 'item': track('C')})
+        self.apply_posted()
+        player.onAVStarted()
+        self.bridge.poll_request(accept=False)
+        _flush_pending_info_tag(self.state)
+        self.assertEqual('Track C', player.updated[-1].music_info_tag.values['title'])
+        self.assertEqual(selected_path, player.updated[-1].getPath())
+        self.assertEqual(1, self.commands.count(('skip_next', {})))
+        self.assertFalse(player.played)  # bridge never opens a second player
+
+    def test_real_stop_during_cached_transition_still_pauses_soloist(self):
+        self.install_neighbors()
+        player = SoloistKodiPlayer(self.bridge.websocket, self.state)
+        player.playing = True
+        player.getPlayingFile = lambda: self.source
+        self.state['player'] = player
+        self.playlist.position = 2
+        player.onPlayBackStarted()
+        self.bridge.poll_request(accept=False)
+        player.playing = False
+        player.onPlayBackStopped()
+        self.bridge.poll_request(accept=False)
+        self.assertFalse(self.state['owned'])
+        self.assertIsNone(self.bridge.pending)
+        self.assertEqual(1, self.commands.count(('pause', {})))
+        self.assertNotIn(('skip_next', {}), self.commands)
+
+    def test_inserted_slot_is_resolvable_before_service_observes_insert(self):
+        self.event(queue_event())
+        self.sync()  # Insert posted; paths still contain the original current item.
+        self.assertIsNotNone(self.bridge.mutation)
+        self.apply_posted()  # Kodi shows the new row before the next service poll.
+        self.playlist.position = self.playlist.size() - 1
+        path = self.playlist[self.playlist.position].getPath()
+        token = self.bridge._slot_token(path)
+        grant = registry_data(self.bridge.window.getProperty(PREFIX + token))
+        self.operation += 1
+        request = {'operation': format(self.operation, '032x'), 'entry': token,
+                   'session': grant['session'], 'revision': grant['revision']}
+        self.bridge.window.setProperty(REQUEST_PROPERTY, json.dumps(request))
+        before = list(self.commands)
+        self.bridge.poll_request()
+        result = json.loads(self.bridge.window.getProperty(result_key(request['operation'])))
+        self.assertTrue(result['ok'])
+        self.assertEqual(track('B'), result['item'])
+        self.assertTrue(self.bridge.pending['passthrough'])
+        self.assertEqual(before, self.commands)
 
     def test_pending_resolver_never_reads_gui_playlist_or_calls_rpc(self):
         self.request_next()

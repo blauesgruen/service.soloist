@@ -201,7 +201,7 @@ def _flush_pending_info_tag(player_state):
     """Apply the latest tag only to the AV-confirmed stream, with bounded retries."""
     item = player_state.get("pending_info_tag")
     queue_bridge = player_state.get("queue_bridge")
-    if queue_bridge and queue_bridge.busy():
+    if queue_bridge and queue_bridge.metadata_busy():
         return
     if item is None or not player_state.get("owned") or not player_state.get("av_ready"):
         return
@@ -1038,6 +1038,12 @@ class SoloistKodiPlayer(xbmc.Player):
     def onPlayBackStarted(self):
         if self.player_state.get("owned"):
             self.player_state["kodi_paused"] = False
+            self.player_state["av_ready"] = False
+        queue_bridge = self.player_state.get("queue_bridge")
+        if queue_bridge:
+            generation = self.player_state.get("source_generation", 0) + 1
+            self.player_state["source_generation"] = generation
+            queue_bridge.callback("started", generation)
         self._log_callback("started")
 
     def onPlayBackEnded(self):

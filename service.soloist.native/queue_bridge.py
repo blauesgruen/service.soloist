@@ -118,6 +118,9 @@ class SoloistQueueBridge:
         self.revision = 0
         self.finished_operations = deque(maxlen=16)
         self.native_commands = deque(maxlen=16)
+        self.cached_candidate = None
+        self.last_verified_context = None
+        self.unexpected_end = False
 
     def accept_result(self, command):
         """Native skips have their own target/reset confirmation, not a generic track-change timeout."""
@@ -148,17 +151,32 @@ class SoloistQueueBridge:
                 return
             if name == "av_started":
                 self.av_started(detail)
+            elif name == "started":
+                self.cached_candidate = detail
             elif name == "ended":
                 if self.expected_end():
                     self.log("Native Queue: altes Streamende während bestätigter Übergabe.")
                 else:
+                    self.unexpected_end = True
                     self.cancel("Kodi-Stream beendet")
                     detail()
             else:
+                if detail == "Kodi-Stopp" and self.last_verified_context:
+                    position, count, observed_at = self.last_verified_context
+                    self.log("Native Queue: Kodi-Stopp; zuletzt bestätigter Index={} von {} "
+                             "vor={:.0f}ms laufende_Übergabe={}; Auslöser nicht aus Callback ableitbar.".format(
+                                 position, count, (time.monotonic() - observed_at) * 1000,
+                                 self.pending.get("route", "resolver") if self.pending else "keine"))
                 self.cancel(detail)
 
     def busy(self):
         return bool(self.pending or self.window.getProperty(REQUEST_PROPERTY))
+
+    def metadata_busy(self):
+        pending = self.pending
+        if pending and pending.get("route") == "cached":
+            return not pending.get("reader_av_ready") or bool(self.window.getProperty(REQUEST_PROPERTY))
+        return self.busy()
 
     def _rpc(self, method, **params):
         response = json.loads(xbmc.executeJSONRPC(json.dumps({
@@ -168,17 +186,17 @@ class SoloistQueueBridge:
             raise RuntimeError("Kodi queue request rejected")
         return response["result"]
 
-    def _owned_source(self):
+    def _owned_source(self, require_av=True):
         player = self.state["player"]
-        return (self.state.get("owned") and self.state.get("av_ready")
+        return (self.state.get("owned") and (self.state.get("av_ready") or not require_av)
                 and player.isPlaying()
                 and player.getPlayingFile() == self.state.get("playback_url"))
 
-    def _context(self):
+    def _context(self, require_current=True, require_av=True):
         """Read only the active audio playlist; fail closed on shuffle/repeat/mixed items."""
         if self.window.getProperty(REQUEST_PROPERTY):
             return None
-        if not self._owned_source():
+        if not self._owned_source(require_av=require_av):
             return None
         players = self._rpc("Player.GetActivePlayers")
         active = [entry for entry in players if entry.get("type") == "audio"]
@@ -198,8 +216,11 @@ class SoloistQueueBridge:
                 or not 0 <= position < len(paths)):
             return None
         expected = self.paths or [self.state.get("metadata_item_path")]
-        if paths != expected or paths[position] != self.state.get("metadata_item_path"):
+        if paths != expected:
             return None
+        if require_current and paths[position] != self.state.get("metadata_item_path"):
+            return None
+        self.last_verified_context = (position, len(paths), time.monotonic())
         return playlist, paths, position
 
     def _read_request(self):
@@ -225,7 +246,7 @@ class SoloistQueueBridge:
             return None
 
     def _reply(self, request, payload):
-        if self._read_request() == request:
+        if request is not None and self._read_request() == request:
             self.window.setProperty(result_key(request["operation"]), json.dumps(payload))
             if request["operation"] not in self.finished_operations:
                 self.finished_operations.append(request["operation"])
@@ -254,6 +275,8 @@ class SoloistQueueBridge:
         for token in self.entries:
             self.window.clearProperty(PREFIX + token)
         self.entries.clear()
+        self.cached_candidate = None
+        self.unexpected_end = False
         # Do not mutate Kodi's playlist during service teardown. Tokens are revoked;
         # another source can already own the playlist at this point.
 
@@ -265,8 +288,170 @@ class SoloistQueueBridge:
         self._revoke_entries()
         self.log("Native Queue deaktiviert: {}. Audioweg bleibt unverändert.".format(reason))
 
+    def _early_recenter(self, position):
+        if len(self.paths) == 3 and position != 1 and self.mutation is None:
+            self._swap(position, 1, require_av=False)
+
+    def _observe_cached_start(self):
+        """Read the selected original path after Kodi's official Started callback."""
+        generation = self.cached_candidate
+        if generation is None or self.window.getProperty(REQUEST_PROPERTY):
+            return
+        if generation != self.state.get("source_generation", 0):
+            self.cached_candidate = None
+            return
+        pending = self.pending
+        if pending and pending.get("route") != "cached" and pending["phase"] != "opening":
+            return  # Resolver cancellation/completion is processed first.
+        if not self.paths or not self.current_path:
+            self.cached_candidate = None
+            return  # Initial one-shot open, not a cached queue selection.
+        if self.mutation and not self._settle_mutation(require_av=False):
+            return  # Never derive a direction from an unobserved reorder.
+        context = self._context(require_current=False, require_av=False)
+        if context is None:
+            if (not self.state.get("owned")
+                    and self.state.get("kodi_error_reconnect_requested_at") is not None):
+                return  # Let the existing fresh-state recovery validate ownership first.
+            self.cached_candidate = None
+            if pending and pending.get("route") == "cached":
+                self.cancel("Kodi-Auswahl hat eigene Quelle/Playlist verlassen")
+            return
+        _, paths, position = context
+        path = paths[position]
+        token = self._slot_token(path)
+        entry = self.entries.get(token)
+        if not entry or self.current_path not in paths:
+            self.cached_candidate = None
+            return
+        self.cached_candidate = None
+        if pending and pending.get("route") != "cached" and path == pending["entry"]["path"]:
+            self._early_recenter(position)
+            return  # The resolver already sent this exact navigation command.
+        playback = self.state.get("playback") or {}
+        current = item_uri(playback.get("item"))
+        if not current or playback.get("status") not in ("playing", "buffering"):
+            return
+        old_path = self.current_path
+        previous_position = paths.index(old_path)
+        reader_ready = bool(self.state.get("av_ready"))
+        self.current_path = path
+        self.state["metadata_item_path"] = path
+        self.state["applied_info_tag_revision"] = None
+        self.state["pending_info_tag"] = None
+        self.state["pending_audio_recovery"] = None
+        if self.unexpected_end:
+            self.unexpected_end = False
+            self.pending = {
+                "route": "cached", "request": None, "entry": dict(entry, current=current),
+                "phase": "cached_av", "target_confirmed": True,
+                "source_generation": generation, "reader_av_ready": reader_ready,
+                "deadline": time.monotonic() + RESOLVE_TIMEOUT,
+            }
+            self.notify_failure()
+            self.log("Native Queue: Auswahl nach unerwartetem Streamende; "
+                     "kein automatischer Soloist-Skip, tatsächlicher aktueller Titel bleibt erhalten.")
+            self._early_recenter(position)
+            if reader_ready:
+                self._finish_cached_selection()
+            return
+        if pending and pending.get("route") == "cached":
+            # Kodi opened another slot while the first control is in flight.
+            # Adopt its reader, keep only the original command and actual title.
+            pending["source_generation"] = generation
+            pending["reader_av_ready"] = reader_ready
+            if path != old_path:
+                self.notify_failure()
+                self.log("Native Queue: weitere gecachte Auswahl während laufender Bestätigung; "
+                         "kein zusätzlicher Skip.")
+        elif pending:
+            self.pending = {
+                "route": "cached", "request": None, "entry": dict(pending["entry"]),
+                "phase": "cached_av", "target_confirmed": True,
+                "source_generation": generation, "reader_av_ready": reader_ready,
+                "deadline": time.monotonic() + RESOLVE_TIMEOUT,
+                "queue_seen": pending.get("queue_seen"),
+            }
+            self.notify_failure()
+        else:
+            direction = ("previous" if position < previous_position else
+                         "next" if position > previous_position else "current")
+            selection = dict(entry)
+            rebased = bool(self.dirty or selection["current"] != current
+                           or selection["direction"] != direction)
+            selection.update(current=current, direction=direction)
+            self.pending = {
+                "route": "cached", "request": None, "entry": selection,
+                "phase": "checking", "state_seen": False, "queue_seen": None,
+                "target_confirmed": False, "reader_av_ready": reader_ready,
+                "source_generation": generation, "rebased": rebased,
+                "deadline": time.monotonic() + COMMAND_TIMEOUT,
+                "before_position": None,
+            }
+            if not (self.websocket.send_command("get_state")
+                    and self.websocket.send_command("get_queue", limit=10)):
+                self.cancel("Steuerverbindung fehlt", notify=True)
+                return
+            self.log("Native Queue: gecachte Kodi-Auswahl erkannt; Richtung={} "
+                     "Index={} vorheriger_Index={} Quelle bestätigt; kein Pluginaufruf erforderlich.".format(
+                         direction, position, previous_position))
+        self._early_recenter(position)
+        if self.pending and self.pending.get("reader_av_ready"):
+            self._prepare_actual_tag()
+            self._finish_cached_selection()
+
+    def _prepare_actual_tag(self):
+        playback = self.state.get("playback") or {}
+        mbids = self.artist_mbids(playback.get("item"))
+        revision = hashlib.sha256(json.dumps(
+            [playback.get("item"), mbids], sort_keys=True, separators=(",", ":"),
+        ).encode("utf-8")).hexdigest()
+        if self.state.get("applied_info_tag_revision") == revision:
+            return
+        tag = kodi_music_item(playback, self.state["playback_url"], xbmcgui.ListItem,
+                              artist_mbids_by_uri=mbids)
+        if tag is None:
+            return
+        self.state["pending_info_tag"] = tag
+        self.state["info_tag_revision"] = revision
+        self.state["info_tag_attempts"] = 0
+        self.state["info_tag_retry_at"] = 0
+
+    def _finish_cached_selection(self):
+        pending = self.pending
+        if (not pending or pending.get("route") != "cached"
+                or not pending.get("target_confirmed") or not pending.get("reader_av_ready")
+                or not self.state.get("av_ready")
+                or pending.get("source_generation") != self.state.get("source_generation", 0)):
+            return
+        self._prepare_actual_tag()
+        self.log("Native Queue: gecachte Auswahl mit tatsächlichem Soloist-Titel bestätigt; "
+                 "kein erneutes Player.Open.")
+        self._complete_navigation()
+
+    def _complete_navigation(self):
+        pending = self.pending
+        playback = self.state.get("playback") or {}
+        latest_queue = pending.get("latest_queue")
+        if latest_queue and latest_queue[1] == item_uri(playback.get("item")):
+            self.queue, self.queue_uri = latest_queue
+        elif item_uri(playback.get("item")) == pending["entry"]["current"]:
+            self.queue = pending.get("queue_seen") or self.queue
+            self.queue_uri = item_uri(playback.get("item")) if self.queue is not None else None
+        else:
+            self.queue = None
+            self.queue_uri = None
+        self.pending = None
+        self.requested_at = None
+        self.queue_attempts = 0
+        self.dirty = True
+
     def _navigation_failed(self, reason):
         playback = self.state.get("playback") or {}
+        if (self.pending and self.pending.get("route") == "cached"
+                and self.pending.get("source_generation") != self.state.get("source_generation", 0)):
+            self.cancel(reason, notify=True)
+            return
         if (self.pending and self._read_request() == self.pending["request"]
                 and self.state.get("owned") and self.websocket.is_connected()
                 and playback.get("status") in ("playing", "buffering")
@@ -284,6 +469,8 @@ class SoloistQueueBridge:
     def poll_request(self, accept=True):
         """Only Window properties and WS commands while Kodi waits for its resolver."""
         self._drain_callbacks()
+        if self.cached_candidate is not None and not self.window.getProperty(REQUEST_PROPERTY):
+            self._observe_cached_start()
         request = self._read_request()
         generation = self.websocket.control_generation()
         if generation != self.generation:
@@ -296,6 +483,23 @@ class SoloistQueueBridge:
         if self.pending and not self.websocket.is_connected():
             self.cancel("Steuerverbindung getrennt", notify=True)
         if self.pending:
+            if self.pending.get("route") == "cached":
+                if request is not None:
+                    self.cancel("Neue Resolveranforderung hat Vorrang")
+                    return
+                if (self.pending["phase"] == "checking"
+                        and self.pending.get("state_seen") and self.pending.get("queue_seen") is not None):
+                    self._send_if_checked()
+                if self.pending and time.monotonic() >= self.pending["deadline"]:
+                    if self.pending["phase"] == "cached_av":
+                        self.cancel("AV-Bestätigung der gecachten Auswahl fehlt", notify=True)
+                        self.state["kodi_error_reconnect_requested_at"] = time.monotonic()
+                        self.state["kodi_error_state_confirmed"] = False
+                        self.state["kodi_error_state_request_at"] = None
+                        self.state["kodi_error_state_request_attempts"] = 0
+                    else:
+                        self._navigation_failed("Zeitlimit der bereits geöffneten Kodi-Auswahl")
+                return
             if self.pending["phase"] == "opening":
                 if request and request != self.pending["request"]:
                     entry = self.entries.get(request["entry"])
@@ -335,6 +539,13 @@ class SoloistQueueBridge:
             self._reply(request, {"ok": False})
             return
         entry = dict(entry)  # immutable selection, never the mutable slot registry
+        if self.mutation and entry["path"] in self.mutation["after"]:
+            self.pending = {
+                "request": request, "entry": entry, "phase": "checking",
+                "deadline": time.monotonic() + COMMAND_TIMEOUT,
+            }
+            self._navigation_failed("Playlistabgleich noch nicht bestätigt")
+            return
         if entry["path"] not in self.paths or self.current_path not in self.paths:
             self._reply(request, {"ok": False})
             return
@@ -373,8 +584,11 @@ class SoloistQueueBridge:
             return
         entry = pending["entry"]
         current = item_uri((self.state.get("playback") or {}).get("item"))
+        cached = pending.get("route") == "cached"
+        if cached and pending.get("source_generation") != self.state.get("source_generation", 0):
+            return
         if (self._read_request() != pending["request"]
-                or not self.state.get("owned") or not self.state.get("av_ready")
+                or not self.state.get("owned") or (not cached and not self.state.get("av_ready"))
                 or not self.websocket.is_connected()
                 or self.websocket.control_generation() != self.generation):
             self.cancel("Resolver oder Quelle inzwischen beendet")
@@ -481,6 +695,12 @@ class SoloistQueueBridge:
 
     def _resolve_target(self):
         pending = self.pending
+        if pending.get("route") == "cached":
+            pending["target_confirmed"] = True
+            pending["phase"] = "cached_av"
+            pending["deadline"] = time.monotonic() + RESOLVE_TIMEOUT
+            self._finish_cached_selection()
+            return
         playback = self.state["playback"]
         mbids = self.artist_mbids(playback["item"])
         payload = {"ok": True, "url": self.state["playback_url"],
@@ -505,7 +725,27 @@ class SoloistQueueBridge:
         self.log("Native Queue: bestätigte Titelmetadaten an den Kodi-Resolver übergeben.")
 
     def av_started(self, source):
+        if self.window.getProperty(REQUEST_PROPERTY):
+            # A queue resolver is still waiting: this AV event belongs to the
+            # previously opened reader, not the requested replacement.
+            return
+        if self.cached_candidate is not None:
+            self._observe_cached_start()
         if not self.pending:
+            return
+        if self.pending.get("route") == "cached":
+            if source != self.state.get("playback_url"):
+                self.cancel("Andere Quelle gestartet")
+                return
+            if self.mutation:
+                self._settle_mutation(require_av=False)
+            context = self._context(require_av=False)
+            if context is None:
+                self.cancel("Kodi-Auswahl passt nicht mehr zur Quelle")
+                return
+            self.pending["reader_av_ready"] = True
+            self._prepare_actual_tag()
+            self._finish_cached_selection()
             return
         if source != self.state.get("playback_url") or self.pending["phase"] != "opening":
             self.cancel("Andere Quelle gestartet")
@@ -516,6 +756,7 @@ class SoloistQueueBridge:
             self.cancel("Kodi-Eintrag passt nicht zur Übergabe")
             return
         self.state["applied_info_tag_revision"] = self.pending["revision"]
+        self.cached_candidate = None
         playback = self.state.get("playback") or {}
         if item_uri(playback.get("item")) != self.pending["resolved_uri"]:
             mbids = self.artist_mbids(playback.get("item"))
@@ -526,26 +767,17 @@ class SoloistQueueBridge:
             ).encode("utf-8")).hexdigest()
             self.state["info_tag_attempts"] = 0
             self.state["info_tag_retry_at"] = 0
-        pending = self.pending
-        latest_queue = pending.get("latest_queue")
-        if latest_queue and latest_queue[1] == item_uri(playback.get("item")):
-            self.queue, self.queue_uri = latest_queue
-        elif item_uri(playback.get("item")) == pending["entry"]["current"]:
-            self.queue = pending.get("queue_seen") or self.queue
-            self.queue_uri = item_uri(playback.get("item")) if self.queue is not None else None
-        else:
-            self.queue = None
-            self.queue_uri = None
-        self.pending = None
-        self.requested_at = None
-        self.queue_attempts = 0
-        self.dirty = True
+        self._complete_navigation()
         self.log("Native Queue: neuer Kodi-Leser bestätigt; Audioformat unverändert.")
 
     def expected_end(self):
         # Only the old-reader EOF during the acknowledged new-item open is ours.
         # Stopped is deliberately not covered: an explicit user stop must cancel.
         pending = self.pending
+        if pending and pending.get("route") == "cached":
+            return bool(not pending.get("reader_av_ready")
+                        and pending.get("source_generation") == self.state.get("source_generation", 0)
+                        and self.state.get("owned") and time.monotonic() < pending["deadline"])
         return bool(pending and pending["phase"] == "opening")
 
     def _remove(self, index, expected_path):
@@ -602,6 +834,11 @@ class SoloistQueueBridge:
         self.revision += 1
         self.entries[token] = dict(target, direction=direction, current=current_uri,
                                    path=path, revision=self.revision)
+        # Kodi can expose the posted Insert before the service observes its ACK.
+        # A selectable row must already have a valid session grant at that point.
+        self.window.setProperty(PREFIX + token, json.dumps({
+            "session": self.session, "revision": self.revision,
+        }))
         return path
 
     def _insert(self, index, path, target):
@@ -618,8 +855,8 @@ class SoloistQueueBridge:
             self.mutation = None
             raise
 
-    def _swap(self, first, second):
-        if self._context() is None:
+    def _swap(self, first, second, require_av=True):
+        if self._context(require_av=require_av) is None:
             raise RuntimeError("Playlist ownership changed before swap")
         after = list(self.paths)
         after[first], after[second] = after[second], after[first]
@@ -631,11 +868,11 @@ class SoloistQueueBridge:
             self.mutation = None
             raise
 
-    def _settle_mutation(self):
+    def _settle_mutation(self, require_av=True):
         mutation = self.mutation
         if not mutation:
             return True
-        if not self._owned_source():
+        if not self._owned_source(require_av=require_av):
             return False
         playlist = xbmc.PlayList(xbmc.PLAYLIST_MUSIC)
         paths = [playlist[index].getPath() for index in range(playlist.size())]

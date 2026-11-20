@@ -2,6 +2,8 @@
 
 ## Aktueller Stand
 
+- 0.3.51 lokal vorbereitet: wiederholte eigene Kodi-Auswahl ohne Pluginaufruf wird über Started/AVStarted erkannt und nach frischem Status-/Queueabgleich genau einmal an Soloist gebunden. Resolver-Navigation hat Vorrang, Ziel- und AV-Bestätigung sind getrennt, frühzeitiges Recenter verhindert unnötiges Verweilen am letzten nativen Index. Echte Stopps bleiben wirksam; unerwartetes EOF löst keinen automatischen Spotify-Skip aus. 49 Queue-, 3 Resolver-, 54 Runtime- und 4 Service-/Strukturtests bestanden (110 gezielt, keine vollständige Projektsuite). Audiotransport unverändert. Öffentlicher Feed weiterhin 0.3.50; CoreELEC-Abnahme von 0.3.51 offen. Aktuelle ausdrückliche Dienststoppbestätigung aus der Rückmeldung zum letzten Lauf liegt vor; seither kein neuer Abspielversuch gemeldet.
+
 - Zielprüfung 0.3.50 NICHT bestanden: Next und Previous-Neustart zunächst bestätigt, danach wiederholte Kodi-Auswahl ohne erneuten Soloist-Resolver/Steuerbefehl. Um 15:40:34 zeigt Kodi Davidian, Soloist meldet Little One; anschließender Stopp laut Nutzer nicht ausgelöst. Audio floss bis zum Kodi-Schließen ohne gemeldete Transportverluste. Genauer Auslöser des CloseFile bleibt im Info-Log offen. Quellen belegen den Kodi-DynPath-Resolver-Bypass und fehlenden öffentlichen Python-DynPath-Reset. Keine neue ZIP aus dieser Auswertung; nächste Architekturprüfung und Testlücke am Ende des Etappe-4/5-Dokuments. Nutzer bestätigt Dienst nach diesem Lauf wieder beendet.
 
 - 0.3.50 nach erneutem bestätigtem Dienststopp im BG-Repository veröffentlicht (c51688b) und auch im tatsächlichen Kodi-Pages-Feed samt Paket/Prüfsummen bestätigt. Keine CoreELEC-Abnahme. Frühere Kandidaten-/Releaseangaben darunter sind historisch.
