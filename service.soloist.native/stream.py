@@ -98,6 +98,9 @@ def resolve(handle, query):
         if item is None:
             raise ValueError("Missing track metadata")
         item.setProperty("inputstream", "inputstream.ffmpegdirect")
+        # Native Previous calls PlayFile without an explicit player name. Kodi's
+        # supported InputStream override avoids falling back to PAPlayer there.
+        item.setProperty("inputstream-player", "videodefaultplayer")
         item.setProperty("inputstream.ffmpegdirect.open_mode", "ffmpeg")
         item.setProperty("inputstream.ffmpegdirect.is_realtime_stream", "true")
         xbmc.log("[service.soloist.native] Streamauflösung: FFmpegDirect, "
