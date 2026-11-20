@@ -401,7 +401,7 @@ class WebSocketAndKodiMetadataTests(unittest.TestCase):
             calls.append(request)
             self.assertEqual("XBMC.GetInfoLabels", request["method"])
             labels = request["params"]["labels"]
-            return json.dumps({"result": dict(zip(labels, ["Title", "Artist", "", artwork]))})
+            return json.dumps({"result": dict(zip(labels, ["Title", "Artist", "", artwork, "02:05", "02:05", "03:00", "144"]))})
 
         snapshot = {"connections": 1, "packet_age_ms": 0, "nonzero_pcm_age_ms": 0,
                     "nonzero_packets": 1, "zero_packets": 0, "zero_pcm_run_ms": 0,
@@ -419,7 +419,11 @@ class WebSocketAndKodiMetadataTests(unittest.TestCase):
         ):
             _log_audio_flow_diagnostic(audio, state, websocket)
         self.assertEqual(1, len(calls))
-        self.assertEqual(4, len(calls[0]["params"]["labels"]))
+        self.assertEqual(8, len(calls[0]["params"]["labels"]))
+        self.assertEqual(["MusicPlayer.Duration", "Player.Duration", "Player.Time", "Player.Progress"],
+                         calls[0]["params"]["labels"][4:])
+        self.assertTrue(any("Musikdauer=02:05 Playerdauer=02:05 Playerzeit=03:00 Fortschritt=144"
+                            in line for line in logs))
         self.assertTrue(any("ArtistSlideshow_Bild_vorhanden=True" in line for line in logs))
         self.assertFalse(any(artwork in line for line in logs))
 

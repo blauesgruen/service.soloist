@@ -924,7 +924,8 @@ def _log_audio_flow_diagnostic(audio, player_state, websocket):
     if debug_enabled:
         try:
             labels = ["MusicPlayer.Title", "MusicPlayer.Artist", "Player.Art(fanart)",
-                      "Window(Visualisation).Property(ArtistSlideshow.Image)"]
+                      "Window(Visualisation).Property(ArtistSlideshow.Image)",
+                      "MusicPlayer.Duration", "Player.Duration", "Player.Time", "Player.Progress"]
             display_started = time.monotonic()
             response = json.loads(xbmc.executeJSONRPC(json.dumps({
                 "jsonrpc": "2.0", "id": 1, "method": "XBMC.GetInfoLabels",
@@ -937,12 +938,17 @@ def _log_audio_flow_diagnostic(audio, player_state, websocket):
             artist = " ".join(values[labels[1]].split())[:120]
             fanart = bool(values[labels[2]])
             slideshow = bool(values[labels[3]])
+            music_duration, player_duration, player_time, player_progress = (
+                " ".join(values[key].split())[:40] or "unbekannt" for key in labels[4:]
+            )
             display_ms = (time.monotonic() - display_started) * 1000
             _player_debug_log(
                 player_state,
                 "Kodi-Anzeigeprobe: Titel={} Interpret={} Fanart_vorhanden={} "
-                "ArtistSlideshow_Bild_vorhanden={} AV_bestätigt={} Tag_ausstehend={} Abfrage={:.1f}ms.".format(
+                "ArtistSlideshow_Bild_vorhanden={} Musikdauer={} Playerdauer={} "
+                "Playerzeit={} Fortschritt={} AV_bestätigt={} Tag_ausstehend={} Abfrage={:.1f}ms.".format(
                     title or "leer", artist or "leer", fanart, slideshow,
+                    music_duration, player_duration, player_time, player_progress,
                     bool(player_state.get("av_ready")),
                     player_state.get("pending_info_tag") is not None, display_ms,
                 ),
