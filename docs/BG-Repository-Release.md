@@ -240,3 +240,8 @@ Auf neue ausdrückliche Bestätigung „Soloist ist gestoppt“ veröffentlicht.
 GitHub-Commit sowie anschließend tatsächlicher Kodi-Pages-Feed geprüft: Version 0.3.53, Paketpfad/Größe, XML/gzip/MD5 und ZIP-Bytegleichheit/SHA-Sidecar bestätigt. Öffentliche 0.3.52-ZIP/Sidecar entfernt; Artwork und andere Add-ons erhalten, lokale Vorgänger bleiben für Rollback. Kein Source-Push oder Merge; Implementierungscommit 9ae2dfb bleibt lokal auf codex/source-ownership-0.3.53. Update über Kodi verfügbar.
 
 139 gezielte Tests waren bereits bestanden; bei Veröffentlichung nicht erneut ausgeführt. Paketintegrität erneut geprüft. Keine CoreELEC-Abnahme von 0.3.53: Film-/Radiostart ohne Soloist-Meldung, aktuelle Titelinfos bei schnellen Sprüngen, Pause/Fortsetzen und Rückkehr aus fremden Medien sind die nächsten Zielprüfungen. Native Songzeiten und die Kodi-Neuöffnung pro nativer Titelauswahl bleiben offen.
+
+
+### Paket 0.3.54 bereit – Veröffentlichung wartet auf Dienststopp
+
+service.soloist.native-0.3.54.zip: 2797820 Bytes, 18 Dateien, SHA256 eb2e7b75063e9805f0cd121077a207734a922b269002c6055efab8f56f889347. Manifest/AST/CRC/Stammordner/Artwork/Quellgleichheit geprüft. 164 gezielte Tests bestanden; keine vollständige Projektsuite und keine CoreELEC-Abnahme. Vorhandenes Paket ohne Neubau veröffentlichen, sobald der Nutzer erneut ausdrücklich den beendeten Soloist-Dienst bestätigt. Sein letzter Wiedergabestopp im0.3.53-Lauf ist keine solche Dienststoppbestätigung. Feed bis dahin0.3.53. Source weder pushen noch mergen.

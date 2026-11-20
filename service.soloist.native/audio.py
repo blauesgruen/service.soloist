@@ -1254,7 +1254,11 @@ class PulseRtpAudio:
                 if str(item.get("corked", "false")).lower() not in ("true", "yes", "1")
             ]
             if not active_inputs:
-                raise AudioSetupError("Kein aktiver Soloist-Eingang am virtuellen Sink")
+                reason = ("Soloist-Eingang pausiert (corked)" if routed
+                          else "kein Soloist-Eingang am virtuellen Sink")
+                self.logger("PulseAudio-Wiederherstellung übersprungen: {}. "
+                            "Kein Suspend/Resume ausgeführt.".format(reason))
+                return
 
             self.logger(
                 "PulseAudio-Wiederherstellung: add-on-eigenen Soloist-Sink "

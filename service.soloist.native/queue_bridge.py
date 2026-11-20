@@ -19,6 +19,8 @@ PREFIX = "service.soloist.native.queue."
 REQUEST_PROPERTY = PREFIX + "request"
 RESOLVE_TIMEOUT = 10.0
 COMMAND_TIMEOUT = 7.0
+SKIP_SETTLE_SECONDS = 0.5
+MAX_FOLLOWUP_ACTIONS = 1
 MAX_PAYLOAD_BYTES = 262144
 TOKEN_PATTERN = re.compile(r"[0-9a-f]{32}")
 URI_PATTERN = re.compile(r"spotify:(?:track|episode):[A-Za-z0-9]{22}")
@@ -135,16 +137,20 @@ def registry_data(raw):
 class SoloistQueueBridge:
     """Serialize Soloist controls independently of Kodi's live reader opens.
 
-    A Kodi slot selection is an intent, not proof that its labelled song plays.
-    Resolve promptly with actual metadata; only Soloist events confirm a command.
+    Slots express relative Next/Previous against Soloist's fresh queue, not an
+    atomic absolute URI-play API. Resolve changed media only after Soloist confirms
+    the resulting playback; a slot label alone never proves that a song plays.
     Never reorder the playlist while a reader or a control is starting.
     """
 
-    def __init__(self, websocket, player_state, logger, notify_failure, artist_mbids):
+    def __init__(self, websocket, player_state, logger, notify_failure, artist_mbids,
+                 notify_busy=None):
         self.websocket = websocket
         self.state = player_state
         self.log = logger
         self.notify_failure = notify_failure
+        self.notify_busy = notify_busy or (lambda: None)
+        self.last_busy_notice = float("-inf")
         self.artist_mbids = artist_mbids
         self.window = xbmcgui.Window(10000)
         self.session = uuid.uuid4().hex
@@ -155,6 +161,12 @@ class SoloistQueueBridge:
         self.queue_uri = None
         self.dirty = False
         self.pending = None
+        self.resolver_waiter = None
+        self.next_action_at = 0.0
+        self.controls_blocked_at = None
+        self.controls_blocked_cursor = None
+        self.controls_probe_at = 0.0
+        self.controls_probe_attempts = 0
         self.actions = deque()
         self.disabled = False
         self.orphaned_reader = False
@@ -234,7 +246,8 @@ class SoloistQueueBridge:
                 self.cached_candidate = None
 
     def busy(self):
-        return bool(self.pending or self.actions or self.reader_deadline
+        return bool(self.pending or self.actions or self.resolver_waiter or self.reader_deadline
+                    or time.monotonic() < self.next_action_at
                     or self.window.getProperty(REQUEST_PROPERTY))
 
     def metadata_busy(self):
@@ -339,6 +352,18 @@ class SoloistQueueBridge:
         return payload
 
     def _select(self, path, request=None):
+        if self.controls_blocked_at is not None:
+            now = time.monotonic()
+            if now - self.controls_probe_at >= 5.0 and self.controls_probe_attempts < 3:
+                self.controls_probe_at = now
+                self.controls_probe_attempts += 1
+                self.websocket.send_command("get_state")
+            self._adopt(path)
+            if time.monotonic() - self.last_busy_notice >= 1.0:
+                self.last_busy_notice = time.monotonic()
+                self.notify_failure()
+            self.log("Native Queue: Steuerung gesperrt, frischer Soloist-Status fehlt.")
+            return 0
         # During a posted Insert/Remove, native positions may already differ.
         # Its stored grant remains playable, but no ambiguous action is inferred.
         if self.mutation:
@@ -346,10 +371,10 @@ class SoloistQueueBridge:
             if path in allowed and self.current_path in allowed:
                 self._adopt(path)
             self.notify_failure()
-            return False
+            return 0
         if path not in self.paths or self.current_path not in self.paths:
             self.notify_failure()
-            return False
+            return 0
         selected, old = self.paths.index(path), self.paths.index(self.current_path)
         direction = "previous" if selected < old else "next" if selected > old else "current"
         steps = abs(selected - old)
@@ -357,16 +382,50 @@ class SoloistQueueBridge:
             self.unexpected_end = False
             steps = 0
             self.notify_failure()
-        if len(self.actions) + steps + bool(self.pending) > 20:
-            steps = 0
-            self.notify_failure()
-            self.log("Native Queue: Folgeauswahlgrenze erreicht; keine unbegrenzten Steuerbefehle.")
+        capacity = MAX_FOLLOWUP_ACTIONS + 1 - len(self.actions) - bool(self.pending)
+        accepted = min(steps, max(0, capacity))
+        if accepted < steps:
+            if time.monotonic() - self.last_busy_notice >= 1.0:
+                self.last_busy_notice = time.monotonic()
+                self.notify_busy()
+            self.log("Native Queue: weitere schnelle Auswahl begrenzt; "
+                     "höchstens eine Folgeaktion wird vorgemerkt.")
         self._adopt(path)
-        self.actions.extend([direction] * steps)
-        self.log("Native Queue: Auswahl Richtung={} Schritte={} wartend={}; "
+        self.actions.extend([direction] * accepted)
+        self.log("Native Queue: Auswahl Richtung={} Schritte={} angenommen={} wartend={}; "
                  "Kodi-Leser und Soloist-Bestätigung getrennt.".format(
-                     direction, steps, len(self.actions)))
-        return True
+                     direction, steps, accepted, len(self.actions)))
+        return accepted
+
+    def _answer_waiter(self, confirmed, fallback_payload=None):
+        waiter = self.resolver_waiter
+        if waiter is None:
+            return
+        self.resolver_waiter = None
+        request = waiter["request"]
+        if self._read_request() != request:
+            return
+        self._adopt(waiter["path"])
+        payload = fallback_payload if fallback_payload is not None else self._actual_payload()
+        self.resolved_starts.append((waiter["path"], time.monotonic()))
+        self.state["av_ready"] = False
+        self.reader_deadline = time.monotonic() + RESOLVE_TIMEOUT
+        self._reply(request, payload)
+        self.log("Native Queue: Resolver freigegeben; {}.".format(
+            "Soloist-Ziel und Wiedergabe bestätigt" if confirmed else
+            "keine Zielbestätigung, zuletzt bestätigte Metadaten bleiben erhalten"))
+
+    def _control_failed(self, reason):
+        if self.pending and reason.startswith("Zeitlimit"):
+            self.controls_blocked_at = time.monotonic()
+            self.controls_blocked_cursor = self._event_cursor()
+            self.controls_probe_at = self.controls_blocked_at
+            self.controls_probe_attempts = 1
+        # Report failure honestly, but do not turn an unchanged valid live
+        # source into an unplayable row and Kodi's automatic skip cascade.
+        if self.resolver_waiter and self._active():
+            self._answer_waiter(confirmed=False, fallback_payload=self.resolver_waiter["fallback"])
+        self.cancel(reason, notify=True)
 
     def _observe_cached_start(self):
         generation = self.cached_candidate
@@ -478,27 +537,40 @@ class SoloistQueueBridge:
                     or not self._active()):
                 self._reply(request, {"ok": False})
             else:
-                # Returning actual current media now removes status/AV roundtrips
-                # from the native resolver. The selected label is never fabricated.
-                payload = self._actual_payload()
-                if request["revision"] == entry["revision"]:
-                    self._select(entry["path"], request)
-                else:
-                    self._adopt(entry["path"])
-                    self.notify_failure()
-                self.resolved_starts.append((entry["path"], time.monotonic()))
-                self.state["av_ready"] = False
-                self.reader_deadline = time.monotonic() + RESOLVE_TIMEOUT
-                self._reply(request, payload)
-                self.log("Native Queue: Resolver sofort mit tatsächlichen Metadaten beantwortet.")
+                if self.resolver_waiter is None:
+                    accepted = 0
+                    if request["revision"] == entry["revision"]:
+                        accepted = self._select(entry["path"], request)
+                    else:
+                        self._adopt(entry["path"])
+                        self.notify_failure()
+                    self.resolver_waiter = {
+                        "request": request, "path": entry["path"],
+                        "fallback": self._actual_payload(),
+                        "remaining": len(self.actions) + bool(self.pending) if accepted else 0,
+                        "deadline": time.monotonic() + RESOLVE_TIMEOUT - 1.0,
+                    }
+                    # WS only while Kodi waits in its resolver. No player or
+                    # playlist read is allowed to delay these status requests.
+                    self._begin_action()
+                    if not accepted:
+                        self._answer_waiter(confirmed=False)
+                elif self.resolver_waiter["request"] != request:
+                    self.cancel("Resolveranforderung inzwischen ersetzt", notify=True)
         elif request and request["operation"] in self.finished_operations:
             if not self.window.getProperty(result_key(request["operation"])):
                 self._reply(request, {"ok": False})
+        if self.resolver_waiter and self._read_request() != self.resolver_waiter["request"]:
+            self.cancel("Wartender Resolver beendet")
+        self._begin_action()  # WS only, including a follow-up while the resolver waits.
         if not self.window.getProperty(REQUEST_PROPERTY):
             self._observe_cached_start()
-            self._begin_action()
         if self.pending and time.monotonic() >= self.pending["deadline"]:
-            self.cancel("Zeitlimit der Soloist-Zielbestätigung", notify=True)
+            phase = ("frischen Status-/Queueantwort" if self.pending["phase"] == "checking"
+                     else "Skip-Zielbestätigung")
+            self._control_failed("Zeitlimit der " + phase)
+        if self.resolver_waiter and time.monotonic() >= self.resolver_waiter["deadline"]:
+            self._control_failed("Zeitlimit der wartenden Medienfreigabe")
         if self.reader_deadline and time.monotonic() >= self.reader_deadline:
             self.reader_deadline = None
             self.cached_candidate = None
@@ -522,7 +594,9 @@ class SoloistQueueBridge:
                                   and sequence > cursor)
 
     def _begin_action(self):
-        if self.pending or not self.actions or not self._active():
+        if (self.pending or not self.actions or not self._active()
+                or self.controls_blocked_at is not None
+                or time.monotonic() < self.next_action_at):
             return
         direction = self.actions.popleft()
         self.pending = {"direction": direction, "phase": "checking", "state_seen": False,
@@ -530,7 +604,7 @@ class SoloistQueueBridge:
                         "after_sequence": self._event_cursor()}
         if not (self.websocket.send_command("get_state")
                 and self.websocket.send_command("get_queue", limit=10)):
-            self.cancel("Steuerverbindung fehlt", notify=True)
+            self._control_failed("Steuerverbindung fehlt")
 
     def _send_if_checked(self):
         pending = self.pending
@@ -544,25 +618,25 @@ class SoloistQueueBridge:
         current = item_uri(playback.get("item"))
         if pending.get("checked_current") != current or pending.get("queue_current") != current:
             if pending.get("rechecks", 0) >= 1:
-                self.cancel("Status und Queue gehören nicht zum selben Titel", notify=True)
+                self._control_failed("Status und Queue gehören nicht zum selben Titel")
                 return
             pending.update(state_seen=False, queue_seen=None, rechecks=1,
                            after_sequence=self._event_cursor())
             if not (self.websocket.send_command("get_state")
                     and self.websocket.send_command("get_queue", limit=10)):
-                self.cancel("Erneute Statusprüfung nicht möglich", notify=True)
+                self._control_failed("Erneute Statusprüfung nicht möglich")
             return
         target = neighbor(pending["queue_seen"], pending["direction"], current)
         command = "skip_prev" if pending["direction"] == "previous" else "skip_next"
         actions = playback.get("available_actions")
         if not target or (isinstance(actions, dict) and actions.get(command) is False):
-            self.cancel("Kein bestätigter Nachbar oder Aktion nicht erlaubt", notify=True)
+            self._control_failed("Kein bestätigter Nachbar oder Aktion nicht erlaubt")
             return
         pending.update(current=current, target=target["uri"], after_sequence=self._event_cursor(),
                        before_position=estimated_position_ms(playback.get("position")),
                        sent_at_ms=time.time() * 1000)
         if not self.websocket.send_command(command):
-            self.cancel("Skip nicht vorgemerkt", notify=True)
+            self._control_failed("Skip nicht vorgemerkt")
             return
         self.native_commands.append((command, time.monotonic()))
         pending.update(command=command, phase="waiting", deadline=time.monotonic() + COMMAND_TIMEOUT)
@@ -571,16 +645,31 @@ class SoloistQueueBridge:
                      command, pending["before_position"], len(self.actions)))
 
     def _confirmed(self, restart=False):
+        if self.resolver_waiter and not item_title((self.state.get("playback") or {}).get("item")):
+            return  # Do not release an item that the music resolver cannot display.
         self.log("Native Queue: Soloist {} bestätigt; Folgeaktionen={}.".format(
             "Titelneustart" if restart else "Zieltitel", len(self.actions)))
         self.pending = None
         self.dirty = True
-        self._begin_action()
+        self.next_action_at = time.monotonic() + SKIP_SETTLE_SECONDS
+        if self.resolver_waiter:
+            self.resolver_waiter["remaining"] -= 1
+            if self.resolver_waiter["remaining"] <= 0:
+                self._answer_waiter(confirmed=True)
 
     def handle_event(self, event):
         playback = self.state.get("playback") or {}
         current = item_uri(playback.get("item"))
         kind = event.get("type")
+        if kind == "playback_state" and self.controls_blocked_at is not None:
+            sequence = event.get("_soloist_event_sequence")
+            if (self.controls_blocked_cursor is None
+                    or (isinstance(sequence, int) and not isinstance(sequence, bool)
+                        and sequence > self.controls_blocked_cursor)):
+                self.controls_blocked_at = None
+                self.controls_blocked_cursor = None
+                self.controls_probe_attempts = 0
+                self.log("Native Queue: frischer Soloist-Vollstatus, Steuerung wieder verfügbar.")
         if kind == "queue_changed":
             self.queue = event
             self.queue_uri = current
@@ -611,13 +700,21 @@ class SoloistQueueBridge:
             pending["checked_current"] = current
             self._send_if_checked()
         elif pending and pending["phase"] == "waiting":
-            if kind in ("track_changed", "playback_state"):
-                if current == pending["target"]:
+            if current == pending["target"]:
+                # track_changed can precede buffering and audible playback. It
+                # does not alone authorize opening the replacement Kodi reader.
+                position = playback.get("position") or {}
+                moving = (kind == "position_sync" and isinstance(position, dict)
+                          and isinstance(position.get("speed"), (int, float))
+                          and not isinstance(position["speed"], bool)
+                          and estimated_position_ms(position) is not None
+                          and position["speed"] > 0)
+                if (playback.get("status") == "playing"
+                        and (kind in ("playback_state", "playback_changed") or moving)):
                     self._confirmed()
-                elif current != pending["current"]:
-                    self.cancel("Anderer Titel gestartet; Folgeaktionen verworfen", notify=True)
-            elif (kind == "position_sync" and pending["direction"] == "previous"
-                  and current == pending["current"]):
+            elif current != pending["current"]:
+                self._control_failed("Anderer Titel gestartet; Folgeaktionen verworfen")
+            elif kind == "position_sync" and pending["direction"] == "previous":
                 position = playback.get("position") or {}
                 before, after = pending["before_position"], estimated_position_ms(position)
                 timestamp = position.get("timestamp_ms") if isinstance(position, dict) else None
@@ -680,6 +777,8 @@ class SoloistQueueBridge:
     def cancel(self, reason, notify=False):
         pending, queued = self.pending, len(self.actions)
         self.pending = None
+        self.resolver_waiter = None
+        self.next_action_at = 0.0
         self.actions.clear()
         request = self._read_request()
         if request and request["operation"] not in self.finished_operations:

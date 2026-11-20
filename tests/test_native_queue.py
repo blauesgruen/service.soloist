@@ -66,9 +66,10 @@ class NativeQueueFixture(unittest.TestCase):
         websocket = SimpleNamespace(
             send_command=self.send_command, is_connected=lambda: self.connected,
             control_generation=lambda: self.generation)
-        self.messages, self.notifications, self.rpcs, self.posted = [], [], [], []
+        self.messages, self.notifications, self.busy_notifications, self.rpcs, self.posted = [], [], [], [], []
         self.bridge = SoloistQueueBridge(websocket, self.state, self.messages.append,
-                                        lambda: self.notifications.append(True), lambda item: {})
+                                        lambda: self.notifications.append(True), lambda item: {},
+                                        notify_busy=lambda: self.busy_notifications.append(True))
         self.state['queue_bridge'] = self.bridge
         self.bridge.current_path = self.path
         self.playlist = FakePlaylist(self.path)
@@ -155,10 +156,15 @@ class NativeQueueFixture(unittest.TestCase):
                    'session': self.bridge.session, 'revision': target['revision']}
         self.bridge.window.setProperty(REQUEST_PROPERTY, json.dumps(request))
         self.bridge.poll_request()
-        # Resolver receives actual current media immediately and releases Kodi.
-        self.bridge.window.clearProperty(REQUEST_PROPERTY)
-        self.bridge.poll_request(accept=False)
         return request, target
+
+    def confirm_track(self, letter):
+        """Require a fresh playing-state confirmation after track_changed."""
+        self.event({'type': 'track_changed', 'item': track(letter)})
+        self.event({'type': 'playback_changed', 'status': 'playing',
+                    'is_active': True, 'item': track(letter),
+                    'position': {'position_ms': 0, 'speed': 1.0,
+                                 'timestamp_ms': (1000 + self.now - 100) * 1000}})
 
     def request_next(self):
         return self.request_neighbor()
@@ -222,11 +228,12 @@ class NativeQueueTests(NativeQueueFixture):
     def test_native_skip_waits_for_actual_target_and_preserves_audio_source(self):
         request, target = self.check_and_skip()
         self.assertEqual(1, self.commands.count(('skip_next', {})))
-        result = json.loads(self.bridge.window.getProperty(result_key(request['operation'])))
-        self.assertEqual(track('B'), result['item'])
-        self.assertEqual(self.source, result['url'])
+        self.assertEqual('', self.bridge.window.getProperty(result_key(request['operation'])))
         rpc_count = len(self.rpcs)
-        self.event({'type': 'track_changed', 'item': track('C')})
+        self.confirm_track('C')
+        result = json.loads(self.bridge.window.getProperty(result_key(request['operation'])))
+        self.assertEqual(track('C'), result['item'])
+        self.assertEqual(self.source, result['url'])
         self.assertEqual(target['path'], self.state['metadata_item_path'])
         self.assertEqual(rpc_count, len(self.rpcs))
         self.assertIsNone(self.bridge.pending)
@@ -236,10 +243,12 @@ class NativeQueueTests(NativeQueueFixture):
         self.event(dict(self.state['playback'], type='playback_state'))
         self.event(queue_event(upcoming='D'))
         self.assertEqual(1, self.commands.count(('skip_next', {})))
+        self.assertEqual('', self.bridge.window.getProperty(result_key(request['operation'])))
+        self.confirm_track('D')
         result = json.loads(self.bridge.window.getProperty(result_key(request['operation'])))
         self.assertTrue(result['ok'])
-        self.assertEqual(track('B'), result['item'])
-        self.assertEqual(track('D')['uri'], self.bridge.pending['target'])
+        self.assertEqual(track('D'), result['item'])
+        self.assertIsNone(self.bridge.pending)
         self.assertEqual([], self.notifications)
 
     def test_previous_restart_resolves_actual_current_title(self):
@@ -318,7 +327,7 @@ class NativeQueueTests(NativeQueueFixture):
         self.install_neighbors()
         paths = list(self.bridge.paths)
         count = len(self.rpcs)
-        self.event({'type': 'track_changed', 'item': track('C')})
+        self.confirm_track('C')
         self.event(queue_event(previous='B', upcoming='D'))
         self.sync()
         self.assertEqual(paths, self.bridge.paths)
@@ -351,7 +360,7 @@ class NativeQueueTests(NativeQueueFixture):
 
     def test_replayed_completed_operation_is_rejected_without_another_skip(self):
         request, _ = self.check_and_skip()
-        self.event({'type': 'track_changed', 'item': track('C')})
+        self.confirm_track('C')
         self.finish_open()
         self.bridge.window.clearProperty(result_key(request['operation']))
         self.bridge.window.setProperty(REQUEST_PROPERTY, json.dumps(request))
@@ -404,7 +413,7 @@ class NativeQueueTests(NativeQueueFixture):
         self.event(dict(self.state['playback'], type='playback_state'))
         self.event(queue_event())
         self.assertEqual(1, self.commands.count(('skip_next', {})))
-        self.event({'type': 'track_changed', 'item': track('C')})
+        self.confirm_track('C')
         self.assertIsNone(self.bridge.pending)  # Soloist target confirmation does not wait for AV.
         self.event(queue_event(previous='B', upcoming='D'))
         self.cached_av()
@@ -426,7 +435,7 @@ class NativeQueueTests(NativeQueueFixture):
         self.assertEqual('Track B', self.state['pending_info_tag'].music_info_tag.values['title'])
         self.event(dict(self.state['playback'], type='playback_state'))
         self.event(queue_event())
-        self.event({'type': 'track_changed', 'item': track('C')})
+        self.confirm_track('C')
         self.assertIsNone(self.bridge.pending)
         self.assertEqual('Track C', self.state['pending_info_tag'].music_info_tag.values['title'])
         self.assertEqual(1, self.commands.count(('skip_next', {})))
@@ -449,7 +458,7 @@ class NativeQueueTests(NativeQueueFixture):
         self.event(dict(self.state['playback'], type='playback_state'))
         self.event(queue_event())
         self.assertEqual(2, self.commands.count(('skip_prev', {})))
-        self.event({'type': 'track_changed', 'item': track('A')})
+        self.confirm_track('A')
         self.event(queue_event(previous='D', upcoming='B'))
         self.cached_av()
         self.assertEqual('Track A', self.state['pending_info_tag'].music_info_tag.values['title'])
@@ -457,7 +466,7 @@ class NativeQueueTests(NativeQueueFixture):
 
     def test_started_callback_after_resolver_does_not_send_a_second_skip(self):
         self.check_and_skip()
-        self.event({'type': 'track_changed', 'item': track('C')})
+        self.confirm_track('C')
         self.bridge.window.clearProperty(REQUEST_PROPERTY)
         self.cached_start(2)
         self.assertIsNone(self.bridge.pending)
@@ -470,12 +479,14 @@ class NativeQueueTests(NativeQueueFixture):
         self.cached_start(2)
         self.event(dict(self.state['playback'], type='playback_state'))
         self.event(queue_event())
-        self.event({'type': 'track_changed', 'item': track('C')})
+        self.confirm_track('C')
         self.cached_av(apply_swap=False)
         self.assertIsNone(self.bridge.pending)
         self.assertFalse(any(method == 'Playlist.Swap' for method, _ in self.rpcs))
         self.apply_posted()
         self.cached_start(0)
+        self.now += 0.5
+        self.bridge.poll_request()
         self.event(dict(self.state['playback'], type='playback_state'))
         self.event(queue_event(previous='B', upcoming='D'))
         self.assertEqual('waiting', self.bridge.pending['phase'])
@@ -491,8 +502,10 @@ class NativeQueueTests(NativeQueueFixture):
         self.cached_start(0)
         self.assertEqual(1, self.commands.count(('skip_next', {})))
         self.assertNotIn(('skip_prev', {}), self.commands)
-        self.event({'type': 'track_changed', 'item': track('C')})
+        self.confirm_track('C')
         self.cached_av()
+        self.now += 0.5
+        self.bridge.poll_request()
         self.assertEqual('previous', self.bridge.pending['direction'])
         self.assertEqual('checking', self.bridge.pending['phase'])
         self.assertEqual('Track C', self.state['pending_info_tag'].music_info_tag.values['title'])
@@ -506,7 +519,7 @@ class NativeQueueTests(NativeQueueFixture):
         self.event(queue_event())
         self.state['source_generation'] += 1
         self.state['av_ready'] = False  # another Started is queued, not yet processed
-        self.event({'type': 'track_changed', 'item': track('C')})
+        self.confirm_track('C')
         self.assertIsNone(self.bridge.pending)  # WS confirmation is independent.
         self.assertTrue(self.bridge.metadata_busy())
         self.assertEqual('Track B', self.state['pending_info_tag'].music_info_tag.values['title'])
@@ -650,7 +663,7 @@ class NativeQueueTests(NativeQueueFixture):
 
     def test_opening_timeout_keeps_bounded_fresh_state_recovery_available(self):
         self.check_and_skip()
-        self.event({'type': 'track_changed', 'item': track('C')})
+        self.confirm_track('C')
         self.bridge.window.clearProperty(REQUEST_PROPERTY)
         self.now += 11
         self.bridge.poll_request()
@@ -660,7 +673,7 @@ class NativeQueueTests(NativeQueueFixture):
 
     def test_stream_end_is_classified_only_by_service_owner(self):
         self.check_and_skip()
-        self.event({'type': 'track_changed', 'item': track('C')})
+        self.confirm_track('C')
         ended = []
         self.bridge.callback('ended', lambda: ended.append(True))
         self.assertFalse(ended)

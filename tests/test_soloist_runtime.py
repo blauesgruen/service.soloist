@@ -1330,6 +1330,7 @@ class AudioPathTests(unittest.TestCase):
 
     def test_zero_pcm_recovery_does_not_cycle_a_corked_sink_input(self):
         calls = []
+        logs = []
 
         def runner(arguments, **kwargs):
             calls.append(arguments)
@@ -1343,12 +1344,15 @@ class AudioPathTests(unittest.TestCase):
             return SimpleNamespace(returncode=0, stdout=output)
 
         with tempfile.TemporaryDirectory() as data_dir:
-            audio = PulseRtpAudio(data_dir, lambda message: None, runner=runner)
+            audio = PulseRtpAudio(data_dir, logs.append, runner=runner)
             audio.sink_name = "soloist_test"
             audio.module_ids = ["10", "11"]
             audio._reset_owned_sink()
 
         self.assertFalse(any("suspend-sink" in call for call in calls))
+        self.assertTrue(any("Eingang pausiert (corked)" in line for line in logs))
+        self.assertTrue(any("Kein Suspend/Resume ausgeführt" in line for line in logs))
+        self.assertFalse(any("fehlgeschlagen" in line for line in logs))
 
     def test_zero_pcm_recovery_always_attempts_to_resume_after_suspend_error(self):
         calls = []

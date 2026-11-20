@@ -1316,6 +1316,8 @@ class SoloistKodiPlayer(xbmc.Player):
         )
         queue_bridge = self.player_state.get("queue_bridge")
         if queue_bridge and queue_bridge.busy():
+            _player_debug_log(self.player_state,
+                "Kodi-Suchaktion während Titelwechsel oder kurzer Beruhigungszeit nicht weitergegeben.")
             return
         if not self.player_state["owned"] or not self.player_state.get("av_ready"):
             return
@@ -2147,6 +2149,7 @@ def run_service():
             addon.getLocalizedString(32000), addon.getLocalizedString(32060),
             xbmcgui.NOTIFICATION_INFO, 4000, False),
         lambda item: _artist_mbids_for_item(musicbrainz_resolver, item),
+        notify_busy=lambda: _notify(addon, 32061),
     )
     player_state["queue_bridge"] = queue_bridge
     _safe_log("Kodi-Service gestartet; Soloist-Autostart wartet kurz.")
@@ -2186,7 +2189,7 @@ def run_service():
             _safe_log("Automatischer Soloist-Start nicht möglich: {}".format(startup_result))
         while not monitor.waitForAbort(0.25):
             try:
-                queue_bridge.poll_request(accept=False)
+                queue_bridge.poll_request()
             except (RuntimeError, ValueError, TypeError, KeyError, IndexError) as error:
                 _log_queue_failure(player_state, error, "Anfragefehler")
                 queue_bridge.cancel("Anfragefehler", notify=True)

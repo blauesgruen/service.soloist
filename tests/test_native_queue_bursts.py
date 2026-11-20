@@ -36,41 +36,47 @@ class NativeBurstTests(fixtures.NativeQueueFixture):
         self.assertFalse(any(method in ('Playlist.Swap', 'Player.Open', 'Player.Stop')
                              for method, _ in self.rpcs))
 
-    def test_three_fast_nexts_are_serialized_before_first_av(self):
+    def test_three_fast_nexts_accept_one_followup_and_report_the_limit(self):
         self.install_window()
         for position in (11, 12, 13):
             self.cached_start(position)
         self.assertFalse(self.state['av_ready'])
-        self.assertEqual(['next', 'next'], list(self.bridge.actions))
+        self.assertEqual(['next'], list(self.bridge.actions))
+        self.assertEqual([True], self.busy_notifications)
         self.checked()
         self.assertEqual(1, self.commands.count(('skip_next', {})))
         self.event({'type': 'track_changed', 'item': track('C')})
-        self.assertEqual('checking', self.bridge.pending['phase'])
+        self.assertEqual('waiting', self.bridge.pending['phase'])
         self.assertEqual(1, self.commands.count(('skip_next', {})))
+        self.confirm_track('C')
+        self.now += 0.5
+        self.bridge.poll_request()
         self.checked(queue_event(previous='B', upcoming='M'))
         self.assertEqual(2, self.commands.count(('skip_next', {})))
-        self.event({'type': 'track_changed', 'item': track('M')})
-        self.checked(queue_event(previous='C', upcoming='N'))
-        self.assertEqual(3, self.commands.count(('skip_next', {})))
-        self.event({'type': 'track_changed', 'item': track('N')})
+        self.confirm_track('M')
         self.assertIsNone(self.bridge.pending)
         self.assertFalse(self.state['av_ready'])
         self.assertFalse(self.bridge.actions)
         self.cached_av()
-        self.assertEqual('Track N', self.state['pending_info_tag'].music_info_tag.values['title'])
+        self.assertEqual('Track M', self.state['pending_info_tag'].music_info_tag.values['title'])
+        self.assertNotEqual('Track N', self.state['pending_info_tag'].music_info_tag.values['title'])
 
     def test_rapid_opposite_selections_keep_order(self):
         self.install_window()
         for position in (11, 10, 11):
             self.cached_start(position)
-        self.assertEqual(['previous', 'next'], list(self.bridge.actions))
+        self.assertEqual(['previous'], list(self.bridge.actions))
         self.checked()
         self.event({'type': 'track_changed', 'item': track('C')})
+        self.confirm_track('C')
+        self.now += 0.5
+        self.bridge.poll_request()
         self.checked(queue_event(previous='B', upcoming='M'))
         self.event({'type': 'track_changed', 'item': track('B')})
-        self.checked()
-        self.assertEqual(['skip_next', 'skip_prev', 'skip_next'],
+        self.confirm_track('B')
+        self.assertEqual(['skip_next', 'skip_prev'],
                          [name for name, _ in self.commands if name.startswith('skip_')])
+        self.assertEqual([True], self.busy_notifications)
 
     def test_second_previous_after_reset_does_not_wait_for_reader(self):
         self.install_window()
@@ -79,10 +85,14 @@ class NativeBurstTests(fixtures.NativeQueueFixture):
         self.checked()
         self.event({'type': 'position_sync', 'position': {
             'position_ms': 0, 'speed': 1.0, 'timestamp_ms': 1000000 + (self.now - 100) * 1000}})
-        self.assertEqual('checking', self.bridge.pending['phase'])
+        self.assertIsNone(self.bridge.pending)
+        self.assertEqual(['previous'], list(self.bridge.actions))
+        self.assertEqual(1, self.commands.count(('skip_prev', {})))
+        self.now += 0.5
+        self.bridge.poll_request()
         self.checked()
         self.assertEqual(2, self.commands.count(('skip_prev', {})))
-        self.event({'type': 'track_changed', 'item': track('A')})
+        self.confirm_track('A')
         self.assertIsNone(self.bridge.pending)
         self.assertFalse(self.state['av_ready'])
 
@@ -124,9 +134,12 @@ class NativeBurstTests(fixtures.NativeQueueFixture):
         self.assertIsNone(self.bridge.pending)
         self.assertEqual(1, self.commands.count(('skip_next', {})))
 
-    def test_followup_resolver_is_replied_before_previous_reader_av(self):
+    def test_followup_resolver_waits_for_its_target_but_not_previous_reader_av(self):
         self.install_window()
-        for position in (11, 12, 13):
+        for position, current, target, snapshot in (
+                (11, 'B', 'C', self.multi_queue()),
+                (12, 'C', 'M', queue_event(previous='B', upcoming='M'))):
+            self.now += 0.5
             self.playlist.position = position
             path = self.playlist[position].getPath()
             token = self.bridge._slot_token(path)
@@ -136,13 +149,18 @@ class NativeBurstTests(fixtures.NativeQueueFixture):
             self.bridge.window.setProperty(REQUEST_PROPERTY, json.dumps(request))
             with patch('queue_bridge.xbmc.PlayList', side_effect=AssertionError('GUI in resolver')):
                 self.bridge.poll_request()
+                self.assertEqual('', self.bridge.window.getProperty(result_key(request['operation'])))
+                self.assertEqual(track(current), self.state['playback']['item'])
+                self.checked(snapshot)
+                self.assertEqual('', self.bridge.window.getProperty(result_key(request['operation'])))
+                self.confirm_track(target)
             response = json.loads(self.bridge.window.getProperty(result_key(request['operation'])))
             self.assertTrue(response['ok'])
-            self.assertEqual(track('B'), response['item'])
+            self.assertEqual(track(target), response['item'])
             self.bridge.window.clearProperty(REQUEST_PROPERTY)
-            self.bridge.poll_request()
-        self.assertEqual(2, len(self.bridge.actions))
-        self.assertEqual('checking', self.bridge.pending['phase'])
+        self.assertEqual(2, self.commands.count(('skip_next', {})))
+        self.assertIsNone(self.bridge.pending)
+        self.assertFalse(self.bridge.actions)
         self.assertFalse(self.state['av_ready'])
 
     def test_received_before_action_cannot_confirm_fresh_checks(self):
@@ -161,6 +179,9 @@ class NativeBurstTests(fixtures.NativeQueueFixture):
         self.assertIsNotNone(self.bridge.pending)
         cursor[0] = 53
         self.event({'type': 'track_changed', 'item': track('C'), '_soloist_event_sequence': 53})
+        self.assertEqual('waiting', self.bridge.pending['phase'])
+        cursor[0] = 54
+        self.event({'type': 'playback_changed', 'status': 'playing', '_soloist_event_sequence': 54})
         self.assertIsNone(self.bridge.pending)
 
     def test_local_receive_cursor_does_not_modify_wire_event(self):

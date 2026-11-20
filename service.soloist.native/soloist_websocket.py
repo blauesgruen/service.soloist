@@ -13,6 +13,8 @@ import time
 
 MAX_FRAME_BYTES = 1024 * 1024
 MAX_HANDSHAKE_BYTES = 16 * 1024
+HEARTBEAT_INTERVAL = 10.0
+HEARTBEAT_TIMEOUT = 5.0
 WEBSOCKET_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 
 
@@ -244,7 +246,12 @@ class SoloistWebSocket:
         chunks = []
         remaining = size
         while remaining:
-            chunk = connection.recv(remaining)
+            try:
+                chunk = connection.recv(remaining)
+            except socket.timeout as error:
+                raise ConnectionError(
+                    "WebSocket frame timed out after receiving part of it"
+                ) from error
             if not chunk:
                 raise ConnectionError("WebSocket closed")
             chunks.append(chunk)
@@ -304,7 +311,11 @@ class SoloistWebSocket:
 
     @classmethod
     def _receive_frame(cls, connection):
-        first, second = cls._receive_exact(connection, 2)
+        first_byte = connection.recv(1)
+        if not first_byte:
+            raise ConnectionError("WebSocket closed")
+        first = first_byte[0]
+        second = cls._receive_exact(connection, 1)[0]
         final = bool(first & 0x80)
         opcode = first & 0x0F
         masked = bool(second & 0x80)
@@ -324,7 +335,11 @@ class SoloistWebSocket:
         return opcode, payload, final
 
     @classmethod
-    def _receive_message(cls, connection):
+    def _reply_to_ping(cls, connection, payload):
+        cls._send_frame(connection, payload, opcode=0xA)
+
+    @classmethod
+    def _receive_message(cls, connection, continuation_frame_handler=None):
         opcode, payload, final = cls._receive_frame(connection)
         if opcode in (0x8, 0x9, 0xA):
             return opcode, payload
@@ -336,11 +351,18 @@ class SoloistWebSocket:
         fragments = [payload]
         total_size = len(payload)
         while True:
-            next_opcode, fragment, final = cls._receive_frame(connection)
+            try:
+                next_opcode, fragment, final = cls._receive_frame(connection)
+            except socket.timeout as error:
+                raise ConnectionError(
+                    "WebSocket message continuation timed out"
+                ) from error
+            if continuation_frame_handler is not None:
+                continuation_frame_handler(next_opcode, fragment)
             if next_opcode == 0x8:
                 return next_opcode, fragment
             if next_opcode == 0x9:
-                cls._send_frame(connection, fragment, opcode=0xA)
+                cls._reply_to_ping(connection, fragment)
                 continue
             if next_opcode == 0xA:
                 continue
@@ -352,6 +374,34 @@ class SoloistWebSocket:
             fragments.append(fragment)
             if final:
                 return opcode, b"".join(fragments)
+
+    @classmethod
+    def _heartbeat_tick(
+        cls, connection, last_received_at, pending_ping, ping_sent_at, now=None
+    ):
+        now = time.monotonic() if now is None else now
+        if pending_ping is not None:
+            if now - ping_sent_at >= HEARTBEAT_TIMEOUT:
+                raise ConnectionError("WebSocket heartbeat pong timeout")
+            return pending_ping, ping_sent_at
+        if now - last_received_at >= HEARTBEAT_INTERVAL:
+            pending_ping = os.urandom(8)
+            cls._send_frame(connection, pending_ping, opcode=0x9)
+            return pending_ping, now
+        return None, None
+
+    @staticmethod
+    def _heartbeat_frame_received(
+        opcode, payload, pending_ping, ping_sent_at, now=None
+    ):
+        if pending_ping is None:
+            return None, None
+        now = time.monotonic() if now is None else now
+        if now - ping_sent_at >= HEARTBEAT_TIMEOUT:
+            raise ConnectionError("WebSocket heartbeat pong timeout")
+        if opcode == 0xA and payload == pending_ping:
+            return None, None
+        return pending_ping, ping_sent_at
 
     def _queue_event(self, event):
         if not isinstance(event, dict) or not isinstance(event.get("type"), str):
@@ -452,6 +502,19 @@ class SoloistWebSocket:
                     json.dumps({"type": "command", "command": "get_state"}),
                 )
                 retry_delay = 1
+                last_frame_received_at = time.monotonic()
+                pending_ping = None
+                ping_sent_at = None
+
+                def note_continuation_frame(frame_opcode, _payload):
+                    nonlocal last_frame_received_at, pending_ping, ping_sent_at
+                    received_at = time.monotonic()
+                    last_frame_received_at = received_at
+                    pending_ping, ping_sent_at = self._heartbeat_frame_received(
+                        frame_opcode, _payload, pending_ping, ping_sent_at,
+                        now=received_at,
+                    )
+
                 while not self.stop_event.is_set():
                     while True:
                         try:
@@ -476,6 +539,12 @@ class SoloistWebSocket:
                                 int(max(0.0, sent_at - queued_at) * 1000),
                             )
                         )
+                    pending_ping, ping_sent_at = self._heartbeat_tick(
+                        connection,
+                        last_frame_received_at,
+                        pending_ping,
+                        ping_sent_at,
+                    )
                     if self.resync_requested.is_set():
                         self.resync_requested.clear()
                         self._send_frame(
@@ -490,13 +559,23 @@ class SoloistWebSocket:
                             "vollständigen playback_state zur Synchronisierung angefordert."
                         )
                     try:
-                        opcode, payload = self._receive_message(connection)
+                        opcode, payload = self._receive_message(
+                            connection,
+                            continuation_frame_handler=note_continuation_frame,
+                        )
                     except socket.timeout:
                         continue
+                    received_at = time.monotonic()
+                    last_frame_received_at = received_at
                     if opcode == 0x8:
                         break
+                    pending_ping, ping_sent_at = self._heartbeat_frame_received(
+                        opcode, payload, pending_ping, ping_sent_at, now=received_at
+                    )
+                    if opcode == 0xA:
+                        continue
                     if opcode == 0x9:
-                        self._send_frame(connection, payload, opcode=0xA)
+                        self._reply_to_ping(connection, payload)
                         continue
                     if opcode != 0x1:
                         continue
