@@ -671,22 +671,20 @@ class WebSocketAndKodiMetadataTests(unittest.TestCase):
         self.assertEqual("Artist", item.music_info_tag.values["artist"])
         self.assertEqual("Album", item.music_info_tag.values["album"])
         self.assertEqual("Album Artist", item.music_info_tag.values["albumartist"])
-        self.assertEqual(125, item.music_info_tag.values["duration"])
+        self.assertNotIn("duration", item.music_info_tag.values)
         self.assertEqual("explicit", item.music_info_tag.values["comment"])
         self.assertEqual("song", item.music_info_tag.values["mediatype"])
         self.assertEqual("https://i.scdn.co/image/xlarge", item.art["thumb"])
 
-    def test_song_duration_accepts_only_valid_documented_metadata(self):
+    def test_live_metadata_does_not_enable_progress_from_an_unrelated_stream_clock(self):
         from xbmcgui import ListItem
-        for duration in (None, True, "125000", -1, 0, float("nan"), float("inf"), 10 ** 1000):
+        for duration in (125000, 125999, None, True, "125000", -1, 0,
+                         float("nan"), float("inf"), 10 ** 1000):
             event = {"item": {"decorations": {
                 "identity": {"name": "Title"}, "playback": {"duration_ms": duration}}}}
             item = kodi_music_item(event, "tcp://127.0.0.1:40000", ListItem)
             self.assertNotIn("duration", item.music_info_tag.values)
-        item = kodi_music_item({"item": {"decorations": {
-            "identity": {"name": "Title"}, "playback": {"duration_ms": 125999}}}},
-            "tcp://127.0.0.1:40000", ListItem)
-        self.assertEqual(125, item.music_info_tag.values["duration"])
+            self.assertIs(duration, event["item"]["decorations"]["playback"]["duration_ms"])
 
     def test_incremental_playback_events_preserve_unmodified_state(self):
         initial = {

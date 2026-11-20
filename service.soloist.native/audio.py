@@ -1616,15 +1616,9 @@ def kodi_music_item(event, playback_url, list_item_factory, artist_mbids_by_uri=
         info_tag.setAlbumArtist(" / ".join(album_artists))
         info_tag.setComment(", ".join(content_ratings))
         info_tag.setMediaType("song")
-        # This is authentic song metadata, not a setter for Kodi's stream clock.
-        # InfoTagMusic uses whole seconds in a signed 32-bit field.
-        duration_ms = playback.get("duration_ms")
-        if (
-            not isinstance(duration_ms, bool)
-            and isinstance(duration_ms, (int, float))
-            and 1000 <= duration_ms <= 2147483647 * 1000
-        ):
-            info_tag.setDuration(int(duration_ms // 1000))
+        # Kodi falls back to stream-time / MusicInfoTag.duration for progress
+        # when the demuxer has no duration. That would combine different clocks.
+        # Keep duration_ms in Soloist's state, not in this live stream's tag.
         artist_mbids_by_uri = artist_mbids_by_uri or {}
         artist_mbids = []
         # Kodi aligns artist IDs by position, so omit them until every artist is known.
