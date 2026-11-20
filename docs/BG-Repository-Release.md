@@ -245,3 +245,12 @@ GitHub-Commit sowie anschließend tatsächlicher Kodi-Pages-Feed geprüft: Versi
 ### Paket 0.3.54 bereit – Veröffentlichung wartet auf Dienststopp
 
 service.soloist.native-0.3.54.zip: 2797820 Bytes, 18 Dateien, SHA256 eb2e7b75063e9805f0cd121077a207734a922b269002c6055efab8f56f889347. Manifest/AST/CRC/Stammordner/Artwork/Quellgleichheit geprüft. 164 gezielte Tests bestanden; keine vollständige Projektsuite und keine CoreELEC-Abnahme. Vorhandenes Paket ohne Neubau veröffentlichen, sobald der Nutzer erneut ausdrücklich den beendeten Soloist-Dienst bestätigt. Sein letzter Wiedergabestopp im0.3.53-Lauf ist keine solche Dienststoppbestätigung. Feed bis dahin0.3.53. Source weder pushen noch mergen.
+
+
+### Veröffentlichung 0.3.54 – Dienststopp erneut bestätigt
+
+Nach neuer ausdrücklicher Bestätigung „Dienst ist gestoppt“ veröffentlicht. BG-Commit ace2efd3eab3faeb33d88773ecb6c96cc9545b59, Parent60eca1098fa9ca92448603a53640ac8c36701256, Tree7a3dce283b7f6b9a4dbdf189051ae62589adea04; main mit expected_sha und force=false aktualisiert. Bestehendes Paket ohne Neubau verwendet:2797820Bytes,18Dateien,SHA256 eb2e7b75063e9805f0cd121077a207734a922b269002c6055efab8f56f889347. Feed-MD5 07dcf884a3930ffc173efcfe78f3a425.
+
+GitHub-Commit und danach tatsächlicher Kodi-Pages-Feed auf Version/Pfad/Größe/XML/gzip/MD5 sowie ZIP-Bytegleichheit/SHA-Sidecar geprüft. Öffentliche0.3.53-ZIP/Sidecar entfernt, Artwork und andere Add-ons erhalten; lokale ältere Pakete bleiben für Rollback. Source-Implementierungscommit ac920e2 bleibt lokal auf codex/transition-order-0.3.54; kein Source-Push oder Merge. Update über Kodi verfügbar.
+
+164 gezielte Tests waren bestanden, bei dieser Veröffentlichung keine erneuten Testläufe. Paketintegrität erneut bestätigt. Noch keine CoreELEC-Abnahme: KodiNext/Previous mit hörbarem/angezeigtem Zwischentitel, begrenzte Folgeaktionen, separat Handy-Seek, Pause/Fortsetzen und fremder Filmstart prüfen. Native Songzeiten, PCM-Trackidentität und die vorab nicht abfangbare Öffnung bereits aufgelöster Kodi-Slots bleiben offen. Keine Stabilitätsfreigabe.

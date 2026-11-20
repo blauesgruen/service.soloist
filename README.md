@@ -4,7 +4,7 @@ Privates Projekt für ein Kodi-Service-Add-on, das Spotify Soloist nativ betreib
 
 ## Projektstand
 
-0.3.54 ist lokal vorbereitet: Der Resolver gibt einen Titelwechsel erst nach frischer Soloist-Wiedergabebestätigung frei. Schnelle Kodi-Folgeaktionen werden kurz begrenzt. Ein reproduzierbarer Empfangsfehler bei WebSocket-Teilframe-Timeouts ist korrigiert, und Ping/Pong prüft den Transport. Eine vollständige Beseitigung alter Audioanteile bei bereits aufgelösten Kodi-Einträgen sowie native Songzeiten sind weiterhin offen. Noch nicht veröffentlicht oder auf CoreELEC abgenommen.
+0.3.54 ist im BG-Repository veröffentlicht: Der Resolver gibt einen Titelwechsel erst nach frischer Soloist-Wiedergabebestätigung frei. Schnelle Kodi-Folgeaktionen werden kurz begrenzt. Ein reproduzierbarer Empfangsfehler bei WebSocket-Teilframe-Timeouts ist korrigiert, und Ping/Pong prüft den Transport. Eine vollständige Beseitigung alter Audioanteile bei bereits aufgelösten Kodi-Einträgen sowie native Songzeiten sind weiterhin offen. 164 gezielte Tests bestehen; noch nicht auf CoreELEC abgenommen.
 
 0.3.52 ist veröffentlicht. Die erste Hörprobe meldet keinen Abbruch und etwas bessere Sprünge, aber instabile Titelinfos. 0.3.53 ist veröffentlicht und korrigiert Soloist-Startüberwachung bei fremden Kodi-Medien und Metadatenupdates vor Übernahme des neuen Playlistpfads. 139 gezielte Tests bestehen; die Wirkung auf dem Zielgerät ist noch zu prüfen.
 
