@@ -274,3 +274,127 @@ class NativeBurstTests(fixtures.NativeQueueFixture):
         self.assertEqual('Track B', self.state['pending_info_tag'].music_info_tag.values['title'])
         self.assertFalse(any(method == 'Player.Open' for method, _ in self.rpcs))
         self.assertFalse(any(name.startswith('skip_') for name, _ in self.commands))
+
+    def test_foreign_film_start_cannot_create_soloist_timeout_or_notice(self):
+        from service import SoloistKodiPlayer
+        self.state['owned'] = False
+        self.state['av_ready'] = False
+        player = SoloistKodiPlayer(self.bridge.websocket, self.state)
+        player.playing = True
+        player.getPlayingFile = lambda: 'https://video.example/film.mpd'
+        self.state['player'] = player
+        player.onPlayBackStarted()
+        self.bridge.poll_request()
+        player.onAVStarted()
+        self.bridge.poll_request()
+        self.now += 11
+        self.bridge.poll_request()
+        self.assertIsNone(self.bridge.reader_deadline)
+        self.assertFalse(self.bridge.busy())
+        self.assertIsNone(self.state.get('kodi_error_reconnect_requested_at'))
+        self.assertFalse(self.notifications)
+        self.assertFalse(self.commands)
+
+    def test_foreign_av_clears_outstanding_own_reader_without_timeout(self):
+        self.install_neighbors()
+        self.cached_start(2)
+        self.state['owned'] = False
+        self.state['av_ready'] = False
+        self.state['player'].getPlayingFile = lambda: 'pvr://radio/channel'
+        self.bridge.callback('av_started', 'pvr://radio/channel')
+        self.bridge.poll_request()
+        self.now += 11
+        self.bridge.poll_request()
+        self.assertIsNone(self.bridge.pending)
+        self.assertIsNone(self.bridge.reader_deadline)
+        self.assertFalse(self.notifications)
+        self.assertIsNone(self.state.get('kodi_error_reconnect_requested_at'))
+
+    def test_av_callback_cannot_flush_metadata_before_owner_adopts_new_slot(self):
+        from service import SoloistKodiPlayer
+        self.install_neighbors()
+        player = SoloistKodiPlayer(self.bridge.websocket, self.state)
+        player.playing = True
+        player.getPlayingFile = lambda: self.source
+        self.state['player'] = player
+        self.bridge._prepare_actual_tag()
+        self.playlist.position = 2
+        selected = self.playlist[2].getPath()
+        player.onPlayBackStarted()
+        player.onAVStarted()  # Callback thread runs before owner polls either event.
+        self.assertFalse(player.updated)
+        self.bridge.poll_request()
+        from service import _flush_pending_info_tag
+        _flush_pending_info_tag(self.state)
+        self.assertEqual(selected, player.updated[-1].getPath())
+        self.assertEqual('Track B', player.updated[-1].music_info_tag.values['title'])
+
+    def test_reader_change_during_info_tag_call_is_not_marked_applied(self):
+        from service import _flush_pending_info_tag
+        self.install_neighbors()
+        self.bridge._prepare_actual_tag()
+        item = self.state['pending_info_tag']
+        def changed_reader(tag):
+            self.state['source_generation'] = self.state.get('source_generation', 0) + 1
+            self.state['av_ready'] = False
+        self.state['player'].updateInfoTag = changed_reader
+        _flush_pending_info_tag(self.state)
+        self.assertIsNone(self.state.get('applied_info_tag_revision'))
+        self.assertIs(item, self.state['pending_info_tag'])
+
+    def test_foreign_source_before_av_releases_stale_owned_flag_quietly(self):
+        self.install_neighbors()
+        self.cached_start(2)
+        self.state['player'].getPlayingFile = lambda: 'https://video.example/film.mpd'
+        self.now += 11
+        self.bridge.poll_request()
+        self.assertIsNone(self.bridge.reader_deadline)
+        self.assertIsNone(self.bridge.pending)
+        self.assertFalse(self.notifications)
+        self.assertIsNone(self.state.get('kodi_error_reconnect_requested_at'))
+
+    def test_av_callback_never_runs_a_second_metadata_writer(self):
+        from service import SoloistKodiPlayer
+        player = SoloistKodiPlayer(self.bridge.websocket, self.state)
+        player.playing = True
+        player.getPlayingFile = lambda: self.source
+        self.state['player'] = player
+        with patch('service._flush_pending_info_tag') as flush:
+            player.onAVStarted()
+        flush.assert_not_called()
+
+    def test_changed_metadata_revision_is_not_overwritten_by_old_completion(self):
+        from service import _flush_pending_info_tag
+        self.install_neighbors()
+        self.bridge._prepare_actual_tag()
+        latest = self.playlist[0]
+        def newer_tag_queued(tag):
+            self.state['info_tag_revision'] = 'newer-revision'
+            self.state['pending_info_tag'] = latest
+        self.state['player'].updateInfoTag = newer_tag_queued
+        _flush_pending_info_tag(self.state)
+        self.assertIsNone(self.state.get('applied_info_tag_revision'))
+        self.assertIs(latest, self.state['pending_info_tag'])
+
+    def test_fresh_one_shot_after_pause_revokes_old_session_before_av(self):
+        import xbmcgui
+        from queue_bridge import PREFIX
+        self.install_neighbors()
+        old_tokens = list(self.bridge.entries)
+        old_session = self.bridge.session
+        new_path = 'plugin://service.soloist.native/?request=' + 'f' * 32
+        self.state['metadata_item_path'] = new_path
+        self.playlist.items = [xbmcgui.ListItem(path=new_path)]
+        self.playlist.position = 0
+        self.state['source_generation'] = 1
+        self.state['av_ready'] = False
+        self.bridge.callback('started', 1)
+        self.bridge.poll_request()
+        self.assertNotEqual(old_session, self.bridge.session)
+        self.assertEqual(new_path, self.bridge.current_path)
+        self.assertTrue(all(not self.bridge.window.getProperty(PREFIX + token) for token in old_tokens))
+        self.cached_av()
+        self.assertIsNone(self.bridge.reader_deadline)
+        self.assertFalse(self.notifications)
+        self.assertFalse(any(name.startswith('skip_') for name, _ in self.commands))
+        self.assertIsNone(self.state.get('kodi_error_reconnect_requested_at'))

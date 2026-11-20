@@ -2,6 +2,8 @@
 
 ## Aktueller Stand
 
+- 0.3.53 lokal korrigiert: kein Soloist-Watchdog bei fremdem Film/Radio; Metadaten warten auf die tatsächliche Queue-Adoption nach AV, überholte GUI-Updates gelten nicht als übernommen. 139 gezielte Tests bestanden. CoreELEC-Abnahme und neue Dienststoppbestätigung vor Veröffentlichung offen. Details am Ende.
+
 - 0.3.52 veröffentlicht und tatsächlicher Kodi-Feed geprüft. Nutzer: bisher kein Abbruch, Skip etwas besser, Titelinfos instabil; zusätzliche falsche Soloist-Meldung beim Filmstart bestätigt. Folgekorrektur offen, kein weiterer Release freigegeben: nach neuem Abspielversuch ist erneut Dienststopp nötig.
 
 - 0.3.52 lokal umgesetzt: sofortige echte Resolvermetadaten, serielle begrenzte Steuerfolge unabhängig vom AV-Start, bis 21 echte Queue-Einträge ohne Swap. 131 gezielte Tests bestanden. Noch keine CoreELEC-Abnahme und vor Veröffentlichung noch kein Kodi-Update. Dienststopp aktuell bestätigt; Einzelheiten am Dokumentende.
@@ -1171,3 +1173,19 @@ BG-Commit 70b430bb7e77f5f178fefd29e06c1e27e319b5ca, Parent b0251eaedd5e25536d04f
 Nutzer hat 0.3.52 inzwischen getestet: bisher kein unbeabsichtigter Abbruch, Skip etwas verbessert, aber nicht flüssig und Titelinformationen beim Springen instabil. Zusätzlich Soloist-Meldung beim Filmstart. Aktuelles Log ab 19:19 enthält installierte 0.3.52 und Filmstart 19:44:01.384 (fremde Quelle), AV19:44:04.896 ebenfalls fremd, 19:44:11.501 unnötige Soloist-Recovery-Anfrage und 19:44:12.002 deren Verwerfen mangels aktiver Soloist-Wiedergabe. Ursache im Code: Started-Callback setzt unabhängig vom Playerbesitz reader_deadline; fremdes AV räumt sie nicht auf. Eigene Kontrolle darf für fremde Medien keine Deadline, Fehlermeldung oder Recovery anlegen.
 
 Neue Wiedergabe und Filmstart heben die frühere Dienststoppbestätigung für weitere Feed-Updates auf. 0.3.52 bleibt veröffentlicht; Folgekorrektur erst konkret vorbereiten, dann erneut aktuellen Dienststopp bestätigen lassen. Die instabile Titelanzeige bleibt getrennt zu analysieren. Keine Stabilitätsfreigabe.
+
+
+### 0.3.53 vorbereitet – fremde Medien und Metadaten bei Leserwechseln
+
+Rückmeldung zu 0.3.52: bisher kein Abbruch, schnellere aber nicht flüssige Titelsprünge, Titelinfos nicht stabil; Soloist-Meldung auch beim Filmstart. Im aktuellen Log ist 0.3.52 ab 19:19 installiert. Filmstart 19:44:01.384 und AV19:44:04.896 werden als andere Quelle erkannt. Trotzdem folgt um 19:44:11.501 ein Soloist-Recovery-get_state, anschließend Verwerfen mangels aktiver Soloist-Wiedergabe. Codeursache: Started wurde unabhängig von Playerbesitz an die Queue gereicht und setzte einen zehnsekündigen Reader-Watchdog; fremdes AV räumte ihn nicht auf.
+
+Korrektur: Started wird nur bei eigenem Playerbesitz als eigene Generation registriert. Queue ignoriert fremde Starts auch bei direkter Callbackzustellung. Besitzverlust, bestätigtes fremdes AV und bereits vor AV erkennbare andere Wiedergabe räumen ausstehende Queue-/Readerüberwachung ohne Fehlermeldung und ohne Recovery auf. Die vorhandene Pause bei Übernahme durch andere Kodi-Medien bleibt erhalten. Es werden keine fremden Wiedergaben gestoppt oder verändert.
+
+Zweiter konkret reproduzierter Wettlauf: Kodi-onAVStarted setzte av_ready und rief _flush_pending_info_tag, während Started/AV noch in der Queue-Mailbox auf Service-Verarbeitung warteten. Dadurch konnte ein Update vor Adoption des neuen ursprünglichen Playlistpfads gesendet werden. metadata_busy berücksichtigt jetzt ausstehende Readerbestätigung, Kandidaten und Callback-Mailbox. Zusätzlich markiert _flush ein Update nicht als übernommen, wenn sich während des GUI-Aufrufs Quellgeneration/Pfad/Besitz oder AV-Bereitschaft ändern. Reale neueste Metadaten bleiben zum erneuten Anwenden vorgemerkt. Das ist keine Behauptung einer vollständig behobenen sichtbaren Titelanzeige; die Zielrückmeldung bleibt erforderlich.
+
+139 gezielte Tests bestanden: 49 Queue, 24 Burst/Race (einschließlich acht neuer Fälle zu Filmstart ohne Besitz, Übergabe während eigenem Start, fremder Quelle vor AV, vorzeitigem InfoTag im AV-Callback und Generationwechsel während updateInfoTag), 5 Nachbarvalidierung, 3 Streamresolver, 54 Runtime/Lifecycle und 4 Service/Struktur. Keine vollständige Projektsuite. Audio-/Worker-/Pulse-Dateien sowie der WebSocket-Transport bleiben gegenüber 0.3.52 bytegleich. Native Songzeiten und die grundsätzliche Kodi-Neuöffnung pro nativer Titelauswahl bleiben offen. Nur Soloist geändert.
+
+Kandidat vor Feed-Freigabe lokal bauen und committen. Keine Veröffentlichung ohne neue Dienststoppbestätigung: der Nutzer hat nach 0.3.52 Musik und Film gestartet, deshalb gilt der vorherige Wartungszustand nicht mehr. Erst konkrete ZIP bereitstellen, dann die Bestätigung als letzten Freigabeschritt erfragen. Kein Source-Push oder Merge; Nutzerarbeitsstand erhalten.
+
+
+Ergänzung zu 0.3.53: In der produktiven Queue-Integration schreibt nur noch der Service-Owner Metadaten; onAVStarted stellt ausschließlich sein Ereignis zu. Das verhindert konkurrierende updateInfoTag-Aufrufe aus Callback und Service. Der Nachher-Guard prüft zusätzlich die aktuelle Metadatenrevision. Ein neuer One-shot-Pfad nach Pause/Fortsetzen oder Rückkehr aus fremden Medien löst die alte eigene Queue-Session bereits vor AV auf, damit alte Slotpfade die neue AV-Bestätigung nicht bis zum Timeout blockieren. Es werden nur eigene Grants widerrufen, kein Audio neu geöffnet. Insgesamt 139 gezielte Tests, davon 24 Burst-/Race-Fälle. Zielbeobachtung von Titelinfos bleibt offen.

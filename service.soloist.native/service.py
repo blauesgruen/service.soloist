@@ -212,6 +212,8 @@ def _flush_pending_info_tag(player_state):
     player = player_state["player"]
     revision = player_state.get("info_tag_revision")
     operation_started = time.monotonic()
+    generation = player_state.get("source_generation", 0)
+    metadata_path = player_state.get("metadata_item_path")
     stage = "Quellenprüfung"
     try:
         if not player.isPlaying() or player.getPlayingFile() != player_state.get("playback_url"):
@@ -244,6 +246,13 @@ def _flush_pending_info_tag(player_state):
                 (time.monotonic() - operation_started) * 1000),
         )
         return
+    if (generation != player_state.get("source_generation", 0)
+            or metadata_path != player_state.get("metadata_item_path")
+            or revision != player_state.get("info_tag_revision")
+            or not player_state.get("owned") or not player_state.get("av_ready")):
+        _player_debug_log(player_state,
+            "Kodi-InfoTag-Übergabe durch Leserwechsel überholt; keine Übernahmebestätigung.")
+        return False
     player_state["applied_info_tag_revision"] = revision
     # A newer event must not be removed if a callback replaced the pending tag.
     if player_state.get("pending_info_tag") is item:
@@ -1056,7 +1065,7 @@ class SoloistKodiPlayer(xbmc.Player):
             self.player_state["kodi_paused"] = False
             self.player_state["av_ready"] = False
         queue_bridge = self.player_state.get("queue_bridge")
-        if queue_bridge:
+        if queue_bridge and self.player_state.get("owned"):
             generation = self.player_state.get("source_generation", 0) + 1
             self.player_state["source_generation"] = generation
             queue_bridge.callback("started", generation)
@@ -1196,6 +1205,9 @@ class SoloistKodiPlayer(xbmc.Player):
             self.player_state["av_ready"] = False
             self.player_state["pending_info_tag"] = None
             self.player_state["manual_stop"] = paused
+            queue_bridge = self.player_state.get("queue_bridge")
+            if queue_bridge:
+                queue_bridge.callback("cancel", "Andere Kodi-Quelle")
             _player_debug_log(
                 self.player_state,
                 "Fremde Kodi-Quelle gestartet; Soloist-Pause vorgemerkt={}.".format(
@@ -1229,7 +1241,8 @@ class SoloistKodiPlayer(xbmc.Player):
         queue_bridge = self.player_state.get("queue_bridge")
         if queue_bridge:
             queue_bridge.callback("av_started", current_file)
-        _flush_pending_info_tag(self.player_state)
+        else:
+            _flush_pending_info_tag(self.player_state)
 
     def _user_action(self, callback_name, command, **fields):
         if self._consume_suppressed(callback_name):

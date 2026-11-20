@@ -208,6 +208,9 @@ class SoloistQueueBridge:
             if name == "av_started":
                 self.av_started(detail)
             elif name == "started":
+                if not self.state.get("owned"):
+                    self._release_navigation("Fremder Kodi-Start")
+                    continue
                 if self.cached_candidate is not None and self.cached_candidate != detail:
                     self.ambiguous_starts = True
                 self.cached_candidate = detail
@@ -236,7 +239,9 @@ class SoloistQueueBridge:
 
     def metadata_busy(self):
         # Confirming a Spotify command must not freeze actual current metadata.
-        return not self.state.get("av_ready") or bool(self.window.getProperty(REQUEST_PROPERTY))
+        return bool(not self.state.get("av_ready") or self.reader_deadline
+                    or self.cached_candidate is not None or not self.callbacks.empty()
+                    or self.window.getProperty(REQUEST_PROPERTY))
 
     def _rpc(self, method, **params):
         response = json.loads(xbmc.executeJSONRPC(json.dumps({
@@ -414,8 +419,49 @@ class SoloistQueueBridge:
             self._select(path)
             self._begin_action()
 
+    def _sync_session_path(self):
+        path = self.state.get("metadata_item_path")
+        if (self.window.getProperty(REQUEST_PROPERTY) or not self.state.get("owned")
+                or not path or path == self.current_path or path in self.paths):
+            return
+        source = urlsplit(path)
+        if source.scheme != "plugin" or source.netloc != "service.soloist.native":
+            return
+        self._slot_token(path)
+        deadline = self.reader_deadline
+        self.close()  # Revoke only our previous session, never touch audio.
+        self.session = uuid.uuid4().hex
+        self.current_path = path
+        self.paths = []
+        self.disabled = False
+        self.queue = None
+        self.queue_uri = None
+        self.requested_at = None
+        self.queue_attempts = 0
+        self.mutation = None
+        self.dirty = True
+        self.reader_deadline = deadline
+
+    def _release_navigation(self, reason):
+        self.cancel(reason)
+        self.reader_deadline = None
+        self.cached_candidate = None
+        self.resolved_starts.clear()
+        self.ambiguous_starts = False
+
     def poll_request(self, accept=True):
         self._drain_callbacks()
+        self._sync_session_path()
+        if not self.state.get("owned") and self.busy():
+            self._release_navigation("Kodi-Quelle nicht mehr im Add-on-Besitz")
+        elif self.busy() and not self.window.getProperty(REQUEST_PROPERTY):
+            try:
+                player = self.state["player"]
+                source = player.getPlayingFile() if player.isPlaying() else None
+            except RuntimeError:
+                source = None
+            if source and source != self.state.get("playback_url"):
+                self._release_navigation("Fremde Kodi-Quelle vor AV-Bestätigung")
         generation = self.websocket.control_generation()
         if generation != self.generation:
             self.generation = generation
@@ -603,8 +649,12 @@ class SoloistQueueBridge:
                               info_tag_attempts=0, info_tag_retry_at=0)
 
     def av_started(self, source):
+        if source is not None and source != self.state.get("playback_url"):
+            self._release_navigation("Andere Kodi-AV-Quelle")
+            return
         if self.window.getProperty(REQUEST_PROPERTY):
             return
+        self._sync_session_path()
         self._observe_cached_start()
         if source != self.state.get("playback_url") or not self._owned_source():
             return
@@ -799,20 +849,7 @@ class SoloistQueueBridge:
             return
         if not self.state.get("av_ready"):
             return
-        path = self.state.get("metadata_item_path")
-        if path != self.current_path:
-            if path in self.paths:
-                return
-            self.close()
-            self.session = uuid.uuid4().hex
-            self.paths = []
-            self.current_path = path
-            self.disabled = False
-            self.queue = None
-            self.queue_uri = None
-            self.requested_at = None
-            self.mutation = None
-            self.dirty = True
+        self._sync_session_path()
         if not self._settle_mutation():
             return
         context = self._context()
