@@ -243,6 +243,7 @@ Die eigene Fortschrittsanzeige ist mit den dokumentierten Kodi- und Soloist-Pyth
 - Kodi entlädt das Add-on vor dem Dateiaustausch, aber der Service-Manager fordert den Python-Thread-Stopp asynchron an und wartet nicht auf den Abschluss der Python-Bereinigung. Deshalb wurde 0.3.28 während des bestätigten Wartungszustands veröffentlicht; nach dem Update bleibt die Stopp-/Neustartphase auf CoreELEC zu beobachten.
 - ZIP `build/service.soloist.native-0.3.28.zip` gebaut und veröffentlicht: 14 Dateien, 2.762.190 Bytes, Manifestversion 0.3.28, Artwork vorhanden, CRC korrekt, keine `.pyc`/`__pycache__`. SHA-256 `777a8638699af1dbf6721fcb54ef2469b9129e92ac9fab34299568585f2f6734`. BG-Repository-Commit: `a2c15fc9d808da1c5fa3eba2cad8dc05a06e80ef`; Feed-Eintrag, ZIP-Prüfsumme und `addons.xml.md5` wurden nach dem Commit erneut gelesen und stimmen überein.
 
+<<<<<<< HEAD
 ## Kodi-HTTP-Probes und konkurrierende Leser (0.3.29, lokaler Kandidat)
 
 - Das CoreELEC-Log vom 18. November zeigt mehrere Kodi-Öffnungen derselben PCM-URL; `Stat` endet mit HTTP-Fehler 22, spätere Anfragen laufen in Zeitüberschreitungen. Gleichzeitig bleiben Soloist und der RTP-Sender aktiv, während Kodi keinen Stream mehr abspielt.
@@ -250,6 +251,8 @@ Die eigene Fortschrittsanzeige ist mit den dokumentierten Kodi- und Soloist-Pyth
 - 0.3.29 beantwortet HEAD-Anfragen mit den korrekten Audio-Metadaten und führt eine begrenzte Queue je GET-Verbindung. Dadurch wird der Probezugriff von der eigentlichen Wiedergabe getrennt. Die komplette Suite besteht mit 35 Tests, darunter direkte Prüfungen für HEAD und unabhängige Leserqueues.
 - Lokales ZIP `build/service.soloist.native-0.3.29.zip` enthält 14 Add-on-Dateien (2.762.408 Bytes; SHA-256 `62175614ed94eba12fd83fe211bc6a927b4800135722a67cf0825bfc2c121d11`); Manifest, CRC und Artwork geprüft; keine Python-Caches. Noch nicht im BG-Feed indexiert und nicht auf CoreELEC geprüft. Die aktuelle CoreELEC-Sitzung läuft; die Feed-Indexierung wird bis zu einem sicheren Updatezustand zurückgehalten, da Kodi Add-on-Updates bei laufendem Dienst ausführen kann.
 
+=======
+>>>>>>> origin/main
 ## WebSocket-Reconnect und verspätete Steuerung (0.3.27, lokaler Kandidat)
 
 - Im bisherigen Client blieb eine bereits eingereihte Steueraktion bei einem Verbindungsabbruch in der Queue. Nach dem Reconnect konnte sie später ausgeführt werden, selbst wenn sie zu einem inzwischen veralteten Zustand gehörte. Das ist ein konkreter Add-on-Fehler, der verspätete Pause-/Skip-Aktionen erklären kann.

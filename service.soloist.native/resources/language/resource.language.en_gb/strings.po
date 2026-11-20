@@ -236,7 +236,10 @@ msgstr "The service could not confirm a clean shutdown. Do not update yet; check
 msgctxt "#32058"
 msgid "Prepare Kodi add-on update"
 msgstr "Prepare Kodi add-on update"
+<<<<<<< HEAD
 
 msgctxt "#32059"
 msgid "Audio service stopped. Restart Soloist in its add-on menu."
 msgstr "Audio service stopped. Restart Soloist in its add-on menu."
+=======
+>>>>>>> origin/main

@@ -236,7 +236,10 @@ msgstr "Der Dienst konnte das saubere Herunterfahren nicht bestätigen. Führen 
 msgctxt "#32058"
 msgid "Prepare Kodi add-on update"
 msgstr "Kodi-Add-on-Update vorbereiten"
+<<<<<<< HEAD
 
 msgctxt "#32059"
 msgid "Audio service stopped. Restart Soloist in its add-on menu."
 msgstr "Audiodienst ausgefallen. Starten Sie Soloist im Add-on-Menü neu."
+=======
+>>>>>>> origin/main

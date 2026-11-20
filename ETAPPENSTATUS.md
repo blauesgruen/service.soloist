@@ -5,8 +5,12 @@
 - Ziel: privates Kodi-Service-Add-on für Spotify Soloist; primäres Ziel ist Odroid N2+ mit CoreELEC 22 / Kodi 22. Android ist ausgeschlossen.
 - Verbindliche Grenzen: kein Docker, keine Systemänderungen, Installation und Bedienung über Kodi. Soloist-Binary, Schlüssel und Sitzung werden nicht ins Git-Repository aufgenommen.
 - Etappe 2: auf CoreELEC/Kodi installiert; Service-Start und Kodi-Shutdown sind im Kodi-Log bestätigt. Menü und Einstellungen wurden vom Nutzer geöffnet. Die Startbenachrichtigung blieb unbestätigt; ihr Standard ist aus.
+<<<<<<< HEAD
 - Aktuelle Etappe 5: 0.3.48 veröffentlicht. Erster Ziellauf bestätigt /usr/bin/python3 und isolierten Worker; knapp 4 min bis zur gewollten Pause ohne UDP-/RTP-/TCP-Queueverlust, maximales Kernel-Paketalter 6 ms statt zuvor 900 ms. Zwei Handy-Sprünge und Volume 44→100 empfangen; Titelwechsel Seven/Fever Ray -> Grau, Grau, Grau/Broilers in Kodi korrekt, Slideshow-Bildwert befüllt. Nutzer bestätigt verbesserte hörbare Reaktionszeit; nicht numerisch vermessen. Bildinhalt/Cover, Fortsetzen und Langzeitstabilität bleiben separat offen. Native Songzeit ungelöst; titelbezogener Medienproxy mangels belastbarem Random-Access-/PCM-Vertrag nicht freigegeben. Unsichere unveröffentlichte Tag-Dauerergänzung entfernt; Soloist-Dauer bleibt in den Quelldaten erhalten. Quellstand in 49b50ed gesichert; weitere native Zeitlabels lokal diagnostiziert, kein neuer Audio-/Feedstand. Eigene Anzeige nur letztes Mittel und dann im Add-on abschaltbar. Keine Tests ausgeführt, ASM/Metis unverändert. Nach diesem Lauf wurde der Dienststopp erneut ausdrücklich bestätigt.
 - Native Transportprüfung nach 0.3.48: Soloist liefert eine echte Queue, Kodi-Python aber keinen Next-/Previous-Intent-Callback. Eine native Playlist-Kopplung bleibt ein offenes Machbarkeits-Gate; reine Queue-Kopie oder ein Stop-Callback als Skip-Ersatz sind keine belastbare Umsetzung. Konkrete Befunde und Übergabe stehen in `docs/etappen/Etappe_4_5_WebSocket_Audio_Kodi.md`, Abschnitt „Native Vor-/Zurück-Steuerung“. Kein Laufzeitumbau und keine neue ZIP aus dieser Prüfung.
+=======
+- Etappen 3–5: Wiedergabe und Metadaten sind grundsätzlich bestätigt, dauerhafte Stabilität aber nicht. 0.3.22/0.3.23 zeigten Kodi-Stalls am UDP/RTP/SDP-Eingang. 0.3.24 wechselte auf HTTP/TCP-L16 mit begrenzter Kodi-Wiederöffnung; 0.3.26 ergänzt die Wiederanbindung nach bestätigtem Kodi-Playerfehler. 0.3.28 erweitert die begrenzte PulseAudio-Sink-Wiederherstellung auf vollständigen RTP-Paketstillstand und führt Recovery-Prüfungen auch ohne aktiviertes Detail-Debuglogging aus. Die 33 Projekttests bestehen. 0.3.28 ist im BG-Piers-Feed veröffentlicht; der Nutzer bestätigte für das Einspielen einen CoreELEC-Wartungszustand ohne laufenden Dienst. Zielgeräte-Wiedergabe mit dieser Version ist noch ungeprüft; keine Stabilitätsfreigabe.
+>>>>>>> origin/main
 - Plan: `Etappenplan.md`; Coding-Regeln: `CODING_RULES.md`.
 - Vorarbeit: `Analyse_Phase_1.md` enthält Quellen-, statische ELF- und Zielgerät-Prüfungen. Auf CoreELEC 22 RC1/AArch64 wurden ABI-/Start-, Add-on-Datenpfad-, Sitzungs-, Shutdown- und erster isolierter 48-kHz-RTP/SDP-Audioweg geprüft. Etappe 1 ist für dieses konkrete Implementierungsziel abgeschlossen; längere Audiostabilität und Bedienung bleiben spätere Etappen.
 - Die aktuelle Laufzeit-, Audio-, WebSocket- und Kodi-Player-Implementierung ist am Gerät noch nicht abgenommen. Die manuelle Hardwareprobe ist kein Produktfunktions- oder Supportfreigabe-Nachweis.
@@ -20,8 +24,13 @@
 | 1 – Plattform- und Machbarkeitsprüfung | abgeschlossen am 13. November 2026; CoreELEC-Ziel machbar, noch keine Supportfreigabe |
 | 2 – Kodi-Add-on-Skelett und API-Verträge | Kodi-Zielprüfung bestanden; optionale Benachrichtigung nicht beobachtet |
 | 3 – Soloist-Laufzeit, Schlüssel und Prozesslebenszyklus | 0.3.4 startet Soloist auf Zielgerät; hörbare Wiedergabe bestätigt |
+<<<<<<< HEAD
 | 4 – WebSocket und Spotify-Steuerung | Grundsteuerung am Ziel bestätigt; nach Audiostillstand im aktuellen Lauf nicht mehr bedienbar, Ursachenmessung in 0.3.23 ergänzt. 0.3.28 verwirft bei getrennten WebSockets ungesendete Befehle, vor Reconnect veraltete Ereignisse und fordert nach Ereignisverlust einen frischen Gesamtstatus an. Angenommene lokale Pause-/Play-/Skip-Befehle werden bis zu 8 s mit Wiedergabeereignissen abgeglichen; fehlt die Bestätigung, wird protokolliert, aber nicht blind wiederholt. Bei einem Verbindungsabbruch während des Sendens wird unklarer Zustellstatus protokolliert. Projektsuite: 35 Tests bestanden; Zielprüfung ausstehend |
 | 5 – Audio und Kodi-Player | 0.3.41: Rückstau überlebt, beide Pausen vom Nutzer bestätigt. 0.3.42: VideoPlayer und einzelne TCP-Verbindung am Ziel bestätigt; gut sieben Minuten ohne Player-Abbruch oder Queue-Verwerfung, zwei Titelwechsel. Anlauf ca. 5,2 s; native Zeiten, Hörlatenz, Fortsetzen und Langzeitprüfung offen. Keine automatisierten Tests ausgeführt. |
+=======
+| 4 – WebSocket und Spotify-Steuerung | Grundsteuerung am Ziel bestätigt; nach Audiostillstand im aktuellen Lauf nicht mehr bedienbar, Ursachenmessung in 0.3.23 ergänzt. 0.3.28 verwirft bei getrennten WebSockets ungesendete Befehle, vor Reconnect veraltete Ereignisse und fordert nach Ereignisverlust einen frischen Gesamtstatus an. Angenommene lokale Pause-/Play-/Skip-Befehle werden bis zu 8 s mit Wiedergabeereignissen abgeglichen; fehlt die Bestätigung, wird protokolliert, aber nicht blind wiederholt. Bei einem Verbindungsabbruch während des Sendens wird unklarer Zustellstatus protokolliert. Projektsuite: 33 Tests bestanden; Zielprüfung ausstehend |
+| 5 – Audio und Kodi-Player | 0.3.28 erweitert den Sink-Suspend/Resume-Versuch auf vollständigen RTP-Paketstillstand (mindestens 10 s) bei fortschreitender Soloist-Position, eigenem Kodi-Stream und zuvor eingetroffenem Nichtnull-PCM. Die bisherige automatische Recovery war unerwartet an den optionalen Diagnose-Schalter gebunden; dieser Zusammenhang ist entfernt. Recovery-Aktionen, Bestätigung oder Fehlschlag werden unabhängig vom Detail-Debuglogging protokolliert. Projektsuite: 33 Tests bestanden; CoreELEC-Test fehlt. Die Soloist-API liefert keine Trackgrenze im PCM-Strom, daher bleibt exakte Metadaten-/Audio-Synchronität ungeprüft. Keine Stabilitätsfreigabe. Native Kodi-Anzeigen/Transportsteuerung und Artist Slideshow separat offen |
+>>>>>>> origin/main
 | 6 – Kodi-Bedienung und Diagnose | offen |
 | 7 – Updates, Packaging und Veröffentlichungsvorbereitung | offen |
 | 8 – Systemtests und Supportfreigabe | offen |
@@ -502,6 +511,7 @@ Nächster Schritt: Beim nächsten Hänger vor Stoppen möglichst den laufenden S
 - Nach dem Hinweis, dass eine Aktualisierung während des laufenden Dienstes CoreELEC zum Absturz bringen kann, wurde 0.3.17 aus dem Piers-Index und dem Feedordner entfernt, bevor ein Zielgerätupdate bestätigt war. Rücknahme-Commit: `fe44f95bc8b93a36a6d899f810c39dfe58cf0b9a`. Die im Index angebotene Version bleibt 0.3.16; Icon und Fanart liegen weiter im Add-on-Artworkordner.
 - Kodi-Add-on-Einstellungen stehen standardmäßig auf automatischer Aktualisierung. Vor einer späteren Freigabe muss der Dienst für das Update sicher beendet sein. Kodis Quellpfad ruft zwar `UnloadAddon()` vor dem Ersetzen auf, aber der beobachtete CoreELEC-Absturz zeigt, dass diese Zielkonfiguration bislang nicht sicher abgenommen ist.
 - Der CoreELEC-Log bestätigt Artist-Slideshow-Bilder für Tori Amos; der neue Spotify-Pausepfad aus 0.3.17 ist noch nicht am Zielgerät geprüft.
+<<<<<<< HEAD
 
 ## MIME-Korrektur 0.3.34 (18. November 2026)
 
@@ -1081,3 +1091,5 @@ Quellen:
 - https://github.com/kodi-community-addons/plugin.audio.squeezebox/blob/a51768d78ed7aeedf3a2fe46fdde8634c4a16e74/README.md ; resources/lib/player_monitor.py, main_service.py, httpproxy.py im selben Commit
 - https://github.com/xbmc/inputstream.adaptive/wiki/Integration
 - https://developer.spotify.com/documentation/soloist/reference/command-line und https://developer.spotify.com/documentation/soloist/features
+=======
+>>>>>>> origin/main
