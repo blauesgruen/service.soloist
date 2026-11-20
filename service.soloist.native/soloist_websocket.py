@@ -33,6 +33,7 @@ class SoloistWebSocket:
         self._connected_since = None
         self._connection_count = 0
         self._event_loss_count = 0
+        self._event_sequence = 0
         self._last_received_at = None
         self._last_received_type = None
         self._last_command_queued_at = None
@@ -88,6 +89,11 @@ class SoloistWebSocket:
         """Invalidate queue selections after reconnect or an overflowing event queue."""
         with self._diagnostic_lock:
             return self._connection_count, self._event_loss_count
+
+    def event_cursor(self):
+        """Local receive order only; not a Soloist request/response identifier."""
+        with self._diagnostic_lock:
+            return self._event_sequence
 
     def wait_until_connected(self, timeout):
         return self.connection_ready.wait(max(0.0, float(timeout)))
@@ -353,6 +359,8 @@ class SoloistWebSocket:
         with self._diagnostic_lock:
             self._last_received_at = time.monotonic()
             self._last_received_type = event.get("type")
+            self._event_sequence += 1
+            event = dict(event, _soloist_event_sequence=self._event_sequence)
         try:
             self.events.put_nowait(event)
         except queue.Full:

@@ -4,7 +4,9 @@ Privates Projekt für ein Kodi-Service-Add-on, das Spotify Soloist nativ betreib
 
 ## Projektstand
 
-0.3.51 ist die veröffentlichte Korrektur für wiederholte native Auswahlen bereits aufgelöster Slots. Der Service erkennt sie über die offiziellen Started-/AVStarted-Callbacks und verifiziert eigene TCP-Quelle, Playlist und ursprünglichen Slotpfad. Frischer Soloist-Status und Zielbestätigung bleiben erforderlich; ein zuvor über den Resolver gesendeter Skip wird nicht wiederholt. Es gibt keinen zweiten Player.Open durch diesen Pfad. Der aktuelle Slot wird früh eingeordnet, tatsächliche Metadaten werden nachgeführt, echte Stopps weiterhin berücksichtigt. Gezielte Tests bestehen; CoreELEC-Abnahme steht aus. Native Songzeiten bleiben offen.
+0.3.52 trennt die native Kodi-Auswahl von Soloists tatsächlicher Titelbestätigung und Kodis AV-Start. Der Resolver liefert sofort echte aktuelle Metadaten; bis zu 20 Folgeaktionen werden seriell gegen frischen Soloist-Status geprüft. Bis zu zehn echte Nachbarn je Seite ersetzen die Dreierliste, frühzeitige Playlist-Swaps entfallen. 131 gezielte Tests bestehen; eine CoreELEC-Stabilitätsabnahme steht aus. Native Titeltasten öffnen weiterhin den Stream neu, zusammengefasste unidentifizierbare Callback-Folgen werden gemeldet. Native Songzeiten bleiben offen.
+
+0.3.51 hat die Zielprüfung nicht bestanden: unbeabsichtigter Abbruch nach Queue-/Demuxerfehler und unzuverlässige schnelle Vor-/Zurück-Auswahl. Frühere Versionsangaben darunter sind historisch.
 
 Die CoreELEC-Prüfung von 0.3.50 ist nicht bestanden: Nach anfänglich korrektem Next und aktuellem Titelneustart umgehen wiederholte Kodi-Auswahlen den Resolver; Kodi- und Soloist-Titel laufen auseinander, anschließend kommt es zu einem unbeabsichtigten Stopp. Der genaue letzte Stoppauslöser ist noch offen. Die native Navigation wird deshalb nicht als stabil unterstützt bezeichnet.
 

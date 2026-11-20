@@ -5,6 +5,7 @@ import hashlib
 import math
 import os
 import time
+import traceback
 import uuid
 
 import xbmc
@@ -971,6 +972,21 @@ def _log_audio_flow_diagnostic(audio, player_state, websocket):
             audio_snapshot,
             ),
         )
+
+
+def _log_queue_failure(player_state, error, phase):
+    # No exception text, URLs, frame locals or command payloads: the exact code
+    # location distinguishes a transient player read from a failed mutation.
+    frames = traceback.extract_tb(error.__traceback__)
+    location = ("{}:{}".format(os.path.basename(frames[-1].filename), frames[-1].lineno)
+                if frames else "unbekannt")
+    bridge = player_state.get("queue_bridge")
+    pending = bridge.pending if bridge else None
+    _player_debug_log(player_state,
+        "Native Queue: {} {} Stelle={} Steuerphase={} Folgeaktionen={} AV={}.".format(
+            phase, type(error).__name__, location,
+            pending.get("phase") if pending else "keine", len(bridge.actions) if bridge else 0,
+            bool(player_state.get("av_ready"))))
 
 
 class SoloistKodiPlayer(xbmc.Player):
@@ -2159,9 +2175,8 @@ def run_service():
             try:
                 queue_bridge.poll_request(accept=False)
             except (RuntimeError, ValueError, TypeError, KeyError, IndexError) as error:
+                _log_queue_failure(player_state, error, "Anfragefehler")
                 queue_bridge.cancel("Anfragefehler", notify=True)
-                _player_debug_log(player_state, "Native Queue: Anfragefehler {}.".format(
-                    type(error).__name__))
             try:
                 audio.check_health()
             except AudioSetupError as error:
@@ -2315,9 +2330,8 @@ def run_service():
             try:
                 queue_bridge.poll_request()
             except (RuntimeError, ValueError, TypeError, KeyError, IndexError) as error:
+                _log_queue_failure(player_state, error, "Prüfungsfehler")
                 queue_bridge.cancel("Queue-Prüfung fehlgeschlagen", notify=True)
-                _player_debug_log(player_state, "Native Queue: Prüfungsfehler {}.".format(
-                    type(error).__name__))
             _expire_playback_command_confirmations(player_state)
             try:
                 if not queue_bridge.busy():

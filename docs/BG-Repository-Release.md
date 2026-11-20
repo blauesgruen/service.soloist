@@ -210,3 +210,8 @@ Nach fortbestehender ausdrücklicher Dienststoppbestätigung veröffentlicht: BG
 GitHub-Commit und tatsächlicher Kodi-Pages-Feed online geprüft: Version 0.3.51, Pfad/Größe, XML/gzip/MD5 und ZIP-Bytegleichheit/SHA-Sidecar. Alte öffentliche 0.3.50-ZIP/Sidecar entfernt, andere Add-ons und Artwork erhalten; lokale Vorgänger bleiben für Rollback. Update über Kodi verfügbar. Source-Implementierungscommit 3d5ee7e lokal im Branch codex/native-queue-cache-0.3.51; kein Source-Push oder Merge, Nutzer-Hauptordner bleibt unberührt.
 
 110 gezielte Tests bestanden (49 Queue, 3 Resolver, 54 Runtime/Lifecycle, 4 Service/Struktur), keine vollständige Projektsuite. Noch keine CoreELEC-Abnahme. Zielprüfung: wiederholtes Next/Previous über bereits zuvor gespielte Slots, aktuelle/benachbarte Titel richtig, keine ungewollten Stopps, schnelle Folgeaktion während Wechsel, natürlicher Titelwechsel sowie echte Pause/Stopp. Native Songzeiten bleiben offen. Genauer letzter Stoppauslöser des 0.3.50-Laufs bleibt ebenfalls offen; keine vorgetäuschte Reader-Epoch-Schnittstelle und kein pauschales Stop-Ignorieren.
+
+
+### Kandidat 0.3.52 – aktueller Dienststopp bestätigt
+
+Queue-Steuerung und Playerstart entkoppelt; bis 21 echte Einträge ohne Swap, höchstens 20 Folgeaktionen seriell, keine Änderung am Audiotransport. 131 gezielte Tests bestanden; keine vollständige Projektsuite, keine CoreELEC-Abnahme. Nutzer hat auf „Weiter“ erneut ausdrücklich bestätigt: Dienst ist gestoppt. Einmal bauen, Paket validieren, lokal committen und über den dokumentierten GitHub-MCP-Weg freigeben; Quelle nicht pushen/mergen. Vorversion nur öffentlich aus dem Feed entfernen, lokal für Rollback behalten. Veröffentlichung erst nach bestätigtem GitHub-Ref-Update und tatsächlicher Pages-Prüfung behaupten.
