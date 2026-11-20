@@ -6,11 +6,8 @@ Diese Anleitung beschreibt den erprobten GitHub-MCP-Ablauf zum Veröffentlichen 
 
 Vor dem Eintragen einer neuen Version in `piers/addons.xml` muss verhindert sein, dass Kodi sie während des laufenden Dienstes automatisch installiert. Kodis Updatevorgabe ist standardmäßig „Install updates automatically“; eine gelistete Version wird damit mindestens täglich installiert. Das Add-on-Menü „Kodi-Add-on-Update vorbereiten“ stoppt Soloist nur, wenn es vor einem manuellen Update ausdrücklich ausgeführt wird. Es kann die automatische Kodi-Installation nicht abfangen und ist für sich allein daher kein Schutz vor Auto-Updates. Für den unterstützten Releaseweg muss Kodi auf „Notify, but don't install updates“ stehen; danach wird die Vorbereitung ausgeführt und die im Kodi-Dialog angebotene Version installiert. Eine Alternative ist ein bestätigter Wartungszustand, in dem Add-on und Wiedergabe bereits beendet sind. Wenn der Gerätezustand nicht feststeht, eine Version nicht in `piers/addons.xml` indexieren: der Index macht sie für Kodi installierbar.
 
-<<<<<<< HEAD
 Der Nutzer berichtet am 18. November 2026, dass ein Kodi-Update problemlos funktioniert, wenn er den Soloist-Dienst zuvor im Kodi-Addon-Dialog stoppt. Für manuelle Updates soll er den Dienst stoppen, das Update im Add-on-Dialog installieren und den Dienst anschließend wieder starten. Das ergänzt den erprobten Wartungsablauf; automatische Updates bleiben ein gesonderter Fall, weil sie den manuellen Stopp nicht verlässlich abwarten.
 
-=======
->>>>>>> origin/main
 ## Paket und Feed vorbereiten
 
 1. Add-on-Version in `service.soloist.native/addon.xml` festlegen und ZIP unter `build/service.soloist.native-<version>.zip` erzeugen.
@@ -43,7 +40,6 @@ Der erfolgreiche Veröffentlichungsweg nutzt `github_create_blob`, `github_creat
 - Feed-Commit: `a2c15fc9d808da1c5fa3eba2cad8dc05a06e80ef`.
 - Das ZIP ist `piers/service.soloist.native/service.soloist.native-0.3.28.zip` (2.762.190 Bytes; SHA-256 `777a8638699af1dbf6721fcb54ef2469b9129e92ac9fab34299568585f2f6734`). Die aktualisierten XML-, gzip- und MD5-Dateien sowie der ZIP-Prüfsummeneintrag wurden nach dem Commit über GitHub erneut gelesen und mit den erstellten Inhalten verglichen.
 - Dieses Release besteht die lokale Projektsuite mit 33 Tests, wurde aber noch nicht auf CoreELEC abgespielt. Die Feed-Veröffentlichung ist keine Stabilitätsfreigabe.
-<<<<<<< HEAD
 
 ## Release 0.3.29 (18. November 2026)
 
@@ -166,5 +162,3 @@ Nach ausdrücklicher aktueller Dienststoppbestätigung im BG-Piers-Feed veröffe
 GitHub-main und Dateien am exakten Commit geprüft. Zunächst lieferte GitHub Pages noch 0.3.47; am 20. November wurde auch der von Kodi tatsächlich verwendete Pages-Feed https://blauesgruen.github.io/BG-Repository/piers/addons.xml mit 0.3.48 zurückgelesen. Dort XML/gzip-Gleichheit, MD5, ZIP-Pfad/Größe, ZIP-Bytegleichheit zum lokalen Paket und SHA-Sidecar bestätigt. Update jetzt über Kodi verfügbar, keine manuelle ZIP-Kopie nötig.
 
 Statische Prüfung: AST/Syntax, git diff --check, Manifest, Paketstamm, CRC, Quellgleichheit und beide Artwork-Dateien. Kritische PCM-/Matroska-/RTP-/Pausefunktionen gegenüber 0.3.47 per AST unverändert bestätigt. Neue Prozess-/IPC- und Seek-Regressionstests ergänzt, aber entsprechend Nutzeranweisung NICHT ausgeführt. GPT-6-Luna-Reviews durchgeführt. Keine Behauptung einer bestandenen CoreELEC-Laufzeitprüfung der neuen Prozessgrenze; System-Python-READY, Audioqualität, Volume/Seek, Übergänge/Bilder, Pause/Fortsetzen und Dienststopp sind die nächsten Zielprüfpunkte. Native korrekte Songzeiten und die zusätzliche Kodi-Live-Reserve bleiben offen. Im Soloist-Quellrepository keine neuen Commits/Pushes; vorhandener uncommitteter Stand bleibt erhalten.
-=======
->>>>>>> origin/main

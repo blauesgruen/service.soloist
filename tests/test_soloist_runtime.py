@@ -8,10 +8,7 @@ import stat
 import sys
 import tarfile
 import tempfile
-<<<<<<< HEAD
 import threading
-=======
->>>>>>> origin/main
 import time
 import unittest
 import socket
@@ -48,7 +45,6 @@ from service import (
     _item_identity_key,
     _log_audio_flow_diagnostic,
     _player_can_seek,
-<<<<<<< HEAD
     _observe_player_call,
     _estimated_soloist_position_ms,
     _record_command_acceptance,
@@ -56,9 +52,6 @@ from service import (
     _open_soloist_stream,
     _queue_info_tag,
     _flush_pending_info_tag,
-=======
-    _record_command_acceptance,
->>>>>>> origin/main
 )
 import xbmc
 
@@ -243,7 +236,6 @@ class ProcessOwnershipTests(unittest.TestCase):
 
 
 class WebSocketAndKodiMetadataTests(unittest.TestCase):
-<<<<<<< HEAD
     def setUp(self):
         xbmc.jsonrpc_calls.clear()
 
@@ -435,8 +427,6 @@ class WebSocketAndKodiMetadataTests(unittest.TestCase):
         self.assertTrue(any("ArtistSlideshow_Bild_vorhanden=True" in line for line in logs))
         self.assertFalse(any(artwork in line for line in logs))
 
-=======
->>>>>>> origin/main
     def test_command_acceptance_is_not_mistaken_for_playback_confirmation(self):
         logs = []
         state = {
@@ -467,7 +457,6 @@ class WebSocketAndKodiMetadataTests(unittest.TestCase):
         self.assertEqual([], state["pending_command_confirmations"])
         self.assertTrue(any("keine automatische Wiederholung" in message for message in logs))
 
-<<<<<<< HEAD
     def test_position_estimate_uses_soloist_anchor_and_pause_speed(self):
         with patch("service.time.time", return_value=11):
             self.assertEqual(22000, _estimated_soloist_position_ms(
@@ -535,8 +524,6 @@ class WebSocketAndKodiMetadataTests(unittest.TestCase):
         self.assertIsNone(_estimated_soloist_position_ms(
             {"position_ms": 10 ** 1000, "timestamp_ms": 0, "speed": 0}))
 
-=======
->>>>>>> origin/main
     def test_kodi_seek_capability_probe_is_read_only_and_handles_unknown(self):
         original_execute_json_rpc = xbmc.executeJSONRPC
         requests = []
@@ -763,11 +750,7 @@ class WebSocketAndKodiMetadataTests(unittest.TestCase):
         }
         _handle_playback_event(
             {"type": "playback_changed", "status": "playing"},
-<<<<<<< HEAD
             SimpleNamespace(playback_url="tcp://127.0.0.1:40000?timeout=5000000"),
-=======
-            SimpleNamespace(playback_url="http://127.0.0.1:40000/soloist.pcm"),
->>>>>>> origin/main
             state,
             None,
         )
@@ -810,11 +793,7 @@ class WebSocketAndKodiMetadataTests(unittest.TestCase):
                 "is_active": True,
                 "item": {"decorations": {"identity": {"name": "Title"}}},
             },
-<<<<<<< HEAD
             SimpleNamespace(playback_url="tcp://127.0.0.1:40000?timeout=5000000"),
-=======
-            SimpleNamespace(playback_url="http://127.0.0.1:40000/soloist.pcm"),
->>>>>>> origin/main
             state,
             None,
         )
@@ -886,11 +865,7 @@ class WebSocketAndKodiMetadataTests(unittest.TestCase):
                     },
                 },
             },
-<<<<<<< HEAD
             SimpleNamespace(playback_url="tcp://127.0.0.1:40000?timeout=5000000"),
-=======
-            SimpleNamespace(playback_url="http://127.0.0.1:40000/soloist.pcm"),
->>>>>>> origin/main
             state,
             None,
         )
@@ -942,11 +917,7 @@ class WebSocketAndKodiMetadataTests(unittest.TestCase):
                     },
                 },
             },
-<<<<<<< HEAD
             SimpleNamespace(playback_url="tcp://127.0.0.1:40000?timeout=5000000"),
-=======
-            SimpleNamespace(playback_url="http://127.0.0.1:40000/soloist.pcm"),
->>>>>>> origin/main
             state,
             None,
         )
@@ -991,7 +962,6 @@ class WebSocketAndKodiMetadataTests(unittest.TestCase):
 
 
 class AudioPathTests(unittest.TestCase):
-<<<<<<< HEAD
     def setUp(self):
         xbmc.jsonrpc_calls.clear()
 
@@ -1255,19 +1225,13 @@ class AudioPathTests(unittest.TestCase):
             finally:
                 audio.cleanup()
 
-=======
->>>>>>> origin/main
     def test_rtp_outage_recovery_runs_without_detailed_diagnostics(self):
         class FakePlayer:
             def isPlaying(self):
                 return True
 
             def getPlayingFile(self):
-<<<<<<< HEAD
                 return "tcp://127.0.0.1:12345?timeout=5000000"
-=======
-                return "http://127.0.0.1:12345/soloist.pcm"
->>>>>>> origin/main
 
             def getTime(self):
                 return 11.0
@@ -1304,11 +1268,7 @@ class AudioPathTests(unittest.TestCase):
             "debug_logging_enabled": lambda: False,
             "last_audio_flow_diagnostic": 0.0,
             "player": FakePlayer(),
-<<<<<<< HEAD
             "playback_url": "tcp://127.0.0.1:12345?timeout=5000000",
-=======
-            "playback_url": "http://127.0.0.1:12345/soloist.pcm",
->>>>>>> origin/main
             "owned": True,
             "playback": {
                 "status": "playing",
@@ -1325,13 +1285,8 @@ class AudioPathTests(unittest.TestCase):
                 "kodi_time": 11.0,
                 "soloist_ms": 10000,
                 "track_identity": track_identity,
-<<<<<<< HEAD
                 "tcp_bytes_sent": 90000,
                 "tcp_dropped_bytes": 0,
-=======
-                "http_bytes_sent": 90000,
-                "http_dropped_bytes": 0,
->>>>>>> origin/main
                 "zero_packets": 0,
             },
             "zero_pcm_recovery_pending": None,
@@ -1520,13 +1475,8 @@ class AudioPathTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as data_dir:
             audio = PulseRtpAudio(data_dir, lambda message: None, runner=runner)
             playback_url = audio.setup()
-<<<<<<< HEAD
             self.assertTrue(playback_url.startswith("tcp://127.0.0.1:"))
             self.assertTrue(playback_url.endswith("?timeout=5000000"))
-=======
-            self.assertTrue(playback_url.startswith("http://127.0.0.1:"))
-            self.assertTrue(playback_url.endswith("/soloist.pcm"))
->>>>>>> origin/main
             audio.cleanup()
 
         unloads = [call[-1] for call in calls if len(call) > 2 and call[1] == "unload-module"]

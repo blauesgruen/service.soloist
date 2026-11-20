@@ -1,31 +1,19 @@
-<<<<<<< HEAD
 """Bridge Soloist's PulseAudio RTP output to Kodi over local TCP with timestamped Matroska PCM."""
 
 import json
 import collections
 import errno
-=======
-"""Bridge Soloist's PulseAudio RTP output to Kodi over local HTTP/TCP PCM."""
-
-import json
-import collections
-import http.server
->>>>>>> origin/main
 import os
 import random
 import re
 import select
 import socket
 import struct
-<<<<<<< HEAD
 import sys
-=======
->>>>>>> origin/main
 import subprocess
 import socketserver
 import threading
 import time
-<<<<<<< HEAD
 try:
     import fcntl
     import termios
@@ -33,14 +21,11 @@ except ImportError:
     fcntl = None
     termios = None
 from urllib.parse import urlsplit
-=======
->>>>>>> origin/main
 
 
 RATE = 48000
 CHANNELS = 2
 SINK_NAME = "soloist_native"
-<<<<<<< HEAD
 TCP_SAMPLE_BYTES = 2
 TCP_BYTES_PER_SECOND = RATE * CHANNELS * TCP_SAMPLE_BYTES
 TCP_QUEUE_LIMIT = TCP_BYTES_PER_SECOND // 2
@@ -135,17 +120,10 @@ def _pcm_cluster(payload, frames_sent):
 
 
 class _AudioTCPServer(socketserver.ThreadingMixIn, socketserver.TCPServer):
-=======
-HTTP_QUEUE_LIMIT = RATE * CHANNELS * 2 // 2
-
-
-class _AudioHTTPServer(socketserver.ThreadingMixIn, http.server.HTTPServer):
->>>>>>> origin/main
     daemon_threads = True
     allow_reuse_address = True
 
 
-<<<<<<< HEAD
 class _AudioTCPHandler(socketserver.BaseRequestHandler):
     def handle(self):
         owner = self.server.owner
@@ -156,27 +134,6 @@ class _AudioTCPHandler(socketserver.BaseRequestHandler):
             )
         )
         owner._stream_tcp_audio(self.request, connection_id)
-=======
-class _AudioHTTPHandler(http.server.BaseHTTPRequestHandler):
-    protocol_version = "HTTP/1.0"
-
-    def do_GET(self):
-        if self.path != "/soloist.pcm":
-            self.send_error(404)
-            return
-        self.send_response(200)
-        self.send_header(
-            "Content-Type",
-            "audio/L16;rate={};channels={}".format(RATE, CHANNELS),
-        )
-        self.send_header("Cache-Control", "no-store")
-        self.send_header("Connection", "close")
-        self.end_headers()
-        self.server.owner._stream_http_audio(self.connection)
-
-    def log_message(self, format_string, *args):
-        return
->>>>>>> origin/main
 
 
 class AudioSetupError(Exception):
@@ -195,19 +152,12 @@ class PulseRtpAudio:
             random.randrange(100000, 1000000),
         )
         self.port = None
-<<<<<<< HEAD
         self.tcp_server = None
         self.tcp_thread = None
-=======
-        self.relay_port = None
-        self.http_server = None
-        self.http_thread = None
->>>>>>> origin/main
         self.playback_url = None
         self.default_sink = None
         self.original_inputs = {}
         self._rtp_receiver = None
-<<<<<<< HEAD
         self._udp_drop_type = None
         self._udp_timestamp_type = None
         self._udp_receive_buffer = None
@@ -224,17 +174,6 @@ class PulseRtpAudio:
         self._playback_enabled = True
         self._tcp_connection_lock = threading.Lock()
         self._tcp_connection_sequence = 0
-=======
-        self._rtp_forwarder = None
-        self._rtp_thread = None
-        self._rtp_stop = threading.Event()
-        self._rtp_lock = threading.Lock()
-        self._http_condition = threading.Condition()
-        self._http_queue = collections.deque()
-        self._http_queued_bytes = 0
-        self._http_clients = set()
-        self._http_stop = threading.Event()
->>>>>>> origin/main
         self._diagnostic_cache_lock = threading.Lock()
         self._diagnostic_cache = "PulseAudio-Probe=noch nicht ausgeführt"
         self._diagnostic_cache_at = None
@@ -244,10 +183,6 @@ class PulseRtpAudio:
         self._sink_recovery_last_attempt = 0.0
         self._rtp_stats = {
             "received": 0,
-<<<<<<< HEAD
-=======
-            "forwarded": 0,
->>>>>>> origin/main
             "bytes_received": 0,
             "sequence_gaps": 0,
             "duplicates": 0,
@@ -257,7 +192,6 @@ class PulseRtpAudio:
             "malformed": 0,
             "forward_errors": 0,
             "last_packet_at": None,
-<<<<<<< HEAD
             "max_receive_gap_ms": 0,
             "last_loss_arrival_gap_ms": 0,
             "last_loss_sequence_delta": 0,
@@ -267,21 +201,13 @@ class PulseRtpAudio:
             "last_loss_kernel_queue_age_ms": None,
             "kernel_metadata_invalid": 0,
             "kernel_metadata_truncated": 0,
-=======
->>>>>>> origin/main
             "last_sequence": None,
             "last_timestamp": None,
             "last_payload_bytes": None,
             "stream_resets": 0,
-<<<<<<< HEAD
             "tcp_connections": 0,
             "tcp_bytes_sent": 0,
             "tcp_dropped_bytes": 0,
-=======
-            "http_connections": 0,
-            "http_bytes_sent": 0,
-            "http_dropped_bytes": 0,
->>>>>>> origin/main
             "pcm_nonzero_packets": 0,
             "pcm_zero_packets": 0,
             "zero_pcm_since": None,
@@ -375,21 +301,15 @@ class PulseRtpAudio:
 
     def _start_rtp_relay(self):
         receiver = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-<<<<<<< HEAD
         self._udp_drop_type = None
         self._udp_timestamp_type = None
         self._udp_receive_buffer = None
         try:
             receiver.bind(("127.0.0.1", self.port))
-=======
-        try:
-            receiver.bind(("127.0.0.1", self.relay_port))
->>>>>>> origin/main
             receiver.settimeout(0.5)
         except OSError as error:
             receiver.close()
             raise AudioSetupError("Lokaler RTP-Empfang konnte nicht starten") from error
-<<<<<<< HEAD
         # Read-only metadata on our own socket, not buffer tuning or sysctl.
         known_linux_abi = sys.platform == "linux" and os.uname().machine in (
             "aarch64", "arm64", "x86_64", "amd64"
@@ -423,22 +343,15 @@ class PulseRtpAudio:
         self.logger("RTP-Kerneldiagnose: Socketpuffer={}B Verlustzähler={} Zeitstempel={}; "
                     "Puffergröße unverändert.".format(self._udp_receive_buffer,
                     self._udp_drop_type is not None, self._udp_timestamp_type is not None))
-=======
->>>>>>> origin/main
         self._rtp_receiver = receiver
         self._rtp_stop.clear()
         self._rtp_thread = threading.Thread(
             target=self._rtp_relay_loop,
-<<<<<<< HEAD
             name="soloist-rtp-to-tcp-bridge",
-=======
-            name="soloist-rtp-to-http-bridge",
->>>>>>> origin/main
             daemon=True,
         )
         self._rtp_thread.start()
 
-<<<<<<< HEAD
     def _start_transport(self):
         self._start_tcp_server()
         self._start_rtp_relay()
@@ -913,81 +826,11 @@ class PulseRtpAudio:
                     self._rtp_stats["last_loss_kernel_queue_age_ms"] = None
         packet, sender = self._rtp_receiver.recvfrom(65535)
         return packet, sender, (), 0
-=======
-    def _start_http_server(self):
-        try:
-            server = _AudioHTTPServer(("127.0.0.1", 0), _AudioHTTPHandler)
-        except OSError as error:
-            raise AudioSetupError("Lokaler TCP-Audiostream konnte nicht starten") from error
-        server.owner = self
-        self.http_server = server
-        self.playback_url = "http://127.0.0.1:{}/soloist.pcm".format(
-            server.server_address[1]
-        )
-        self._http_stop.clear()
-        self.http_thread = threading.Thread(
-            target=server.serve_forever,
-            name="soloist-audio-http",
-            daemon=True,
-        )
-        self.http_thread.start()
-
-    def _stream_http_audio(self, connection):
-        try:
-            connection.setsockopt(socket.SOL_SOCKET, socket.SO_SNDBUF, 65536)
-        except OSError:
-            pass
-        with self._http_condition:
-            self._rtp_stats["http_connections"] += 1
-            self._http_clients.add(connection)
-            self._http_queue.clear()
-            self._http_queued_bytes = 0
-        pending = bytearray()
-        try:
-            while not self._http_stop.is_set():
-                with self._http_condition:
-                    if not self._http_queue:
-                        self._http_condition.wait(0.5)
-                    while self._http_queue and len(pending) < 32768:
-                        payload = self._http_queue.popleft()
-                        self._http_queued_bytes -= len(payload)
-                        pending.extend(payload)
-                if pending:
-                    connection.sendall(pending)
-                    with self._rtp_lock:
-                        self._rtp_stats["http_bytes_sent"] += len(pending)
-                    pending.clear()
-        except (BrokenPipeError, ConnectionResetError, OSError):
-            pass
-        finally:
-            with self._http_condition:
-                self._rtp_stats["http_connections"] = max(
-                    0, self._rtp_stats["http_connections"] - 1
-                )
-                self._http_clients.discard(connection)
-
-    def _queue_pcm(self, payload):
-        if not payload:
-            return
-        with self._http_condition:
-            self._http_queue.append(payload)
-            self._http_queued_bytes += len(payload)
-            while self._http_queued_bytes > HTTP_QUEUE_LIMIT and self._http_queue:
-                discarded = self._http_queue.popleft()
-                self._http_queued_bytes -= len(discarded)
-                with self._rtp_lock:
-                    self._rtp_stats["http_dropped_bytes"] += len(discarded)
-            self._http_condition.notify_all()
->>>>>>> origin/main
 
     def _rtp_relay_loop(self):
         while not self._rtp_stop.is_set():
             try:
-<<<<<<< HEAD
                 packet, sender, ancillary, flags = self._receive_rtp_packet()
-=======
-                packet, sender = self._rtp_receiver.recvfrom(65535)
->>>>>>> origin/main
             except socket.timeout:
                 continue
             except OSError:
@@ -998,7 +841,6 @@ class PulseRtpAudio:
 
             if sender[0] != "127.0.0.1":
                 continue
-<<<<<<< HEAD
             metadata_truncated = bool(flags & getattr(socket, "MSG_CTRUNC", 0))
             if metadata_truncated:
                 drops, kernel_age_ms, invalid = None, None, 0
@@ -1006,8 +848,6 @@ class PulseRtpAudio:
                 drops, kernel_age_ms, invalid = _decode_udp_ancillary(
                     ancillary, self._udp_drop_type, self._udp_timestamp_type, time.time_ns()
                 )
-=======
->>>>>>> origin/main
             now = time.monotonic()
             parsed = self._rtp_header(packet)
             forward_pcm = False
@@ -1015,7 +855,6 @@ class PulseRtpAudio:
             with self._rtp_lock:
                 stats = self._rtp_stats
                 stats["received"] += 1
-<<<<<<< HEAD
                 stats["kernel_metadata_invalid"] += invalid
                 if metadata_truncated:
                     stats["kernel_metadata_truncated"] += 1
@@ -1032,11 +871,6 @@ class PulseRtpAudio:
                     0 if previous_packet_at is None else int((now - previous_packet_at) * 1000)
                 )
                 stats["max_receive_gap_ms"] = max(stats["max_receive_gap_ms"], arrival_gap_ms)
-=======
-                stats["bytes_received"] += len(packet)
-                previous_packet_at = stats.get("last_packet_at")
-                stats["last_packet_at"] = now
->>>>>>> origin/main
                 if previous_packet_at is not None and now - previous_packet_at > 2.0:
                     stats["last_sequence"] = None
                     stats["last_timestamp"] = None
@@ -1062,7 +896,6 @@ class PulseRtpAudio:
                         elif sequence_delta < 0x8000:
                             if sequence_delta > 1:
                                 stats["sequence_gaps"] += sequence_delta - 1
-<<<<<<< HEAD
                                 stats["last_loss_arrival_gap_ms"] = arrival_gap_ms
                                 stats["last_loss_sequence_delta"] = sequence_delta
                                 stats["last_loss_kernel_queue_age_ms"] = kernel_age_ms
@@ -1070,10 +903,6 @@ class PulseRtpAudio:
                                 timestamp_delta = (timestamp - previous_timestamp) & 0xFFFFFFFF
                                 if sequence_delta > 1:
                                     stats["last_loss_timestamp_delta"] = timestamp_delta
-=======
-                            if previous_timestamp is not None:
-                                timestamp_delta = (timestamp - previous_timestamp) & 0xFFFFFFFF
->>>>>>> origin/main
                                 expected_delta = (
                                     previous_payload_bytes // (CHANNELS * 2)
                                     if previous_payload_bytes is not None
@@ -1087,11 +916,7 @@ class PulseRtpAudio:
                                         and 0 < missing_frames <= RATE // 4
                                     ):
                                         gap_silence = b"\x00" * (
-<<<<<<< HEAD
                                             missing_frames * CHANNELS * TCP_SAMPLE_BYTES
-=======
-                                            missing_frames * CHANNELS * 2
->>>>>>> origin/main
                                         )
                                         stats["silence_filled_frames"] += missing_frames
                             stats["last_sequence"] = sequence
@@ -1113,7 +938,6 @@ class PulseRtpAudio:
                             if self._rtp_stats["zero_pcm_since"] is None:
                                 self._rtp_stats["zero_pcm_since"] = now
                     if gap_silence:
-<<<<<<< HEAD
                         self._queue_pcm(gap_silence, is_gap_fill=True)
                     # RTP L16 is big-endian; Matroska declares little-endian PCM.
                     # Change byte order only; preserve samples and channel order.
@@ -1121,10 +945,6 @@ class PulseRtpAudio:
                     little_endian[0::2] = payload[1::2]
                     little_endian[1::2] = payload[0::2]
                     self._queue_pcm(bytes(little_endian))
-=======
-                        self._queue_pcm(gap_silence)
-                    self._queue_pcm(payload)
->>>>>>> origin/main
                 else:
                     with self._rtp_lock:
                         self._rtp_stats["malformed"] += 1
@@ -1263,14 +1083,8 @@ class PulseRtpAudio:
         self.original_inputs = self._sink_input_routes()
         self._cleanup_stale_owned_sinks()
         self.port = self._free_rtp_port()
-        self.relay_port = self.port
         try:
-<<<<<<< HEAD
             self._start_transport()
-=======
-            self._start_http_server()
-            self._start_rtp_relay()
->>>>>>> origin/main
             self._load_module(
                 "module-null-sink",
                 "sink_name={}".format(self.sink_name),
@@ -1283,7 +1097,7 @@ class PulseRtpAudio:
                 "module-rtp-send",
                 "source={}.monitor".format(self.sink_name),
                 "destination_ip=127.0.0.1",
-                "port={}".format(self.relay_port),
+                "port={}".format(self.port),
                 "format=s16be",
                 "rate={}".format(RATE),
                 "channels={}".format(CHANNELS),
@@ -1308,17 +1122,10 @@ class PulseRtpAudio:
             self.cleanup()
             raise
         self.logger(
-<<<<<<< HEAD
             "PulseAudio-RTP zu lokalem direktem TCP-Matroska-PCM für Kodi eingerichtet "
             "({} Hz, UDP-Eingang Port {}, Quelle {}).".format(
                 RATE,
                 self.port,
-=======
-            "PulseAudio-RTP zu lokalem HTTP/TCP-L16 für Kodi eingerichtet "
-            "({} Hz, UDP-Eingang Port {}, Quelle {}).".format(
-                RATE,
-                self.relay_port,
->>>>>>> origin/main
                 self.playback_url,
             )
         )
@@ -1364,15 +1171,9 @@ class PulseRtpAudio:
         """Expose live input and TCP progress for a conservative player recovery."""
         with self._rtp_lock:
             last_packet_at = self._rtp_stats["last_packet_at"]
-<<<<<<< HEAD
             sent_bytes = self._rtp_stats["tcp_bytes_sent"]
             dropped_bytes = self._rtp_stats["tcp_dropped_bytes"]
             connections = self._rtp_stats["tcp_connections"]
-=======
-            sent_bytes = self._rtp_stats["http_bytes_sent"]
-            dropped_bytes = self._rtp_stats["http_dropped_bytes"]
-            connections = self._rtp_stats["http_connections"]
->>>>>>> origin/main
             last_nonzero_pcm_at = self._rtp_stats["last_nonzero_pcm_at"]
             zero_pcm_since = self._rtp_stats["zero_pcm_since"]
             pcm_nonzero_packets = self._rtp_stats["pcm_nonzero_packets"]
@@ -1546,13 +1347,8 @@ class PulseRtpAudio:
         )
         rtp = (
             "UDP_RTP_empfangen=+{received} Bytes=+{bytes_received} "
-<<<<<<< HEAD
             "TCP_an_Kodi_gesendet=+{tcp_bytes_sent} TCP_Verbindungen={tcp_connections} "
             "TCP_Puffer_verworfen=+{tcp_dropped_bytes} Lücken=+{sequence_gaps} "
-=======
-            "TCP_an_Kodi_gesendet=+{http_bytes_sent} HTTP_Verbindungen={http_connections} "
-            "TCP_Puffer_verworfen=+{http_dropped_bytes} Lücken=+{sequence_gaps} "
->>>>>>> origin/main
             "RTP_Neustarts=+{stream_resets} "
             "PCM_Nichtnullpakete=+{pcm_nonzero_packets} "
             "PCM_Nullpakete=+{pcm_zero_packets} "
@@ -1565,17 +1361,10 @@ class PulseRtpAudio:
         ).format(
             received=stats["received"] - previous["received"],
             bytes_received=stats["bytes_received"] - previous["bytes_received"],
-<<<<<<< HEAD
             tcp_bytes_sent=stats["tcp_bytes_sent"] - previous["tcp_bytes_sent"],
             tcp_connections=stats["tcp_connections"],
             tcp_dropped_bytes=(
                 stats["tcp_dropped_bytes"] - previous["tcp_dropped_bytes"]
-=======
-            http_bytes_sent=stats["http_bytes_sent"] - previous["http_bytes_sent"],
-            http_connections=stats["http_connections"],
-            http_dropped_bytes=(
-                stats["http_dropped_bytes"] - previous["http_dropped_bytes"]
->>>>>>> origin/main
             ),
             sequence_gaps=stats["sequence_gaps"] - previous["sequence_gaps"],
             stream_resets=stats["stream_resets"] - previous["stream_resets"],
@@ -1660,7 +1449,6 @@ class PulseRtpAudio:
             # At most four pactl calls can each consume their five-second
             # subprocess timeout, including the fallback resume attempt.
             recovery_thread.join(timeout=26.0)
-<<<<<<< HEAD
         transport_error = None
         try:
             self._stop_transport()
@@ -1668,31 +1456,6 @@ class PulseRtpAudio:
             transport_error = error
             self.logger("Audiotransport konnte nicht vollständig beendet werden ({}).".format(
                 type(error).__name__))
-=======
-        self._http_stop.set()
-        with self._http_condition:
-            self._http_condition.notify_all()
-            http_clients = list(self._http_clients)
-        for client in http_clients:
-            try:
-                client.shutdown(socket.SHUT_RDWR)
-            except OSError:
-                pass
-            try:
-                client.close()
-            except OSError:
-                pass
-        if self.http_server is not None:
-            try:
-                self.http_server.shutdown()
-            except Exception:
-                pass
-            self.http_server.server_close()
-            self.http_server = None
-        if self.http_thread is not None and self.http_thread.is_alive():
-            self.http_thread.join(timeout=1.0)
-        self.http_thread = None
->>>>>>> origin/main
         if self.default_sink:
             try:
                 current_sink = self._pactl("get-default-sink")
@@ -1708,32 +1471,12 @@ class PulseRtpAudio:
             except AudioSetupError:
                 self.logger("Ein vom Add-on angelegtes PulseAudio-Modul blieb geladen")
         self.module_ids = []
-        self._rtp_stop.set()
-        for rtp_socket in (self._rtp_receiver, self._rtp_forwarder):
-            if rtp_socket is not None:
-                try:
-                    rtp_socket.close()
-                except OSError:
-                    pass
-        if self._rtp_thread is not None and self._rtp_thread.is_alive():
-            self._rtp_thread.join(timeout=1.0)
-        self._rtp_receiver = None
-        self._rtp_forwarder = None
-        self._rtp_thread = None
         self.original_inputs = {}
         self.playback_url = None
-<<<<<<< HEAD
         with self._tcp_condition:
             self._tcp_client_queues.clear()
             self._tcp_clients.clear()
-=======
-        with self._http_condition:
-            self._http_queue.clear()
-            self._http_queued_bytes = 0
-            self._http_clients.clear()
->>>>>>> origin/main
         self.port = None
-        self.relay_port = None
         self.default_sink = None
         if transport_error is not None:
             raise AudioSetupError("Audioende konnte nicht bestätigt werden") from transport_error
@@ -1798,12 +1541,8 @@ def playback_snapshot(event, previous=None):
     return state
 
 
-<<<<<<< HEAD
 def kodi_music_item(event, playback_url, list_item_factory, artist_mbids_by_uri=None,
                     diagnostic_logger=None):
-=======
-def kodi_music_item(event, playback_url, list_item_factory, artist_mbids_by_uri=None):
->>>>>>> origin/main
     """Map Soloist entity metadata to a Kodi music ListItem."""
     if not isinstance(event, dict):
         return None
@@ -1859,7 +1598,6 @@ def kodi_music_item(event, playback_url, list_item_factory, artist_mbids_by_uri=
         for rating in content_ratings[:8]
         if _clean_text(rating, 64)
     ]
-<<<<<<< HEAD
     build_started = time.monotonic()
     # This is a private metadata/resolve item, never an item owned by a GUI
     # control. Kodi propagates offscreen to InfoTagMusic and avoids GUI locks.
@@ -1920,49 +1658,6 @@ def kodi_music_item(event, playback_url, list_item_factory, artist_mbids_by_uri=
             diagnostic_logger("Kodi-Metadatenaufbau: {:.1f}ms, Offscreen=true, abgeschlossen={}.".format(
                 (time.monotonic() - build_started) * 1000, build_completed
             ))
-=======
-    list_item = list_item_factory(label=title, path=playback_url)
-    info_tag = list_item.getMusicInfoTag()
-    info_tag.setTitle(title)
-    info_tag.setArtist(" / ".join(artists))
-    info_tag.setAlbum(album)
-    info_tag.setAlbumArtist(" / ".join(album_artists))
-    info_tag.setComment(", ".join(content_ratings))
-    info_tag.setMediaType("song")
-    artist_mbids_by_uri = artist_mbids_by_uri or {}
-    artist_mbids = []
-    # Kodi aligns artist IDs by position, so omit them until every artist is known.
-    if len(artist_entries) == len(artists):
-        for artist in artist_entries:
-            mbid = artist_mbids_by_uri.get(artist["uri"])
-            if not isinstance(mbid, str) or not mbid:
-                artist_mbids = []
-                break
-            artist_mbids.append(mbid)
-    if len(artist_mbids) == len(artists) and artist_mbids:
-        info_tag.setMusicBrainzArtistID(artist_mbids)
-    visual_identity = decorations.get("visual_identity") or {}
-    if not isinstance(visual_identity, dict):
-        visual_identity = {}
-    covers = visual_identity.get("cover") or []
-    if not isinstance(covers, list):
-        covers = []
-    size_rank = {"small": 0, "default": 1, "large": 2, "xlarge": 3}
-    selected_cover = None
-    selected_rank = -1
-    for cover in covers[:32]:
-        if not isinstance(cover, dict):
-            continue
-        url = cover.get("url", "")
-        if _is_spotify_cover(url):
-            rank = size_rank.get(str(cover.get("size", "")).lower(), -1)
-            if selected_cover is None or rank > selected_rank:
-                selected_cover = url
-                selected_rank = rank
-    if selected_cover:
-        list_item.setArt({"thumb": selected_cover, "icon": selected_cover})
-    return list_item
->>>>>>> origin/main
 
 
 def _creator_names(decorations):
