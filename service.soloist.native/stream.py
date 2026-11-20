@@ -4,6 +4,8 @@ import json
 import hashlib
 import re
 import sys
+import time
+import uuid
 from urllib.parse import parse_qs, urlsplit
 
 import xbmc
@@ -13,21 +15,67 @@ import xbmcplugin
 
 from audio import kodi_music_item
 from menu import show_menu
+from queue_bridge import (
+    MAX_PAYLOAD_BYTES, PREFIX, REQUEST_PROPERTY, RESOLVE_TIMEOUT,
+    TOKEN_PATTERN, result_key,
+)
+
+
+def _queue_data(parameters, window):
+    """Wait only for our service; never make a Kodi RPC from this resolver."""
+    if set(parameters) != {"queue", "session"}:
+        raise ValueError("Invalid queue parameters")
+    if any(len(values) != 1 or not TOKEN_PATTERN.fullmatch(values[0])
+           for values in parameters.values()):
+        raise ValueError("Invalid queue token")
+    token, session = parameters["queue"][0], parameters["session"][0]
+    if window.getProperty(PREFIX + token) != session:
+        raise ValueError("Queue entry revoked")
+    if window.getProperty(REQUEST_PROPERTY):
+        raise ValueError("Queue navigation already pending")
+    operation = uuid.uuid4().hex
+    request = json.dumps({"operation": operation, "entry": token, "session": session})
+    key = result_key(operation)
+    monitor = xbmc.Monitor()
+    window.setProperty(REQUEST_PROPERTY, request)
+    try:
+        deadline = time.monotonic() + RESOLVE_TIMEOUT
+        while time.monotonic() < deadline:
+            raw = window.getProperty(key)
+            if raw:
+                if len(raw.encode("utf-8")) > MAX_PAYLOAD_BYTES:
+                    raise ValueError("Queue result too large")
+                data = json.loads(raw)
+                if not isinstance(data, dict) or data.pop("ok", False) is not True:
+                    raise ValueError("Queue target not confirmed")
+                return data
+            if monitor.waitForAbort(0.05):
+                raise ValueError("Kodi shutdown during queue resolution")
+        raise ValueError("Queue resolution timed out")
+    finally:
+        window.clearProperty(key)
+        if window.getProperty(REQUEST_PROPERTY) == request:
+            window.clearProperty(REQUEST_PROPERTY)
 
 
 def resolve(handle, query):
-    request = parse_qs(query.lstrip("?")).get("request", [""])[0]
-    if not re.fullmatch(r"[0-9a-f]{32}", request):
-        xbmcplugin.setResolvedUrl(handle, False, xbmcgui.ListItem())
-        return
     window = xbmcgui.Window(10000)
-    key = "service.soloist.native.stream." + request
-    raw = window.getProperty(key)
-    window.clearProperty(key)
+    key = None
     try:
-        if not raw or len(raw.encode("utf-8")) > 262144:
-            raise ValueError("Missing or oversized request")
-        data = json.loads(raw)
+        parameters = parse_qs(query.lstrip("?"), keep_blank_values=True)
+        if "queue" in parameters:
+            data = _queue_data(parameters, window)
+        else:
+            request = parameters.get("request", [""])[0]
+            if (set(parameters) != {"request"} or len(parameters["request"]) != 1
+                    or not re.fullmatch(r"[0-9a-f]{32}", request)):
+                raise ValueError("Invalid request token")
+            key = "service.soloist.native.stream." + request
+            raw = window.getProperty(key)
+            window.clearProperty(key)
+            if not raw or len(raw.encode("utf-8")) > MAX_PAYLOAD_BYTES:
+                raise ValueError("Missing or oversized request")
+            data = json.loads(raw)
         if (not isinstance(data, dict) or set(data) - {"url", "item", "artist_mbids"}
                 or not isinstance(data.get("item"), dict)):
             raise ValueError("Invalid request schema")
@@ -59,10 +107,12 @@ def resolve(handle, query):
             [data["item"], data.get("artist_mbids") or {}],
             sort_keys=True, separators=(",", ":"),
         ).encode("utf-8")).hexdigest()
-        window.setProperty(key + ".ready", revision)
+        if key:
+            window.setProperty(key + ".ready", revision)
         xbmcplugin.setResolvedUrl(handle, True, item)
     except (KeyError, TypeError, ValueError, RuntimeError) as error:
-        window.clearProperty(key + ".ready")
+        if key:
+            window.clearProperty(key + ".ready")
         xbmc.log("[service.soloist.native] Streamauflösung fehlgeschlagen ({}).".format(
             type(error).__name__), xbmc.LOGERROR)
         xbmcplugin.setResolvedUrl(handle, False, xbmcgui.ListItem())

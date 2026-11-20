@@ -2,6 +2,8 @@
 
 ## Aktueller Stand
 
+- Lokal vorbereitet: 0.3.49 mit begrenzter nativer Vor-/Zurück-Kopplung an Soloists Queue. 20 Queue-, 3 Resolver- und 54 Runtime-/Lifecycle-Tests nach ausdrücklicher Nutzerfreigabe bestanden; keine vollständige Projektsuite und keine CoreELEC-Abnahme. Isolierter Arbeitsbranch wegen gleichzeitigem Nutzer-Merge; Hauptordner nicht überschrieben. Merge und Push bleiben beim Nutzer. Native Songzeit unverändert offen; öffentlich weiterhin 0.3.48. Details und Grenzen am Ende des Etappe-4/5-Dokuments.
+
 - Ziel: privates Kodi-Service-Add-on für Spotify Soloist; primäres Ziel ist Odroid N2+ mit CoreELEC 22 / Kodi 22. Android ist ausgeschlossen.
 - Verbindliche Grenzen: kein Docker, keine Systemänderungen, Installation und Bedienung über Kodi. Soloist-Binary, Schlüssel und Sitzung werden nicht ins Git-Repository aufgenommen.
 - Etappe 2: auf CoreELEC/Kodi installiert; Service-Start und Kodi-Shutdown sind im Kodi-Log bestätigt. Menü und Einstellungen wurden vom Nutzer geöffnet. Die Startbenachrichtigung blieb unbestätigt; ihr Standard ist aus.

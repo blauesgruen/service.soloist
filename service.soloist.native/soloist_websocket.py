@@ -32,6 +32,7 @@ class SoloistWebSocket:
         self._diagnostic_lock = threading.Lock()
         self._connected_since = None
         self._connection_count = 0
+        self._event_loss_count = 0
         self._last_received_at = None
         self._last_received_type = None
         self._last_command_queued_at = None
@@ -82,6 +83,11 @@ class SoloistWebSocket:
 
     def is_connected(self):
         return self.connection_ready.is_set()
+
+    def control_generation(self):
+        """Invalidate queue selections after reconnect or an overflowing event queue."""
+        with self._diagnostic_lock:
+            return self._connection_count, self._event_loss_count
 
     def wait_until_connected(self, timeout):
         return self.connection_ready.wait(max(0.0, float(timeout)))
@@ -350,6 +356,8 @@ class SoloistWebSocket:
         try:
             self.events.put_nowait(event)
         except queue.Full:
+            with self._diagnostic_lock:
+                self._event_loss_count += 1
             try:
                 dropped = self.events.get_nowait()
             except queue.Empty:

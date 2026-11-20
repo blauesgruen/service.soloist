@@ -68,6 +68,12 @@ class ListItem:
     def setPath(self, path):
         self.path = path
 
+    def getPath(self):
+        return self.path
+
+    def setLabel(self, label):
+        self.label = label
+
     def setProperty(self, key, value):
         self.properties[key] = value
 
@@ -102,3 +108,6 @@ class MusicInfoTag:
 
     def setMediaType(self, value):
         self.values["mediatype"] = value
+
+    def setMusicBrainzArtistID(self, values):
+        self.values["musicbrainzartistid"] = values

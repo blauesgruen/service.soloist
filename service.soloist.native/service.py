@@ -23,6 +23,7 @@ from audio import creator_artists
 from musicbrainz import MusicBrainzResolver
 from soloist_process import SoloistProcess
 from soloist_websocket import SoloistWebSocket
+from queue_bridge import SoloistQueueBridge
 
 
 ADDON_ID = "service.soloist.native"
@@ -216,6 +217,9 @@ def _playback_attempted(event, state, previous_status, previous_active):
 def _flush_pending_info_tag(player_state):
     """Apply the latest tag only to the AV-confirmed stream, with bounded retries."""
     item = player_state.get("pending_info_tag")
+    queue_bridge = player_state.get("queue_bridge")
+    if queue_bridge and queue_bridge.busy():
+        return
     if item is None or not player_state.get("owned") or not player_state.get("av_ready"):
         return
     attempts = player_state.get("info_tag_attempts", 0)
@@ -632,6 +636,9 @@ def _diagnostic_track_label(item):
 
 def _log_audio_flow_diagnostic(audio, player_state, websocket):
     """Check recovery conditions and optionally log the detailed audio path."""
+    queue_bridge = player_state.get("queue_bridge")
+    if queue_bridge and queue_bridge.busy():
+        return
     enabled = player_state.get("debug_logging_enabled")
     debug_enabled = bool(callable(enabled) and enabled())
     playback = player_state.get("playback", {})
@@ -1052,6 +1059,13 @@ class SoloistKodiPlayer(xbmc.Player):
 
     def onPlayBackEnded(self):
         self._log_callback("ended")
+        queue_bridge = self.player_state.get("queue_bridge")
+        if queue_bridge:
+            queue_bridge.callback("ended", self._handle_stream_end)
+            return
+        self._handle_stream_end()
+
+    def _handle_stream_end(self):
         if (
             self.player_state.get("paused_stream_detached")
             and self.player_state.get("pause_stop_expected")
@@ -1082,6 +1096,9 @@ class SoloistKodiPlayer(xbmc.Player):
 
     def onPlayBackError(self):
         self._log_callback("error")
+        queue_bridge = self.player_state.get("queue_bridge")
+        if queue_bridge:
+            queue_bridge.callback("cancel", "Kodi-Playerfehler")
         if (
             self.player_state.get("paused_stream_detached")
             and self.player_state.get("pause_stop_expected")
@@ -1204,6 +1221,9 @@ class SoloistKodiPlayer(xbmc.Player):
         if key:
             xbmcgui.Window(WINDOW_ID).clearProperty(key)
             xbmcgui.Window(WINDOW_ID).clearProperty(key + ".ready")
+        queue_bridge = self.player_state.get("queue_bridge")
+        if queue_bridge:
+            queue_bridge.callback("av_started", current_file)
         _flush_pending_info_tag(self.player_state)
 
     def _user_action(self, callback_name, command, **fields):
@@ -1229,18 +1249,27 @@ class SoloistKodiPlayer(xbmc.Player):
         return False
 
     def onPlayBackPaused(self):
+        queue_bridge = self.player_state.get("queue_bridge")
+        if queue_bridge:
+            queue_bridge.callback("cancel", "Kodi-Pause")
         if self.player_state.get("owned"):
             self.player_state["kodi_paused"] = True
         self._log_callback("paused")
         self._user_action("pause", "pause")
 
     def onPlayBackResumed(self):
+        queue_bridge = self.player_state.get("queue_bridge")
+        if queue_bridge:
+            queue_bridge.callback("cancel", "Kodi-Fortsetzen während Übergabe")
         if self.player_state.get("owned"):
             self.player_state["kodi_paused"] = False
         self._log_callback("resumed")
         self._user_action("resume", "play")
 
     def onPlayBackStopped(self):
+        queue_bridge = self.player_state.get("queue_bridge")
+        if queue_bridge:
+            queue_bridge.callback("cancel", "Kodi-Stopp")
         self.player_state["kodi_paused"] = False
         self._log_callback("stopped")
         if (
@@ -1267,6 +1296,9 @@ class SoloistKodiPlayer(xbmc.Player):
         self._log_callback(
             "seek", "Streamziel={}ms Offset={}ms".format(time, seek_offset)
         )
+        queue_bridge = self.player_state.get("queue_bridge")
+        if queue_bridge and queue_bridge.busy():
+            return
         if not self.player_state["owned"] or not self.player_state.get("av_ready"):
             return
         expected_source = self.player_state.get("playback_url")
@@ -1569,6 +1601,9 @@ def _start_soloist(addon, data_path, process, audio, websocket, allow_download=F
 def _handle_command(command, addon, data_path, process, window, audio, websocket, player_state):
     request_id = command.get("request_id")
     action = command.get("action")
+    queue_bridge = player_state.get("queue_bridge")
+    if queue_bridge and action in ("stop", "prepare_update"):
+        queue_bridge.close()
     if action == "stop":
         audio.close_tcp_clients("Soloist-Stopp über Add-on-Menü")
         code = process.stop()
@@ -1606,6 +1641,13 @@ def _handle_command(command, addon, data_path, process, window, audio, websocket
         _result(window, request_id, code)
         return
     if action == "control":
+        if queue_bridge and queue_bridge.busy():
+            if (command.get("control") == "toggle"
+                    and player_state.get("playback", {}).get("status") in ("playing", "buffering")):
+                queue_bridge.cancel("Pause über Add-on-Menü")
+            else:
+                _result(window, request_id, "command_failed")
+                return
         code = _control_request(
             websocket,
             process,
@@ -1764,6 +1806,9 @@ def _handle_playback_event(
         )
     player_state["playback"] = playback_snapshot(event, player_state["playback"])
     state = player_state["playback"]
+    queue_bridge = player_state.get("queue_bridge")
+    if queue_bridge and queue_bridge.handle_event(event):
+        return
     previous_status = player_state["last_status"]
     previous_active = player_state.get("last_active")
     position = state.get("position")
@@ -2078,6 +2123,14 @@ def run_service():
     player_state["debug_log"] = lambda message: _debug_log(
         addon, message, process.api_key
     )
+    queue_bridge = SoloistQueueBridge(
+        websocket, player_state, player_state["debug_log"],
+        lambda: xbmcgui.Dialog().notification(
+            addon.getLocalizedString(32000), addon.getLocalizedString(32060),
+            xbmcgui.NOTIFICATION_INFO, 4000, False),
+        lambda item: _artist_mbids_for_item(musicbrainz_resolver, item),
+    )
+    player_state["queue_bridge"] = queue_bridge
     _safe_log("Kodi-Service gestartet; Soloist-Autostart wartet kurz.")
 
     try:
@@ -2114,6 +2167,12 @@ def run_service():
             }.get(startup_result, 32024), xbmcgui.NOTIFICATION_ERROR)
             _safe_log("Automatischer Soloist-Start nicht möglich: {}".format(startup_result))
         while not monitor.waitForAbort(0.25):
+            try:
+                queue_bridge.poll_request(accept=False)
+            except (RuntimeError, ValueError, TypeError, KeyError, IndexError) as error:
+                queue_bridge.cancel("Anfragefehler", notify=True)
+                _player_debug_log(player_state, "Native Queue: Anfragefehler {}.".format(
+                    type(error).__name__))
             try:
                 audio.check_health()
             except AudioSetupError as error:
@@ -2263,12 +2322,19 @@ def run_service():
                         "Soloist-Ereignis ignoriert ({})".format(type(error).__name__),
                         level=xbmc.LOGERROR,
                     )
+            try:
+                queue_bridge.poll_request()
+            except (RuntimeError, ValueError, TypeError, KeyError, IndexError) as error:
+                queue_bridge.cancel("Queue-Prüfung fehlgeschlagen", notify=True)
+                _player_debug_log(player_state, "Native Queue: Prüfungsfehler {}.".format(
+                    type(error).__name__))
             _expire_playback_command_confirmations(player_state)
             try:
-                _resume_detached_stream(audio, player_state, musicbrainz_resolver)
-                _reattach_after_kodi_error(
-                    audio, player_state, websocket, musicbrainz_resolver
-                )
+                if not queue_bridge.busy():
+                    _resume_detached_stream(audio, player_state, musicbrainz_resolver)
+                    _reattach_after_kodi_error(
+                        audio, player_state, websocket, musicbrainz_resolver
+                    )
             except Exception as error:
                 player_state["kodi_error_reconnect_requested_at"] = None
                 player_state["owned"] = False
@@ -2279,7 +2345,7 @@ def run_service():
                     ),
                     level=xbmc.LOGERROR,
                 )
-            while True:
+            while not queue_bridge.busy():
                 result = musicbrainz_resolver.get_result()
                 if result is None:
                     break
@@ -2298,6 +2364,10 @@ def run_service():
                         level=xbmc.LOGERROR,
                     )
             try:
+                queue_bridge.sync()
+            except Exception as error:
+                queue_bridge.disable("Kodi-Playlistfehler {}".format(type(error).__name__))
+            try:
                 _flush_pending_info_tag(player_state)
                 _log_audio_flow_diagnostic(audio, player_state, websocket)
             except Exception as error:
@@ -2308,6 +2378,7 @@ def run_service():
                     ),
                 )
     finally:
+        queue_bridge.close()
         key = player_state.pop("stream_request_key", None)
         if key:
             window.clearProperty(key)

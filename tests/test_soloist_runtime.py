@@ -54,6 +54,7 @@ from service import (
     _flush_pending_info_tag,
 )
 import xbmc
+import xbmcgui
 
 
 def make_elf(machine=183):
