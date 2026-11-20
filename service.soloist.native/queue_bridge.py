@@ -457,6 +457,8 @@ class SoloistQueueBridge:
         if "?queue=" in path:
             slot.setProperty("ForceResolvePlugin", "true")
         slot.setProperty("IsPlayable", "true")
+        slot.setProperty("inputstream", "inputstream.ffmpegdirect")
+        slot.setProperty("inputstream-player", "videodefaultplayer")
 
     def _new_entry(self, direction, target, current_uri):
         token = uuid.uuid4().hex

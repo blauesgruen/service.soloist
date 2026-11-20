@@ -127,6 +127,8 @@ class NativeQueueTests(unittest.TestCase):
             self.sync()
         self.assertEqual(3, self.playlist.size())
         self.assertEqual(1, self.playlist.position)
+        self.assertTrue(all(item.properties.get('inputstream-player') == 'videodefaultplayer'
+                            for item in self.playlist.items))
 
     def request_neighbor(self, direction='next'):
         self.install_neighbors()
