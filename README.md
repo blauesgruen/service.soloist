@@ -4,7 +4,7 @@ Privates Projekt für ein Kodi-Service-Add-on, das Spotify Soloist nativ betreib
 
 ## Projektstand
 
-0.3.52 ist veröffentlicht. Die erste Hörprobe meldet keinen Abbruch und etwas bessere Sprünge, aber instabile Titelinfos. Der lokale Kandidat 0.3.53 korrigiert Soloist-Startüberwachung bei fremden Kodi-Medien und Metadatenupdates vor Übernahme des neuen Playlistpfads. 139 gezielte Tests bestehen; noch nicht veröffentlicht oder am Ziel abgenommen.
+0.3.52 ist veröffentlicht. Die erste Hörprobe meldet keinen Abbruch und etwas bessere Sprünge, aber instabile Titelinfos. 0.3.53 ist veröffentlicht und korrigiert Soloist-Startüberwachung bei fremden Kodi-Medien und Metadatenupdates vor Übernahme des neuen Playlistpfads. 139 gezielte Tests bestehen; die Wirkung auf dem Zielgerät ist noch zu prüfen.
 
 0.3.52 trennt die native Kodi-Auswahl von Soloists tatsächlicher Titelbestätigung und Kodis AV-Start. Der Resolver liefert sofort echte aktuelle Metadaten; bis zu 20 Folgeaktionen werden seriell gegen frischen Soloist-Status geprüft. Bis zu zehn echte Nachbarn je Seite ersetzen die Dreierliste, frühzeitige Playlist-Swaps entfallen. 131 gezielte Tests bestehen; eine CoreELEC-Stabilitätsabnahme steht aus. Native Titeltasten öffnen weiterhin den Stream neu, zusammengefasste unidentifizierbare Callback-Folgen werden gemeldet. Native Songzeiten bleiben offen.
 

@@ -2,6 +2,8 @@
 
 ## Aktueller Stand
 
+- 0.3.53 nach erneut bestätigtem Dienststopp veröffentlicht (BG 60eca1098), tatsächlicher Kodi-Pages-Feed samt ZIP/Prüfsummen bestätigt. 139 gezielte Tests bestanden; Zielprüfung für Film-Meldung und Titelinfos offen. Frühere Kandidatenangaben sind historisch.
+
 - 0.3.53 lokal korrigiert: kein Soloist-Watchdog bei fremdem Film/Radio; Metadaten warten auf die tatsächliche Queue-Adoption nach AV, überholte GUI-Updates gelten nicht als übernommen. 139 gezielte Tests bestanden. CoreELEC-Abnahme und neue Dienststoppbestätigung vor Veröffentlichung offen. Details am Ende.
 
 - 0.3.52 veröffentlicht und tatsächlicher Kodi-Feed geprüft. Nutzer: bisher kein Abbruch, Skip etwas besser, Titelinfos instabil; zusätzliche falsche Soloist-Meldung beim Filmstart bestätigt. Folgekorrektur offen, kein weiterer Release freigegeben: nach neuem Abspielversuch ist erneut Dienststopp nötig.
@@ -1196,3 +1198,12 @@ Ergänzung zu 0.3.53: In der produktiven Queue-Integration schreibt nur noch der
 Lokaler Implementierungscommit 9ae2dfb auf codex/source-ownership-0.3.53. Paket build/service.soloist.native-0.3.53.zip ist fertig: 2795943 Bytes, 18 Dateien, SHA256 3eb2b9db1723f421cf7c0cb38da50b64c4e08bdd92bc6129dfbe98e116543295. Manifest/AST/CRC/Stammordner/Artwork und Bytegleichheit aller ZIP-Dateien zum lokalen Quellstand geprüft. Audio-/Worker-/Pulse- und WebSocket-Dateien sind gegenüber 0.3.52 bytegleich. 139 gezielte Tests bestanden, keine vollständige Projektsuite und keine 0.3.53-CoreELEC-Abnahme.
 
 Die neue Dienststoppfrage wurde nach Fertigstellung des Pakets gestellt. Bis zur Antwort bleibt der Feed auf 0.3.52. Bei ausdrücklicher neuer Bestätigung vorhandenes Paket ohne Neubau über GitHub MCP veröffentlichen, genaue aktuelle Parent-Ref vorher lesen/expected_sha verwenden, öffentliche 0.3.52-ZIP/Sidecar entfernen und tatsächlichen Kodi-Pages-Feed samt ZIP prüfen. Source nicht pushen oder mergen. Keine bloße Zeitüberschreitung als Zustimmung behandeln.
+
+
+### Veröffentlichung 0.3.53 – erneuter Dienststopp bestätigt
+
+Auf neue ausdrückliche Bestätigung „Soloist ist gestoppt“ veröffentlicht. BG-Commit 60eca1098fa9ca92448603a53640ac8c36701256, Parent 70b430bb7e77f5f178fefd29e06c1e27e319b5ca, Tree a20dca41937a093e963e312eb44910e8653445ee. main mit expected_sha und force=false aktualisiert. Das bereits fertige Paket ohne Neubau verwendet: 2795943 Bytes, 18 Dateien, SHA256 3eb2b9db1723f421cf7c0cb38da50b64c4e08bdd92bc6129dfbe98e116543295. Feed-MD5 1ff9afd7869811f224fa204f84247a22.
+
+GitHub-Commit sowie anschließend tatsächlicher Kodi-Pages-Feed geprüft: Version 0.3.53, Paketpfad/Größe, XML/gzip/MD5 und ZIP-Bytegleichheit/SHA-Sidecar bestätigt. Öffentliche 0.3.52-ZIP/Sidecar entfernt; Artwork und andere Add-ons erhalten, lokale Vorgänger bleiben für Rollback. Kein Source-Push oder Merge; Implementierungscommit 9ae2dfb bleibt lokal auf codex/source-ownership-0.3.53. Update über Kodi verfügbar.
+
+139 gezielte Tests waren bereits bestanden; bei Veröffentlichung nicht erneut ausgeführt. Paketintegrität erneut geprüft. Keine CoreELEC-Abnahme von 0.3.53: Film-/Radiostart ohne Soloist-Meldung, aktuelle Titelinfos bei schnellen Sprüngen, Pause/Fortsetzen und Rückkehr aus fremden Medien sind die nächsten Zielprüfungen. Native Songzeiten und die Kodi-Neuöffnung pro nativer Titelauswahl bleiben offen.
