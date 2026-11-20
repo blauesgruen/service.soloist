@@ -2,6 +2,8 @@
 
 ## Aktueller Stand
 
+- 0.3.52 veröffentlicht und tatsächlicher Kodi-Feed geprüft. Nutzer: bisher kein Abbruch, Skip etwas besser, Titelinfos instabil; zusätzliche falsche Soloist-Meldung beim Filmstart bestätigt. Folgekorrektur offen, kein weiterer Release freigegeben: nach neuem Abspielversuch ist erneut Dienststopp nötig.
+
 - 0.3.52 lokal umgesetzt: sofortige echte Resolvermetadaten, serielle begrenzte Steuerfolge unabhängig vom AV-Start, bis 21 echte Queue-Einträge ohne Swap. 131 gezielte Tests bestanden. Noch keine CoreELEC-Abnahme und vor Veröffentlichung noch kein Kodi-Update. Dienststopp aktuell bestätigt; Einzelheiten am Dokumentende.
 
 - Zielprüfung 0.3.51 NICHT bestanden: schnelle Kodi-Folgeauswahl und Previous unzuverlässig, unbeabsichtigter Abbruch mit Queue-RuntimeError und anschließendem Demuxerfehler um 16:29:52. Auswertung und nächster Korrekturauftrag am Dokumentende. Nutzer bestätigt Dienst beendet. Keine neue ZIP veröffentlicht.
@@ -1160,3 +1162,12 @@ Prüfung im ausdrücklich erlaubten Umfang: 49 bestehende Queue-, 16 zusätzlich
 Nächste CoreELEC-Abnahme: Start, mehrere schnelle Next/Previous einschließlich zweitem Previous direkt nach aktuellem Neustart, korrekter aktueller/nächster Titel, natürlicher Titelwechsel sowie echte Pause und Stopp. Hören und Log gemeinsam beurteilen; keine behauptete Demuxer-/Latenz- oder Stabilitätsfreigabe vor diesem Lauf. Source-Übernahme/Merge/Push bleiben beim Nutzer unter Windows; lokal eigener Branch codex/native-control-0.3.52.
 
 Referenz erneut geprüft: https://forum.libreelec.tv/thread/30640-soloist-for-kodi-spotify-connect-on-libreelec-via-spotify-s-official-soloist-cli/ und https://github.com/willheisenberg/kodi-soloist/blob/8d292e953486b3e2971a95a31c5018f10cbc0cf8/service.soloist/resources/lib/player.py . Referenz verwendet direkten RTP/SDP-Player, Metadatenupdates und Pause/Resume/Stop-Callbacks, enthält im geprüften Player keinen Next/Previous-Dispatch und keine Positionssynchronisation; gesetzte Dauer ist kein Nachweis einer synchronen Songuhr. Kodi-Quellcode CPlayListPlayer::Swap vertauscht nur Einträge/Index, kein Beleg für direkten CloseFile. PlayNext am Listenende beendet dagegen die Playlist; dieser Vertrag begründet das größere echte Fenster.
+
+
+### Veröffentlichung 0.3.52 und erste Zielrückmeldung
+
+BG-Commit 70b430bb7e77f5f178fefd29e06c1e27e319b5ca, Parent b0251eaedd5e25536d04fcf53cf4c12e9d1fa1c7, Tree 665efe15acdf1f5d887a45d4f9bc41aab4624d9c. main mit expected_sha und force=false aktualisiert. Bestehendes geprüftes Paket ohne weiteren Neubau: 2795526 Bytes, 18 Dateien, SHA256 e9406b77dc60b6746a76dd86546b3fa57bb23c5781d7ee371c7427565aa0ed34; Feed-MD5 33269148ebeded728477a46215f975c3. GitHub und anschließend tatsächlicher Kodi-Pages-Feed mit Version/Pfad/Größe/XML/gzip/MD5/ZIP-Bytegleichheit/SHA bestätigt. Öffentliche 0.3.51-ZIP/Sidecar entfernt, Artwork und alle anderen Add-ons erhalten; lokale Vorgänger bleiben. Lokaler Source-Commit d8d3314, Branch codex/native-control-0.3.52; kein Source-Push/Merge.
+
+Nutzer hat 0.3.52 inzwischen getestet: bisher kein unbeabsichtigter Abbruch, Skip etwas verbessert, aber nicht flüssig und Titelinformationen beim Springen instabil. Zusätzlich Soloist-Meldung beim Filmstart. Aktuelles Log ab 19:19 enthält installierte 0.3.52 und Filmstart 19:44:01.384 (fremde Quelle), AV19:44:04.896 ebenfalls fremd, 19:44:11.501 unnötige Soloist-Recovery-Anfrage und 19:44:12.002 deren Verwerfen mangels aktiver Soloist-Wiedergabe. Ursache im Code: Started-Callback setzt unabhängig vom Playerbesitz reader_deadline; fremdes AV räumt sie nicht auf. Eigene Kontrolle darf für fremde Medien keine Deadline, Fehlermeldung oder Recovery anlegen.
+
+Neue Wiedergabe und Filmstart heben die frühere Dienststoppbestätigung für weitere Feed-Updates auf. 0.3.52 bleibt veröffentlicht; Folgekorrektur erst konkret vorbereiten, dann erneut aktuellen Dienststopp bestätigen lassen. Die instabile Titelanzeige bleibt getrennt zu analysieren. Keine Stabilitätsfreigabe.

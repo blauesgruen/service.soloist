@@ -215,3 +215,12 @@ GitHub-Commit und tatsächlicher Kodi-Pages-Feed online geprüft: Version 0.3.51
 ### Kandidat 0.3.52 – aktueller Dienststopp bestätigt
 
 Queue-Steuerung und Playerstart entkoppelt; bis 21 echte Einträge ohne Swap, höchstens 20 Folgeaktionen seriell, keine Änderung am Audiotransport. 131 gezielte Tests bestanden; keine vollständige Projektsuite, keine CoreELEC-Abnahme. Nutzer hat auf „Weiter“ erneut ausdrücklich bestätigt: Dienst ist gestoppt. Einmal bauen, Paket validieren, lokal committen und über den dokumentierten GitHub-MCP-Weg freigeben; Quelle nicht pushen/mergen. Vorversion nur öffentlich aus dem Feed entfernen, lokal für Rollback behalten. Veröffentlichung erst nach bestätigtem GitHub-Ref-Update und tatsächlicher Pages-Prüfung behaupten.
+
+
+### Veröffentlichung 0.3.52 und erste Zielrückmeldung
+
+BG-Commit 70b430bb7e77f5f178fefd29e06c1e27e319b5ca, Parent b0251eaedd5e25536d04fcf53cf4c12e9d1fa1c7, Tree 665efe15acdf1f5d887a45d4f9bc41aab4624d9c. main mit expected_sha und force=false aktualisiert. Bestehendes geprüftes Paket ohne weiteren Neubau: 2795526 Bytes, 18 Dateien, SHA256 e9406b77dc60b6746a76dd86546b3fa57bb23c5781d7ee371c7427565aa0ed34; Feed-MD5 33269148ebeded728477a46215f975c3. GitHub und anschließend tatsächlicher Kodi-Pages-Feed mit Version/Pfad/Größe/XML/gzip/MD5/ZIP-Bytegleichheit/SHA bestätigt. Öffentliche 0.3.51-ZIP/Sidecar entfernt, Artwork und alle anderen Add-ons erhalten; lokale Vorgänger bleiben. Lokaler Source-Commit d8d3314, Branch codex/native-control-0.3.52; kein Source-Push/Merge.
+
+Nutzer hat 0.3.52 inzwischen getestet: bisher kein unbeabsichtigter Abbruch, Skip etwas verbessert, aber nicht flüssig und Titelinformationen beim Springen instabil. Zusätzlich Soloist-Meldung beim Filmstart. Aktuelles Log ab 19:19 enthält installierte 0.3.52 und Filmstart 19:44:01.384 (fremde Quelle), AV19:44:04.896 ebenfalls fremd, 19:44:11.501 unnötige Soloist-Recovery-Anfrage und 19:44:12.002 deren Verwerfen mangels aktiver Soloist-Wiedergabe. Ursache im Code: Started-Callback setzt unabhängig vom Playerbesitz reader_deadline; fremdes AV räumt sie nicht auf. Eigene Kontrolle darf für fremde Medien keine Deadline, Fehlermeldung oder Recovery anlegen.
+
+Neue Wiedergabe und Filmstart heben die frühere Dienststoppbestätigung für weitere Feed-Updates auf. 0.3.52 bleibt veröffentlicht; Folgekorrektur erst konkret vorbereiten, dann erneut aktuellen Dienststopp bestätigen lassen. Die instabile Titelanzeige bleibt getrennt zu analysieren. Keine Stabilitätsfreigabe.
