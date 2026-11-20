@@ -1,6 +1,7 @@
 """Bridge Soloist's PulseAudio RTP output to Kodi over local TCP with timestamped Matroska PCM."""
 
 import json
+import math
 import collections
 import errno
 import os
@@ -1720,3 +1721,22 @@ def _is_spotify_cover(value):
     if not isinstance(value, str):
         return False
     return value.startswith("https://i.scdn.co/") or value.startswith("https://mosaic.scdn.co/")
+
+
+def estimated_position_ms(position):
+    """Estimate only from Soloist's position anchor; never from Kodi's stream clock."""
+    if not isinstance(position, dict):
+        return None
+    anchor = position.get("position_ms")
+    timestamp = position.get("timestamp_ms")
+    speed = position.get("speed")
+    try:
+        if not all(
+            not isinstance(value, bool) and isinstance(value, (int, float))
+            and math.isfinite(value) for value in (anchor, timestamp, speed)
+        ) or anchor < 0:
+            return None
+        anchor += max(0.0, time.time() * 1000 - timestamp) * speed
+        return max(0, int(anchor)) if math.isfinite(anchor) else None
+    except OverflowError:
+        return None

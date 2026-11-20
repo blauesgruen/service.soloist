@@ -19,6 +19,7 @@ from runtime import install_soloist
 from runtime import SoloistRuntimeError
 from audio import kodi_music_item
 from audio import playback_snapshot
+from audio import estimated_position_ms as _estimated_soloist_position_ms
 from audio import creator_artists
 from musicbrainz import MusicBrainzResolver
 from soloist_process import SoloistProcess
@@ -128,24 +129,6 @@ def _player_can_seek():
         return None
     return result["canseek"]
 
-
-def _estimated_soloist_position_ms(position):
-    """Estimate only from Soloist's position anchor; never from Kodi's stream clock."""
-    if not isinstance(position, dict):
-        return None
-    anchor = position.get("position_ms")
-    timestamp = position.get("timestamp_ms")
-    speed = position.get("speed")
-    try:
-        if not all(
-            not isinstance(value, bool) and isinstance(value, (int, float))
-            and math.isfinite(value) for value in (anchor, timestamp, speed)
-        ) or anchor < 0:
-            return None
-        anchor += max(0.0, time.time() * 1000 - timestamp) * speed
-        return max(0, int(anchor)) if math.isfinite(anchor) else None
-    except OverflowError:
-        return None
 
 
 def _log_position_diagnostic(event, player_state):
@@ -2286,7 +2269,8 @@ def run_service():
                                 "und dispatcht; Zustandswechsel ist damit noch "
                                 "nicht bestätigt.".format(command_name),
                             )
-                            _record_command_acceptance(event, player_state)
+                            if not queue_bridge.accept_result(command_name):
+                                _record_command_acceptance(event, player_state)
                         continue
                     if event.get("type") == "error":
                         error_detail = event.get("message")

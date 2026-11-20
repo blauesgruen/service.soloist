@@ -17,8 +17,12 @@ from audio import kodi_music_item
 from menu import show_menu
 from queue_bridge import (
     MAX_PAYLOAD_BYTES, PREFIX, REQUEST_PROPERTY, RESOLVE_TIMEOUT,
-    TOKEN_PATTERN, result_key,
+    TOKEN_PATTERN, registry_data, result_key,
 )
+
+
+class QueueResolutionError(ValueError):
+    """Only fixed, non-sensitive queue failure reasons may reach the log."""
 
 
 def _queue_data(parameters, window):
@@ -29,12 +33,14 @@ def _queue_data(parameters, window):
            for values in parameters.values()):
         raise ValueError("Invalid queue token")
     token, session = parameters["queue"][0], parameters["session"][0]
-    if window.getProperty(PREFIX + token) != session:
-        raise ValueError("Queue entry revoked")
+    grant = registry_data(window.getProperty(PREFIX + token))
+    if grant["session"] != session:
+        raise QueueResolutionError("Queue session expired")
     if window.getProperty(REQUEST_PROPERTY):
-        raise ValueError("Queue navigation already pending")
+        raise QueueResolutionError("Queue navigation already pending")
     operation = uuid.uuid4().hex
-    request = json.dumps({"operation": operation, "entry": token, "session": session})
+    request = json.dumps({"operation": operation, "entry": token, "session": session,
+                          "revision": grant["revision"]})
     key = result_key(operation)
     monitor = xbmc.Monitor()
     window.setProperty(REQUEST_PROPERTY, request)
@@ -47,15 +53,15 @@ def _queue_data(parameters, window):
                     raise ValueError("Queue result too large")
                 data = json.loads(raw)
                 if not isinstance(data, dict) or data.pop("ok", False) is not True:
-                    raise ValueError("Queue target not confirmed")
+                    raise QueueResolutionError("Queue target not confirmed")
                 return data
             if monitor.waitForAbort(0.05):
-                raise ValueError("Kodi shutdown during queue resolution")
-        raise ValueError("Queue resolution timed out")
+                raise QueueResolutionError("Kodi cancelled queue resolution")
+        raise QueueResolutionError("Queue resolution timed out")
     finally:
-        window.clearProperty(key)
         if window.getProperty(REQUEST_PROPERTY) == request:
             window.clearProperty(REQUEST_PROPERTY)
+        window.clearProperty(key)
 
 
 def resolve(handle, query):
@@ -73,9 +79,14 @@ def resolve(handle, query):
             key = "service.soloist.native.stream." + request
             raw = window.getProperty(key)
             window.clearProperty(key)
-            if not raw or len(raw.encode("utf-8")) > MAX_PAYLOAD_BYTES:
+            if not raw and window.getProperty(PREFIX + request):
+                grant = registry_data(window.getProperty(PREFIX + request))
+                data = _queue_data({"queue": [request], "session": [grant["session"]]}, window)
+                key = None  # adopted playlist slot, not a new one-shot open
+            elif not raw or len(raw.encode("utf-8")) > MAX_PAYLOAD_BYTES:
                 raise ValueError("Missing or oversized request")
-            data = json.loads(raw)
+            else:
+                data = json.loads(raw)
         if (not isinstance(data, dict) or set(data) - {"url", "item", "artist_mbids"}
                 or not isinstance(data.get("item"), dict)):
             raise ValueError("Invalid request schema")
@@ -117,7 +128,8 @@ def resolve(handle, query):
         if key:
             window.clearProperty(key + ".ready")
         xbmc.log("[service.soloist.native] Streamauflösung fehlgeschlagen ({}).".format(
-            type(error).__name__), xbmc.LOGERROR)
+            str(error) if isinstance(error, QueueResolutionError) else type(error).__name__),
+            xbmc.LOGERROR)
         xbmcplugin.setResolvedUrl(handle, False, xbmcgui.ListItem())
 
 

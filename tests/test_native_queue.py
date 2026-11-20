@@ -12,10 +12,11 @@ sys.path.insert(0, str(ROOT / 'tests' / 'stubs'))
 sys.path.insert(0, str(ROOT / 'service.soloist.native'))
 
 import xbmcgui
+import xbmcplugin
 from audio import playback_snapshot
-from queue_bridge import PREFIX, REQUEST_PROPERTY, SoloistQueueBridge, neighbor, result_key
+from queue_bridge import PREFIX, REQUEST_PROPERTY, SoloistQueueBridge, neighbor, registry_data, result_key
 from soloist_websocket import SoloistWebSocket
-from stream import _queue_data
+from stream import _queue_data, resolve
 
 
 def track(letter):
@@ -55,7 +56,7 @@ class NativeQueueTests(unittest.TestCase):
         self.state = {'owned': True, 'av_ready': True, 'playback_url': self.source,
                       'metadata_item_path': self.path,
                       'playback': {'status': 'playing', 'is_active': True, 'item': track('B'),
-                                   'position': {'position_ms': 12000, 'speed': 1.0}},
+                                   'position': {'position_ms': 12000, 'speed': 1.0, 'timestamp_ms': 1000000}},
                       'player': SimpleNamespace(isPlaying=lambda: True,
                                                 getPlayingFile=lambda: self.source)}
         self.commands = []
@@ -73,6 +74,10 @@ class NativeQueueTests(unittest.TestCase):
         self.clock = patch('queue_bridge.time.monotonic', side_effect=lambda: self.now)
         self.clock.start()
         self.addCleanup(self.clock.stop)
+        self.wall_clock = patch('queue_bridge.time.time', side_effect=lambda: 1000 + self.now - 100)
+        self.wall_clock.start()
+        self.addCleanup(self.wall_clock.stop)
+        self.operation = 0
         self.native_playlist = patch('queue_bridge.xbmc.PlayList', create=True,
                                      return_value=self.playlist)
         self.native_playlist.start()
@@ -93,13 +98,21 @@ class NativeQueueTests(unittest.TestCase):
         if method == 'Player.GetProperties':
             return {'playlistid': 0, 'position': self.playlist.position,
                     'shuffled': False, 'repeat': 'off'}
-        if method in ('Playlist.Insert', 'Playlist.Remove'):
+        if method in ('Playlist.Insert', 'Playlist.Remove', 'Playlist.Swap'):
             self.posted.append((method, params))
             return 'ACK'  # Crucially, this does not mutate the playlist yet.
         self.fail('Unexpected Kodi operation: ' + method)
 
     def apply_posted(self):
         for method, params in self.posted:
+            if method == 'Playlist.Swap':
+                first, second = params['position1'], params['position2']
+                self.playlist.items[first], self.playlist.items[second] = self.playlist.items[second], self.playlist.items[first]
+                if self.playlist.position == first:
+                    self.playlist.position = second
+                elif self.playlist.position == second:
+                    self.playlist.position = first
+                continue
             position = params['position']
             if method == 'Playlist.Insert':
                 self.playlist.items.insert(position, xbmcgui.ListItem(path=params['item']['file']))
@@ -135,7 +148,9 @@ class NativeQueueTests(unittest.TestCase):
         token, target = next((key, value) for key, value in self.bridge.entries.items()
                              if value['direction'] == direction)
         self.playlist.position = 2 if direction == 'next' else 0
-        request = {'operation': 'd' * 32, 'entry': token, 'session': self.bridge.session}
+        self.operation += 1
+        request = {'operation': format(self.operation, '032x'), 'entry': token,
+                   'session': self.bridge.session, 'revision': target['revision']}
         self.bridge.window.setProperty(REQUEST_PROPERTY, json.dumps(request))
         self.bridge.poll_request()
         return request, target
@@ -160,7 +175,7 @@ class NativeQueueTests(unittest.TestCase):
         self.apply_posted()
         self.sync()
         self.assertEqual(2, self.playlist.size())
-        self.assertEqual(1, self.playlist.position)
+        self.assertEqual(self.path, self.playlist[self.playlist.position].getPath())
 
     def test_native_skip_waits_for_actual_target_and_preserves_audio_source(self):
         request, target = self.check_and_skip()
@@ -187,18 +202,212 @@ class NativeQueueTests(unittest.TestCase):
         self.event(dict(self.state['playback'], type='playback_state'))
         self.event(queue_event(upcoming='D'))
         self.assertNotIn(('skip_next', {}), self.commands)
-        self.assertFalse(json.loads(self.bridge.window.getProperty(
-            result_key(request['operation'])))['ok'])
+        result = json.loads(self.bridge.window.getProperty(result_key(request['operation'])))
+        self.assertTrue(result['ok'])
+        self.assertEqual(track('B'), result['item'])
+        self.assertTrue(self.bridge.pending['passthrough'])
+        self.assertEqual([True], self.notifications)
 
     def test_previous_restart_resolves_actual_current_title(self):
         request, _ = self.request_neighbor('previous')
         self.event(dict(self.state['playback'], type='playback_state'))
         self.event(queue_event())
         self.assertEqual(1, self.commands.count(('skip_prev', {})))
-        self.event({'type': 'position_sync', 'position': {'position_ms': 100, 'speed': 1.0}})
+        self.event({'type': 'position_sync', 'position': {'position_ms': 100, 'speed': 1.0,
+                                                                     'timestamp_ms': (1000 + self.now - 100) * 1000}})
         result = json.loads(self.bridge.window.getProperty(result_key(request['operation'])))
         self.assertEqual(track('B'), result['item'])
         self.assertEqual('opening', self.bridge.pending['phase'])
+
+    def finish_open(self):
+        self.bridge.window.clearProperty(REQUEST_PROPERTY)
+        self.state['av_ready'] = True
+        self.bridge.callback('av_started', self.source)
+        self.bridge.poll_request()
+        for _ in range(6):
+            self.apply_posted()
+            self.sync()
+
+    def restart_current(self):
+        request, _ = self.request_neighbor('previous')
+        self.event(dict(self.state['playback'], type='playback_state'))
+        self.event(queue_event())
+        self.event({'type': 'position_sync', 'position': {
+            'position_ms': 6, 'speed': 1.0,
+            'timestamp_ms': (1000 + self.now - 100) * 1000}})
+        return request
+
+    def test_actual_log_stale_five_ms_anchor_confirms_restart(self):
+        self.state['playback']['position'] = {
+            'position_ms': 5, 'speed': 1.0, 'timestamp_ms': 1000000 - 113000}
+        request = self.restart_current()
+        self.assertGreater(self.bridge.pending['before_position'], 113000)
+        result = json.loads(self.bridge.window.getProperty(result_key(request['operation'])))
+        self.assertTrue(result['ok'])
+        self.assertEqual(track('B'), result['item'])
+
+    def test_anchor_from_before_dispatch_does_not_confirm_restart(self):
+        self.request_neighbor('previous')
+        self.event(dict(self.state['playback'], type='playback_state'))
+        self.event(queue_event())
+        self.event({'type': 'position_sync', 'position': {
+            'position_ms': 0, 'speed': 1.0,
+            'timestamp_ms': self.bridge.pending['sent_at_ms'] - 10}})
+        self.assertEqual('waiting', self.bridge.pending['phase'])
+
+    def test_restart_recenters_without_duplicate_next_or_new_slots(self):
+        request = self.restart_current()
+        paths = set(self.bridge.paths)
+        count = len(self.rpcs)
+        self.finish_open()
+        self.assertEqual(paths, set(self.bridge.paths))
+        self.assertEqual(1, self.playlist.position)
+        self.assertEqual(['Track A', 'Track B', 'Track C'],
+                         [item.music_info_tag.values['title'] for item in self.playlist.items])
+        writes = [method for method, _ in self.rpcs[count:] if method.startswith('Playlist.')]
+        self.assertEqual(['Playlist.Swap'], writes)
+        root_token = 'a' * 32
+        self.assertEqual('previous', self.bridge.entries[root_token]['direction'])
+        self.assertEqual(track('A')['uri'], self.bridge.entries[root_token]['uri'])
+        self.assertEqual(self.bridge.session, registry_data(
+            self.bridge.window.getProperty(PREFIX + root_token))['session'])
+
+    def test_original_root_slot_remains_resolvable_as_real_previous_track(self):
+        self.restart_current()
+        self.finish_open()
+        xbmcplugin.resolved.clear()
+        original_set = self.bridge.window.setProperty
+
+        def respond(key, raw):
+            original_set(key, raw)
+            if key == REQUEST_PROPERTY:
+                request = json.loads(raw)
+                self.assertIn('revision', request)
+                original_set(result_key(request['operation']), json.dumps({
+                    'ok': True, 'url': self.source, 'item': track('A'), 'artist_mbids': {}}))
+
+        with patch('stream.xbmcgui.Window', return_value=self.bridge.window), \
+                patch.object(self.bridge.window, 'setProperty', side_effect=respond):
+            resolve(7, '?request=' + 'a' * 32)
+        self.assertTrue(xbmcplugin.resolved[-1][1])
+        self.assertEqual('Track A', xbmcplugin.resolved[-1][2].music_info_tag.values['title'])
+        self.assertEqual('', self.bridge.window.getProperty(REQUEST_PROPERTY))
+        self.assertTrue(self.bridge.window.getProperty(PREFIX + 'a' * 32))
+
+    def test_natural_change_only_retags_live_slots(self):
+        self.install_neighbors()
+        paths = list(self.bridge.paths)
+        count = len(self.rpcs)
+        self.event({'type': 'track_changed', 'item': track('C')})
+        self.event(queue_event(previous='B', upcoming='D'))
+        self.sync()
+        self.assertEqual(paths, self.bridge.paths)
+        self.assertFalse(any(method.startswith('Playlist.') for method, _ in self.rpcs[count:]))
+        self.assertEqual(['Track B', 'Track C', 'Track D'],
+                         [item.music_info_tag.values['title'] for item in self.playlist.items])
+
+    def test_queue_update_during_restart_open_is_not_lost(self):
+        self.restart_current()
+        self.event(queue_event(upcoming='D'))
+        self.finish_open()
+        self.assertEqual('Track D', self.playlist[2].music_info_tag.values['title'])
+
+    def test_cancelled_resolver_leaves_current_slot_playable(self):
+        self.request_neighbor('previous')
+        self.bridge.window.clearProperty(REQUEST_PROPERTY)
+        self.bridge.poll_request()
+        token = 'a' * 32
+        root_entry = self.bridge.entries[token]
+        self.assertTrue(self.bridge.window.getProperty(PREFIX + token))
+        self.operation += 1
+        request = {'operation': format(self.operation, '032x'), 'entry': token,
+                   'session': self.bridge.session, 'revision': root_entry['revision']}
+        self.playlist.position = self.bridge.paths.index(self.path)
+        self.bridge.window.setProperty(REQUEST_PROPERTY, json.dumps(request))
+        self.bridge.poll_request()
+        self.event(dict(self.state['playback'], type='playback_state'))
+        self.event(queue_event())
+        result = json.loads(self.bridge.window.getProperty(result_key(request['operation'])))
+        self.assertTrue(result['ok'])
+        self.assertEqual(track('B'), result['item'])
+        self.assertNotIn(('skip_prev', {}), self.commands)
+        self.assertNotIn(('skip_next', {}), self.commands)
+
+    def test_unobserved_swap_cannot_send_a_skip_in_the_opposite_direction(self):
+        self.restart_current()
+        self.bridge.window.clearProperty(REQUEST_PROPERTY)
+        self.state['av_ready'] = True
+        self.bridge.callback('av_started', self.source)
+        self.bridge.poll_request()
+        self.sync()  # Swap requested, bridge paths are still the old ordering.
+        self.assertIsNotNone(self.bridge.mutation)
+        self.apply_posted()  # Kodi has applied it; bridge has not observed it yet.
+        current_index = self.playlist.position
+        self.assertEqual(1, current_index)
+        selected_path = self.playlist[0].getPath()  # User now chooses Previous.
+        token = self.bridge._slot_token(selected_path)
+        self.operation += 1
+        request = {'operation': format(self.operation, '032x'), 'entry': token,
+                   'session': self.bridge.session, 'revision': self.bridge.entries[token]['revision']}
+        self.playlist.position = 0
+        self.bridge.window.setProperty(REQUEST_PROPERTY, json.dumps(request))
+        before_commands = list(self.commands)
+        self.bridge.poll_request()
+        self.assertEqual(before_commands, self.commands)
+        result = json.loads(self.bridge.window.getProperty(result_key(request['operation'])))
+        self.assertTrue(result['ok'])
+        self.assertEqual(track('B'), result['item'])
+        self.assertTrue(self.bridge.pending['passthrough'])
+        self.finish_open()
+        self.assertEqual(['Track A', 'Track B', 'Track C'],
+                         [item.music_info_tag.values['title'] for item in self.playlist.items])
+        self.assertEqual(1, self.playlist.position)
+
+    def test_replayed_completed_operation_is_rejected_without_another_skip(self):
+        request, _ = self.check_and_skip()
+        self.event({'type': 'track_changed', 'item': track('C')})
+        self.finish_open()
+        self.bridge.window.clearProperty(result_key(request['operation']))
+        self.bridge.window.setProperty(REQUEST_PROPERTY, json.dumps(request))
+        before = list(self.commands)
+        self.bridge.poll_request()
+        self.assertEqual(before, self.commands)
+        self.assertFalse(json.loads(self.bridge.window.getProperty(
+            result_key(request['operation'])))['ok'])
+
+    def test_new_slot_revision_does_not_retarget_an_open_selection(self):
+        request, target = self.request_next()
+        self.bridge.entries[request['entry']]['uri'] = track('D')['uri']
+        self.event(dict(self.state['playback'], type='playback_state'))
+        self.event(queue_event())
+        self.assertEqual(track('C')['uri'], self.bridge.pending['entry']['uri'])
+        self.assertEqual(1, self.commands.count(('skip_next', {})))
+
+    def test_native_ack_uses_target_confirmation_instead_of_generic_timeout(self):
+        self.check_and_skip()
+        self.assertTrue(self.bridge.accept_result('skip_next'))
+        self.assertFalse(self.bridge.accept_result('skip_next'))
+        self.assertEqual('waiting', self.bridge.pending['phase'])
+
+    def test_rejected_request_is_not_accepted_again_before_resolver_cleanup(self):
+        self.request_next()
+        self.bridge.callback('cancel', 'Kodi-Stopp')
+        self.bridge.poll_request()
+        count = len(self.commands)
+        self.bridge.poll_request()
+        self.assertIsNone(self.bridge.pending)
+        self.assertEqual(count, len(self.commands))
+
+    def test_no_spotify_history_does_not_fabricate_a_previous_track(self):
+        self.install_neighbors()
+        self.event({'type': 'queue_changed', 'previous': [], 'upcoming': [entry('C')]})
+        for _ in range(6):
+            self.apply_posted()
+            self.sync()
+        self.assertEqual(2, self.playlist.size())
+        self.assertEqual(0, self.playlist.position)
+        self.assertEqual(['Track B', 'Track C'],
+                         [item.music_info_tag.values['title'] for item in self.playlist.items])
 
     def test_pending_resolver_never_reads_gui_playlist_or_calls_rpc(self):
         self.request_next()
@@ -251,9 +460,10 @@ class NativeQueueTests(unittest.TestCase):
     def test_unexpected_track_after_skip_never_confirms_or_retries(self):
         request, _ = self.check_and_skip()
         self.event({'type': 'track_changed', 'item': track('D')})
-        self.assertIsNone(self.bridge.pending)
-        self.assertFalse(json.loads(self.bridge.window.getProperty(
-            result_key(request['operation'])))['ok'])
+        result = json.loads(self.bridge.window.getProperty(result_key(request['operation'])))
+        self.assertTrue(result['ok'])
+        self.assertEqual(track('D'), result['item'])
+        self.assertTrue(self.bridge.pending['passthrough'])
         self.assertEqual(1, self.commands.count(('skip_next', {})))
 
     def test_cancelled_resolver_cannot_send_a_late_skip(self):
