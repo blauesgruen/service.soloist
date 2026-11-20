@@ -1,9 +1,12 @@
 """Minimal xbmc API stub used only by the service lifecycle test."""
 
+import json
+
 LOGERROR = 4
 LOGINFO = 1
 LOGDEBUG = 0
 logged_messages = []
+jsonrpc_calls = []
 
 
 class Monitor:
@@ -24,6 +27,10 @@ def log(message, level=LOGINFO):
 
 
 def executeJSONRPC(command):
+    request = json.loads(command)
+    jsonrpc_calls.append(request)
+    if request.get("method") == "Player.Open":
+        return '{"jsonrpc":"2.0","result":"OK","id":1}'
     return '{"jsonrpc":"2.0","result":{"canseek":false},"id":1}'
 
 

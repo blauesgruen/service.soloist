@@ -11,16 +11,23 @@ import tempfile
 import threading
 import time
 import unittest
-import urllib.request
+import socket
+import struct
+from urllib.parse import urlsplit
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tests" / "stubs"))
 sys.path.insert(0, str(ROOT / "service.soloist.native"))
 
 from credentials import delete_api_key, key_path, load_api_key, save_api_key
-from audio import AudioSetupError, PulseRtpAudio, kodi_music_item, playback_snapshot
+from audio import (
+    AudioSetupError, PulseRtpAudio, MATROSKA_HEADER, TCP_BYTES_PER_SECOND,
+    TCP_QUEUE_LIMIT, TCP_SILENCE_CHUNK,
+    kodi_music_item, playback_snapshot,
+)
 from runtime import (
     SoloistRuntimeError,
     _extract_binary,
@@ -38,8 +45,13 @@ from service import (
     _item_identity_key,
     _log_audio_flow_diagnostic,
     _player_can_seek,
+    _observe_player_call,
+    _estimated_soloist_position_ms,
     _record_command_acceptance,
     _resume_detached_stream,
+    _open_soloist_stream,
+    _queue_info_tag,
+    _flush_pending_info_tag,
 )
 import xbmc
 
@@ -224,6 +236,193 @@ class ProcessOwnershipTests(unittest.TestCase):
 
 
 class WebSocketAndKodiMetadataTests(unittest.TestCase):
+    def setUp(self):
+        xbmc.jsonrpc_calls.clear()
+
+    def test_stream_open_selects_videoplayer_without_claiming_av_started(self):
+        item = xbmcgui.ListItem()
+        state = {"owned": False, "playback": {}}
+        url = "tcp://127.0.0.1:40000?timeout=5000000"
+        _open_soloist_stream(state, url, item)
+        self.assertEqual(1, len(xbmc.jsonrpc_calls))
+        call = xbmc.jsonrpc_calls[0]
+        self.assertEqual("Player.Open", call["method"])
+        self.assertEqual({"playername": "VideoPlayer", "resume": False},
+                         call["params"]["options"])
+        self.assertTrue(call["params"]["item"]["file"].startswith(
+            "plugin://service.soloist.native/?request="))
+        request = json.loads(xbmcgui.window_properties[state["stream_request_key"]])
+        self.assertEqual(url, request["url"])
+        self.assertTrue(state["owned"])
+        self.assertIs(item, state["pending_info_tag"])
+        self.assertEqual("start", state["pending_audio_recovery"]["reason"])
+
+    def test_rejected_player_open_does_not_leave_a_fake_owned_stream(self):
+        state = {"owned": False, "playback": {}}
+        with patch("service.xbmc.executeJSONRPC", return_value=(
+            '{"jsonrpc":"2.0","error":{"code":-32602,"message":"Invalid params"},"id":1}'
+        )):
+            with self.assertRaises(RuntimeError):
+                _open_soloist_stream(
+                    state, "tcp://127.0.0.1:40000?timeout=5000000", object()
+                )
+        self.assertFalse(state["owned"])
+        self.assertIsNone(state["pending_info_tag"])
+        self.assertIsNone(state["pending_audio_recovery"])
+
+    def test_metadata_pending_from_rpc_open_is_applied_on_confirmed_audio_start(self):
+        class FakeWebSocket:
+            def send_command(self, command, **fields):
+                return True
+
+        class FakePlayer(SoloistKodiPlayer):
+            def getPlayingFile(self):
+                return "tcp://127.0.0.1:40000?timeout=5000000"
+
+        state = {"owned": False, "playback": {},
+                 "playback_url": "tcp://127.0.0.1:40000?timeout=5000000"}
+        player = FakePlayer(FakeWebSocket(), state)
+        state["player"] = player
+        item = xbmcgui.ListItem()
+        _open_soloist_stream(state, state["playback_url"], item)
+        self.assertEqual([], player.updated)
+        player.playing = True
+        player.onAVStarted()
+        self.assertEqual([item], player.updated)
+        self.assertIsNone(state["pending_audio_recovery"])
+
+    def test_early_playing_keeps_latest_metadata_until_confirmed_av_start(self):
+        source = "tcp://127.0.0.1:40000?timeout=5000000"
+        state = {"owned": False, "playback": {}, "playback_url": source}
+        player = SoloistKodiPlayer(SimpleNamespace(), state)
+        player.playing = True
+        player.getPlayingFile = lambda: source
+        state["player"] = player
+        _open_soloist_stream(state, source, object())
+        latest = xbmcgui.ListItem()
+        _queue_info_tag(state, latest)
+        _flush_pending_info_tag(state)
+        self.assertEqual([], player.updated)
+        self.assertIs(latest, state["pending_info_tag"])
+        player.onAVStarted()
+        self.assertEqual([latest], player.updated)
+        self.assertTrue(state["av_ready"])
+        self.assertIsNone(state["pending_info_tag"])
+
+    def test_metadata_retries_are_bounded_and_never_update_a_foreign_source(self):
+        source = "tcp://127.0.0.1:40000?timeout=5000000"
+        update = SimpleNamespace(calls=0)
+
+        def reject(item):
+            update.calls += 1
+            raise RuntimeError("Player not ready")
+
+        player = SimpleNamespace(isPlaying=lambda: True,
+                                 getPlayingFile=lambda: source, updateInfoTag=reject)
+        item = xbmcgui.ListItem()
+        state = {"owned": True, "av_ready": True, "player": player,
+                 "playback_url": source}
+        with patch("service.time.monotonic", return_value=10):
+            _queue_info_tag(state, item)
+            _flush_pending_info_tag(state)
+        self.assertEqual(1, update.calls)
+        with patch("service.time.monotonic", return_value=12):
+            _flush_pending_info_tag(state)
+        with patch("service.time.monotonic", return_value=14):
+            _flush_pending_info_tag(state)
+        with patch("service.time.monotonic", return_value=16):
+            _flush_pending_info_tag(state)
+        self.assertEqual(3, update.calls)
+        self.assertIs(item, state["pending_info_tag"])
+        player.getPlayingFile = lambda: "pvr://radio/other"
+        _queue_info_tag(state, xbmcgui.ListItem())
+        self.assertEqual(3, update.calls)
+
+    def test_repeated_identical_metadata_does_not_reset_failed_retry_budget(self):
+        source = "tcp://127.0.0.1:40000?timeout=5000000"
+        def reject(item):
+            raise RuntimeError("Player not ready")
+
+        player = SimpleNamespace(isPlaying=lambda: True, getPlayingFile=lambda: source,
+                                 updateInfoTag=reject)
+        state = {"owned": True, "av_ready": True, "player": player,
+                 "playback_url": source, "playback": {"item": {"uri": "one"}}}
+        with patch("service.time.monotonic", return_value=10):
+            _queue_info_tag(state, xbmcgui.ListItem())
+            for _ in range(5):
+                _queue_info_tag(state, xbmcgui.ListItem())
+        self.assertEqual(1, state["info_tag_attempts"])
+        self.assertEqual(11, state["info_tag_retry_at"])
+
+    def test_plugin_metadata_updates_match_original_item_and_keep_audio_source(self):
+        source = "tcp://127.0.0.1:40000?timeout=5000000"
+        original = "plugin://service.soloist.native/?request=" + "a" * 32
+        displayed = []
+
+        def apply_like_kodi(item):
+            if item.path == original:
+                displayed.append(item.music_info_tag.values["title"])
+
+        player = SimpleNamespace(isPlaying=lambda: True, getPlayingFile=lambda: source,
+                                 updateInfoTag=apply_like_kodi)
+        state = {"owned": True, "av_ready": True, "player": player,
+                 "playback_url": source, "metadata_item_path": original,
+                 "playback": {"item": {"uri": "spotify:track:new"}}}
+        item = xbmcgui.ListItem(path=source)
+        item.getMusicInfoTag().setTitle("New")
+        _queue_info_tag(state, item)
+        self.assertEqual(["New"], displayed)
+        self.assertEqual(source, player.getPlayingFile())
+        self.assertEqual(source, state["playback_url"])
+        self.assertIsNone(state["pending_info_tag"])
+
+    def test_metadata_path_is_not_changed_when_a_foreign_source_is_playing(self):
+        source = "tcp://127.0.0.1:40000?timeout=5000000"
+        updates = []
+        player = SimpleNamespace(isPlaying=lambda: True,
+                                 getPlayingFile=lambda: "pvr://radio/other",
+                                 updateInfoTag=updates.append)
+        state = {"owned": True, "av_ready": True, "player": player,
+                 "playback_url": source, "metadata_item_path": "plugin://service.soloist.native/"}
+        item = xbmcgui.ListItem(path=source)
+        _queue_info_tag(state, item)
+        self.assertEqual([], updates)
+        self.assertEqual(source, item.path)
+        self.assertIs(item, state["pending_info_tag"])
+
+    def test_display_probe_batches_labels_and_does_not_log_artwork_urls(self):
+        calls = []
+        logs = []
+        source = "tcp://127.0.0.1:40000?timeout=5000000"
+        artwork = "/private/image.jpg?token=not-for-log"
+
+        def rpc(raw):
+            request = json.loads(raw)
+            calls.append(request)
+            self.assertEqual("XBMC.GetInfoLabels", request["method"])
+            labels = request["params"]["labels"]
+            return json.dumps({"result": dict(zip(labels, ["Title", "Artist", "", artwork]))})
+
+        snapshot = {"connections": 1, "packet_age_ms": 0, "nonzero_pcm_age_ms": 0,
+                    "nonzero_packets": 1, "zero_packets": 0, "zero_pcm_run_ms": 0,
+                    "sent_bytes": 100, "dropped_bytes": 0}
+        audio = SimpleNamespace(diagnostic_snapshot=lambda: "audio",
+                                recovery_snapshot=lambda: snapshot)
+        websocket = SimpleNamespace(diagnostic_snapshot=lambda: "socket")
+        state = {"owned": True, "av_ready": True, "playback_url": source,
+                 "player": SimpleNamespace(isPlaying=lambda: True, getPlayingFile=lambda: source,
+                                           getTime=lambda: 1.0),
+                 "playback": {"status": "playing", "is_active": True},
+                 "debug_logging_enabled": lambda: True, "debug_log": logs.append}
+        with patch("service.xbmc.executeJSONRPC", side_effect=rpc), patch(
+            "service.xbmc.getInfoLabel", side_effect=AssertionError("Use the batch API"), create=True
+        ):
+            _log_audio_flow_diagnostic(audio, state, websocket)
+        self.assertEqual(1, len(calls))
+        self.assertEqual(4, len(calls[0]["params"]["labels"]))
+        self.assertTrue(any("ArtistSlideshow_Bild_vorhanden=True" in line for line in logs))
+        self.assertFalse(any(artwork in line for line in logs))
+
     def test_command_acceptance_is_not_mistaken_for_playback_confirmation(self):
         logs = []
         state = {
@@ -253,6 +452,73 @@ class WebSocketAndKodiMetadataTests(unittest.TestCase):
         _expire_playback_command_confirmations(state, now=19.0)
         self.assertEqual([], state["pending_command_confirmations"])
         self.assertTrue(any("keine automatische Wiederholung" in message for message in logs))
+
+    def test_position_estimate_uses_soloist_anchor_and_pause_speed(self):
+        with patch("service.time.time", return_value=11):
+            self.assertEqual(22000, _estimated_soloist_position_ms(
+                {"position_ms": 20000, "timestamp_ms": 9000, "speed": 1}))
+            self.assertEqual(20000, _estimated_soloist_position_ms(
+                {"position_ms": 20000, "timestamp_ms": 9000, "speed": 0}))
+        self.assertIsNone(_estimated_soloist_position_ms({"position_ms": float("nan")}))
+        self.assertIsNone(_estimated_soloist_position_ms({"position_ms": True}))
+
+    def test_native_player_observation_preserves_result_and_error(self):
+        logs = []
+        state = {"debug_log": logs.append}
+        marker = object()
+        with patch("service.time.monotonic", side_effect=[1, 1.9]):
+            self.assertIs(marker, _observe_player_call(state, "getTime", lambda: marker))
+        self.assertIn("abgeschlossen=True", logs[-1])
+        self.assertIn("900.0ms", logs[-1])
+        def fail():
+            raise RuntimeError("native failure")
+        with patch("service.time.monotonic", side_effect=[2, 2.9]):
+            with self.assertRaisesRegex(RuntimeError, "native failure"):
+                _observe_player_call(state, "getTime", fail)
+        self.assertIn("abgeschlossen=False", logs[-1])
+
+    def test_kodi_seek_uses_relative_song_position_and_rejects_missing_anchor(self):
+        commands = []
+        websocket = SimpleNamespace(send_command=lambda name, **fields:
+                                    commands.append((name, fields)) or True)
+        state = {"owned": True, "av_ready": True, "playback_url": "tcp://own",
+                 "playback": {"position": {
+            "position_ms": 5000, "timestamp_ms": 0, "speed": 0}}}
+        player = SoloistKodiPlayer(websocket, state)
+        player.getPlayingFile = lambda: "tcp://own"
+        player.onPlayBackSeek(3600000, -10000)
+        self.assertEqual([("seek", {"position_ms": 0})], commands)
+        state["playback"] = {}
+        player.onPlayBackSeek(3600000, 10000)
+        self.assertEqual(1, len(commands))
+        state["owned"] = False
+        player.onPlayBackSeek(3600000, 10000)
+        self.assertEqual(1, len(commands))
+
+    def test_track_change_discards_old_position_until_next_sync(self):
+        old_position = {"position_ms": 180000, "timestamp_ms": 0, "speed": 0}
+        previous = {"item": {"uri": "spotify:track:old"}, "position": old_position}
+        changed = playback_snapshot(
+            {"type": "track_changed", "item": {"uri": "spotify:track:new"}}, previous)
+        self.assertNotIn("position", changed)
+        self.assertEqual(old_position, previous["position"])
+        new_position = {"position_ms": 500, "timestamp_ms": 0, "speed": 0}
+        synced = playback_snapshot({"type": "position_sync", "position": new_position}, changed)
+        self.assertEqual(new_position, synced["position"])
+
+    def test_kodi_seek_requires_confirmed_current_source(self):
+        commands = []
+        state = {"owned": True, "av_ready": False, "playback_url": "tcp://own",
+                 "playback": {"position": {"position_ms": 5000, "timestamp_ms": 0, "speed": 0}}}
+        player = SoloistKodiPlayer(SimpleNamespace(send_command=lambda *args, **kwargs:
+                                                   commands.append((args, kwargs))), state)
+        player.getPlayingFile = lambda: "pvr://radio"
+        player.onPlayBackSeek(10000, 5000)
+        state["av_ready"] = True
+        player.onPlayBackSeek(10000, 5000)
+        self.assertEqual([], commands)
+        self.assertIsNone(_estimated_soloist_position_ms(
+            {"position_ms": 10 ** 1000, "timestamp_ms": 0, "speed": 0}))
 
     def test_kodi_seek_capability_probe_is_read_only_and_handles_unknown(self):
         original_execute_json_rpc = xbmc.executeJSONRPC
@@ -394,16 +660,29 @@ class WebSocketAndKodiMetadataTests(unittest.TestCase):
         from xbmcgui import ListItem
 
         item = kodi_music_item(event, "/tmp/soloist.sdp", ListItem)
-        self.assertEqual("audio/wav", item.mime_type)
+        self.assertEqual("audio/x-matroska", item.mime_type)
+        self.assertTrue(item.offscreen)
         self.assertFalse(item.content_lookup)
         self.assertEqual("Title", item.music_info_tag.values["title"])
         self.assertEqual("Artist", item.music_info_tag.values["artist"])
         self.assertEqual("Album", item.music_info_tag.values["album"])
         self.assertEqual("Album Artist", item.music_info_tag.values["albumartist"])
-        self.assertNotIn("duration", item.music_info_tag.values)
+        self.assertEqual(125, item.music_info_tag.values["duration"])
         self.assertEqual("explicit", item.music_info_tag.values["comment"])
         self.assertEqual("song", item.music_info_tag.values["mediatype"])
         self.assertEqual("https://i.scdn.co/image/xlarge", item.art["thumb"])
+
+    def test_song_duration_accepts_only_valid_documented_metadata(self):
+        from xbmcgui import ListItem
+        for duration in (None, True, "125000", -1, 0, float("nan"), float("inf"), 10 ** 1000):
+            event = {"item": {"decorations": {
+                "identity": {"name": "Title"}, "playback": {"duration_ms": duration}}}}
+            item = kodi_music_item(event, "tcp://127.0.0.1:40000", ListItem)
+            self.assertNotIn("duration", item.music_info_tag.values)
+        item = kodi_music_item({"item": {"decorations": {
+            "identity": {"name": "Title"}, "playback": {"duration_ms": 125999}}}},
+            "tcp://127.0.0.1:40000", ListItem)
+        self.assertEqual(125, item.music_info_tag.values["duration"])
 
     def test_incremental_playback_events_preserve_unmodified_state(self):
         initial = {
@@ -425,12 +704,16 @@ class WebSocketAndKodiMetadataTests(unittest.TestCase):
                 return True
 
         websocket = FakeWebSocket()
-        state = {"owned": True, "manual_stop": False}
+        state = {"owned": True, "av_ready": True, "playback_url": "tcp://own",
+                 "manual_stop": False, "playback": {
+            "position": {"position_ms": 11000, "timestamp_ms": 0, "speed": 0}
+        }}
         player = SoloistKodiPlayer(websocket, state)
         player.onPlayBackPaused()
         player.suppress_next("resume")
         player.onPlayBackResumed()
-        player.onPlayBackSeek(12, 1000)
+        player.getPlayingFile = lambda: "tcp://own"
+        player.onPlayBackSeek(120000, 1000)
         player.onPlayBackStopped()
         self.assertEqual(
             [("pause", {}), ("seek", {"position_ms": 12000}), ("pause", {})],
@@ -465,11 +748,15 @@ class WebSocketAndKodiMetadataTests(unittest.TestCase):
         }
         _handle_playback_event(
             {"type": "playback_changed", "status": "playing"},
-            SimpleNamespace(playback_url="http://127.0.0.1:40000/soloist.wav"),
+            SimpleNamespace(playback_url="tcp://127.0.0.1:40000?timeout=5000000"),
             state,
             None,
         )
-        self.assertEqual(1, len(player.played))
+        self.assertEqual([], player.played)
+        opens = [call for call in xbmc.jsonrpc_calls if call["method"] == "Player.Open"]
+        self.assertEqual(1, len(opens))
+        self.assertEqual("VideoPlayer", opens[0]["params"]["options"]["playername"])
+        self.assertEqual("Title", state["pending_info_tag"].music_info_tag.values["title"])
         self.assertTrue(state["owned"])
         self.assertFalse(state["manual_stop"])
 
@@ -504,12 +791,13 @@ class WebSocketAndKodiMetadataTests(unittest.TestCase):
                 "is_active": True,
                 "item": {"decorations": {"identity": {"name": "Title"}}},
             },
-            SimpleNamespace(playback_url="http://127.0.0.1:40000/soloist.wav"),
+            SimpleNamespace(playback_url="tcp://127.0.0.1:40000?timeout=5000000"),
             state,
             None,
         )
         self.assertEqual([], player.played)
         self.assertTrue(state["manual_stop"])
+        self.assertFalse(any(call["method"] == "Player.Open" for call in xbmc.jsonrpc_calls))
 
     def test_track_change_updates_info_tag_without_reopening_kodi_stream(self):
         class FakePlayer:
@@ -533,6 +821,9 @@ class WebSocketAndKodiMetadataTests(unittest.TestCase):
                 self.played.append((path, list_item))
                 self.playing = True
 
+            def getPlayingFile(self):
+                return "tcp://127.0.0.1:40000?timeout=5000000"
+
             def updateInfoTag(self, list_item):
                 self.updated.append(list_item)
 
@@ -540,6 +831,8 @@ class WebSocketAndKodiMetadataTests(unittest.TestCase):
         state = {
             "player": player,
             "owned": True,
+            "av_ready": True,
+            "playback_url": "tcp://127.0.0.1:40000?timeout=5000000",
             "manual_stop": False,
             "playback": {
                 "status": "playing",
@@ -570,13 +863,14 @@ class WebSocketAndKodiMetadataTests(unittest.TestCase):
                     },
                 },
             },
-            SimpleNamespace(playback_url="http://127.0.0.1:40000/soloist.wav"),
+            SimpleNamespace(playback_url="tcp://127.0.0.1:40000?timeout=5000000"),
             state,
             None,
         )
         self.assertEqual(0, player.stops)
         self.assertEqual([], player.played)
         self.assertEqual(1, len(player.updated))
+        self.assertFalse(any(call["method"] == "Player.Open" for call in xbmc.jsonrpc_calls))
         updated_item = player.updated[0]
         self.assertEqual("New", updated_item.music_info_tag.values["title"])
         self.assertEqual("Artist", updated_item.music_info_tag.values["artist"])
@@ -621,7 +915,7 @@ class WebSocketAndKodiMetadataTests(unittest.TestCase):
                     },
                 },
             },
-            SimpleNamespace(playback_url="http://127.0.0.1:40000/soloist.wav"),
+            SimpleNamespace(playback_url="tcp://127.0.0.1:40000?timeout=5000000"),
             state,
             None,
         )
@@ -629,6 +923,8 @@ class WebSocketAndKodiMetadataTests(unittest.TestCase):
         self.assertIsNotNone(state["pending_info_tag"])
 
         player.playing = True
+        state["playback_url"] = "tcp://127.0.0.1:40000?timeout=5000000"
+        player.getPlayingFile = lambda: state["playback_url"]
         player.player_state = state
         player.onAVStarted()
         self.assertEqual(1, len(player.updated))
@@ -664,6 +960,9 @@ class WebSocketAndKodiMetadataTests(unittest.TestCase):
 
 
 class AudioPathTests(unittest.TestCase):
+    def setUp(self):
+        xbmc.jsonrpc_calls.clear()
+
     def test_stale_soloist_sinks_are_removed_only_when_unused(self):
         calls = []
         first = "soloist_native_1341_434406"
@@ -702,29 +1001,29 @@ class AudioPathTests(unittest.TestCase):
         unloads = [call[-1] for call in calls if call[1] == "unload-module"]
         self.assertEqual(["11", "10"], unloads)
 
-    def test_pcm_is_copied_to_each_http_client_queue(self):
+    def test_pcm_is_copied_to_each_tcp_client_queue(self):
         audio = PulseRtpAudio.__new__(PulseRtpAudio)
         audio._playback_enabled = True
-        audio._http_condition = threading.Condition()
-        audio._http_client_queues = {
+        audio._tcp_condition = threading.Condition()
+        audio._tcp_client_queues = {
             object(): {"queue": collections.deque(), "bytes": 0},
             object(): {"queue": collections.deque(), "bytes": 0},
         }
         audio._rtp_lock = threading.Lock()
-        audio._rtp_stats = {"http_dropped_bytes": 0}
+        audio._rtp_stats = {"tcp_dropped_bytes": 0}
 
         audio._queue_pcm(b"pcm-frame")
 
-        states = list(audio._http_client_queues.values())
+        states = list(audio._tcp_client_queues.values())
         self.assertEqual([b"pcm-frame"], list(states[0]["queue"]))
         self.assertEqual([b"pcm-frame"], list(states[1]["queue"]))
         self.assertEqual([9, 9], [state["bytes"] for state in states])
 
-    def test_paused_audio_discards_pcm_and_rejects_new_http_readers(self):
+    def test_paused_audio_discards_pcm_and_rejects_new_tcp_readers(self):
         with tempfile.TemporaryDirectory() as data_dir:
             audio = PulseRtpAudio(data_dir, lambda message: None)
             queue = {"queue": collections.deque([b"old"]), "bytes": 3}
-            audio._http_client_queues[object()] = queue
+            audio._tcp_client_queues[object()] = queue
             audio.set_playback_enabled(False)
             audio._queue_pcm(b"pause-pcm")
             self.assertEqual([], list(queue["queue"]))
@@ -734,17 +1033,79 @@ class AudioPathTests(unittest.TestCase):
                 def setsockopt(self, *args):
                     pass
 
-                def settimeout(self, *args):
+                def setblocking(self, *args):
                     pass
 
-                def sendall(self, data):
-                    raise AssertionError("Paused GET must not send WAV or silence")
+                def send(self, data):
+                    raise AssertionError("Paused TCP reader must not send container or silence")
 
-            audio._stream_http_audio(NoBodyConnection(), 1)
-            self.assertEqual(0, audio._rtp_stats["http_connections"])
+            audio._stream_tcp_audio(NoBodyConnection(), 1)
+            self.assertEqual(0, audio._rtp_stats["tcp_connections"])
             audio.set_playback_enabled(True)
             audio._queue_pcm(b"fresh")
             self.assertEqual([b"fresh"], list(queue["queue"]))
+
+    def test_tcp_partial_writes_survive_backpressure_without_duplicate_bytes(self):
+        class PartialWriter:
+            def __init__(self):
+                self.steps = [2, BlockingIOError(), BlockingIOError(), 1, 3]
+                self.written = bytearray()
+
+            def send(self, data):
+                step = self.steps.pop(0)
+                if isinstance(step, Exception):
+                    raise step
+                self.written.extend(data[:step])
+                return step
+
+        with tempfile.TemporaryDirectory() as data_dir:
+            logs = []
+            audio = PulseRtpAudio(data_dir, logs.append)
+            writer = PartialWriter()
+            clock = [10.0]
+
+            def wait_for_writer(*args):
+                clock[0] += 0.6  # exceed the old 0.5 s deadline twice
+                return [], [], []
+
+            state = {"request_id": 1, "pending_bytes": 6}
+            with patch("audio.select.select", side_effect=wait_for_writer), patch(
+                "audio.time.monotonic", side_effect=lambda: clock[0]
+            ):
+                self.assertTrue(audio._send_pcm(writer, b"abcdef", state))
+            self.assertEqual(b"abcdef", writer.written)
+            self.assertEqual([], writer.steps)
+            self.assertEqual(0, state["pending_bytes"])
+            self.assertTrue(any("Verbindung bleibt offen" in line for line in logs))
+
+    def test_tcp_backpressure_wait_can_be_cancelled_by_pause(self):
+        class BlockedWriter:
+            def send(self, data):
+                raise BlockingIOError()
+
+        with tempfile.TemporaryDirectory() as data_dir:
+            audio = PulseRtpAudio(data_dir, lambda message: None)
+
+            def pause_during_wait(*args):
+                audio.set_playback_enabled(False)
+                return [], [], []
+
+            with patch("audio.select.select", side_effect=pause_during_wait):
+                self.assertFalse(audio._send_pcm(
+                    BlockedWriter(), b"audio", {"request_id": 1, "pending_bytes": 5}
+                ))
+
+    def test_tcp_peer_disconnect_remains_a_real_connection_failure(self):
+        class ClosedWriter:
+            def send(self, data):
+                raise BrokenPipeError()
+
+        with tempfile.TemporaryDirectory() as data_dir:
+            audio = PulseRtpAudio(data_dir, lambda message: None)
+            with self.assertRaises(BrokenPipeError):
+                audio._send_pcm(
+                    ClosedWriter(), b"audio", {"request_id": 1, "pending_bytes": 5}
+                )
 
     def test_soloist_pause_closes_stream_before_stop_and_waits_for_callback(self):
         actions = []
@@ -755,7 +1116,7 @@ class AudioPathTests(unittest.TestCase):
                 return True
 
         class FakeAudio:
-            playback_url = "http://127.0.0.1:40000/soloist.wav"
+            playback_url = "tcp://127.0.0.1:40000?timeout=5000000"
 
             def set_playback_enabled(self, enabled):
                 actions.append(("audio", enabled))
@@ -796,7 +1157,9 @@ class AudioPathTests(unittest.TestCase):
         self.assertIsNone(state.get("kodi_error_reconnect_requested_at"))
         player.onPlayBackStopped()
         _resume_detached_stream(audio, state)
-        self.assertEqual(1, len(player.played))
+        self.assertEqual([], player.played)
+        opens = [call for call in xbmc.jsonrpc_calls if call["method"] == "Player.Open"]
+        self.assertEqual(1, len(opens))
         self.assertEqual(("audio", True), actions[-1])
         self.assertFalse(state["manual_stop"])
         self.assertTrue(state["owned"])
@@ -814,7 +1177,7 @@ class AudioPathTests(unittest.TestCase):
                          "item": {"decorations": {"identity": {"name": "Latest"}}}},
         }
         audio = SimpleNamespace(
-            playback_url="http://127.0.0.1:40000/soloist.wav",
+            playback_url="tcp://127.0.0.1:40000?timeout=5000000",
             set_playback_enabled=enabled.append,
         )
         player.playing = True
@@ -826,24 +1189,37 @@ class AudioPathTests(unittest.TestCase):
         _resume_detached_stream(audio, state)
         self.assertTrue(state["pause_stop_confirmed"])
         self.assertEqual([True], enabled)
-        self.assertEqual(1, len(player.played))
-        self.assertEqual("Latest", player.played[0][1].music_info_tag.values["title"])
+        self.assertEqual([], player.played)
+        self.assertEqual(1, len([c for c in xbmc.jsonrpc_calls if c["method"] == "Player.Open"]))
+        self.assertEqual("Latest", state["pending_info_tag"].music_info_tag.values["title"])
 
-    def test_http_head_probe_returns_audio_metadata_without_opening_stream(self):
+    def test_matroska_queue_and_silence_keep_their_audio_duration(self):
+        self.assertEqual(192000, TCP_BYTES_PER_SECOND)
+        self.assertEqual(TCP_BYTES_PER_SECOND // 2, TCP_QUEUE_LIMIT)
+        self.assertEqual(TCP_BYTES_PER_SECOND // 50, len(TCP_SILENCE_CHUNK))
+        self.assertFalse(any(TCP_SILENCE_CHUNK))
+
+    def test_tcp_reader_starts_with_matroska_header_without_http_headers(self):
         with tempfile.TemporaryDirectory() as data_dir:
             audio = PulseRtpAudio(data_dir, lambda message: None)
-            audio._start_http_server()
+            audio._start_tcp_server()
             try:
-                request = urllib.request.Request(
-                    audio.playback_url + "?mimetype=audio%2fL16", method="HEAD"
-                )
-                with urllib.request.urlopen(request, timeout=2) as response:
-                    self.assertEqual(200, response.status)
-                    self.assertEqual(
-                        "audio/wav",
-                        response.headers.get("Content-Type"),
-                    )
-                self.assertEqual(0, audio._rtp_stats["http_connections"])
+                source = urlsplit(audio.playback_url)
+                self.assertEqual("tcp", source.scheme)
+                self.assertEqual("127.0.0.1", source.hostname)
+                self.assertEqual("timeout=5000000", source.query)
+                with socket.create_connection((source.hostname, source.port), timeout=2) as reader:
+                    header = bytearray()
+                    while len(header) < len(MATROSKA_HEADER):
+                        data = reader.recv(len(MATROSKA_HEADER) - len(header))
+                        self.assertTrue(data, "Matroska header must arrive before EOF")
+                        header.extend(data)
+                    self.assertEqual(MATROSKA_HEADER, header)
+                    self.assertEqual(bytes.fromhex("1a45dfa3"), header[:4])
+                    self.assertIn(b"A_PCM/INT/LIT", header)
+                    audio.set_playback_enabled(False)
+                    while reader.recv(4096):
+                        pass
             finally:
                 audio.cleanup()
 
@@ -853,7 +1229,7 @@ class AudioPathTests(unittest.TestCase):
                 return True
 
             def getPlayingFile(self):
-                return "http://127.0.0.1:12345/soloist.wav"
+                return "tcp://127.0.0.1:12345?timeout=5000000"
 
             def getTime(self):
                 return 11.0
@@ -890,7 +1266,7 @@ class AudioPathTests(unittest.TestCase):
             "debug_logging_enabled": lambda: False,
             "last_audio_flow_diagnostic": 0.0,
             "player": FakePlayer(),
-            "playback_url": "http://127.0.0.1:12345/soloist.wav",
+            "playback_url": "tcp://127.0.0.1:12345?timeout=5000000",
             "owned": True,
             "playback": {
                 "status": "playing",
@@ -907,8 +1283,8 @@ class AudioPathTests(unittest.TestCase):
                 "kodi_time": 11.0,
                 "soloist_ms": 10000,
                 "track_identity": track_identity,
-                "http_bytes_sent": 90000,
-                "http_dropped_bytes": 0,
+                "tcp_bytes_sent": 90000,
+                "tcp_dropped_bytes": 0,
                 "zero_packets": 0,
             },
             "zero_pcm_recovery_pending": None,
@@ -1097,12 +1473,18 @@ class AudioPathTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as data_dir:
             audio = PulseRtpAudio(data_dir, lambda message: None, runner=runner)
             playback_url = audio.setup()
-            self.assertTrue(playback_url.startswith("http://127.0.0.1:"))
-            self.assertTrue(playback_url.endswith("/soloist.wav"))
+            self.assertTrue(playback_url.startswith("tcp://127.0.0.1:"))
+            self.assertTrue(playback_url.endswith("?timeout=5000000"))
             audio.cleanup()
 
         unloads = [call[-1] for call in calls if len(call) > 2 and call[1] == "unload-module"]
         self.assertEqual(["11", "10"], unloads)
+        rtp_loads = [
+            call for call in calls
+            if call[1:3] == ["load-module", "module-rtp-send"]
+        ]
+        self.assertEqual(1, len(rtp_loads))
+        self.assertIn("inhibit_auto_suspend=always", rtp_loads[0])
         self.assertNotIn(["pactl", "set-default-sink", "soloist_native"], calls)
 
 

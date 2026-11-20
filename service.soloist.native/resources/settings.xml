@@ -31,7 +31,7 @@
                  label="32036">
           <level>0</level>
           <control type="button" format="action">
-            <data>RunAddon(service.soloist.native)</data>
+            <data>RunScript(service.soloist.native)</data>
             <close>true</close>
           </control>
         </setting>

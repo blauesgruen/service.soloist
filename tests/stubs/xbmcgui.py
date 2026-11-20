@@ -46,11 +46,13 @@ class Dialog:
 
 
 class ListItem:
-    def __init__(self, label="", path=""):
+    def __init__(self, label="", path="", offscreen=False):
         self.label = label
+        self.offscreen = offscreen
         self.path = path
         self.info = {}
         self.art = {}
+        self.properties = {}
         self.music_info_tag = MusicInfoTag()
         list_items.append(self)
 
@@ -62,6 +64,12 @@ class ListItem:
 
     def setMimeType(self, value):
         self.mime_type = value
+
+    def setPath(self, path):
+        self.path = path
+
+    def setProperty(self, key, value):
+        self.properties[key] = value
 
     def setContentLookup(self, value):
         self.content_lookup = value

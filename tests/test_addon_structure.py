@@ -35,6 +35,10 @@ class AddonStructureTests(unittest.TestCase):
         self.assertEqual(
             "menu.py", extensions["xbmc.python.script"].attrib["library"]
         )
+        self.assertEqual("stream.py", extensions["xbmc.python.pluginsource"].attrib["library"])
+        adapter = manifest.find("requires/import[@addon='inputstream.ffmpegdirect']")
+        self.assertIsNotNone(adapter)
+        self.assertEqual("22.0.0", adapter.attrib["version"])
         self.assertEqual(
             "executable",
             extensions["xbmc.python.script"].findtext("provides"),
@@ -66,7 +70,7 @@ class AddonStructureTests(unittest.TestCase):
         self.assertEqual("button", control_menu.find("control").attrib["type"])
         self.assertEqual("action", control_menu.find("control").attrib["format"])
         self.assertEqual(
-            "RunAddon(service.soloist.native)", control_menu.findtext("control/data")
+            "RunScript(service.soloist.native)", control_menu.findtext("control/data")
         )
         self.assertEqual("true", control_menu.findtext("control/close"))
 
