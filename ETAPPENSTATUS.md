@@ -1189,3 +1189,10 @@ Kandidat vor Feed-Freigabe lokal bauen und committen. Keine Veröffentlichung oh
 
 
 Ergänzung zu 0.3.53: In der produktiven Queue-Integration schreibt nur noch der Service-Owner Metadaten; onAVStarted stellt ausschließlich sein Ereignis zu. Das verhindert konkurrierende updateInfoTag-Aufrufe aus Callback und Service. Der Nachher-Guard prüft zusätzlich die aktuelle Metadatenrevision. Ein neuer One-shot-Pfad nach Pause/Fortsetzen oder Rückkehr aus fremden Medien löst die alte eigene Queue-Session bereits vor AV auf, damit alte Slotpfade die neue AV-Bestätigung nicht bis zum Timeout blockieren. Es werden nur eigene Grants widerrufen, kein Audio neu geöffnet. Insgesamt 139 gezielte Tests, davon 24 Burst-/Race-Fälle. Zielbeobachtung von Titelinfos bleibt offen.
+
+
+### Paket 0.3.53 fertig – wartet auf neuen Dienststopp
+
+Lokaler Implementierungscommit 9ae2dfb auf codex/source-ownership-0.3.53. Paket build/service.soloist.native-0.3.53.zip ist fertig: 2795943 Bytes, 18 Dateien, SHA256 3eb2b9db1723f421cf7c0cb38da50b64c4e08bdd92bc6129dfbe98e116543295. Manifest/AST/CRC/Stammordner/Artwork und Bytegleichheit aller ZIP-Dateien zum lokalen Quellstand geprüft. Audio-/Worker-/Pulse- und WebSocket-Dateien sind gegenüber 0.3.52 bytegleich. 139 gezielte Tests bestanden, keine vollständige Projektsuite und keine 0.3.53-CoreELEC-Abnahme.
+
+Die neue Dienststoppfrage wurde nach Fertigstellung des Pakets gestellt. Bis zur Antwort bleibt der Feed auf 0.3.52. Bei ausdrücklicher neuer Bestätigung vorhandenes Paket ohne Neubau über GitHub MCP veröffentlichen, genaue aktuelle Parent-Ref vorher lesen/expected_sha verwenden, öffentliche 0.3.52-ZIP/Sidecar entfernen und tatsächlichen Kodi-Pages-Feed samt ZIP prüfen. Source nicht pushen oder mergen. Keine bloße Zeitüberschreitung als Zustimmung behandeln.

@@ -224,3 +224,10 @@ BG-Commit 70b430bb7e77f5f178fefd29e06c1e27e319b5ca, Parent b0251eaedd5e25536d04f
 Nutzer hat 0.3.52 inzwischen getestet: bisher kein unbeabsichtigter Abbruch, Skip etwas verbessert, aber nicht flüssig und Titelinformationen beim Springen instabil. Zusätzlich Soloist-Meldung beim Filmstart. Aktuelles Log ab 19:19 enthält installierte 0.3.52 und Filmstart 19:44:01.384 (fremde Quelle), AV19:44:04.896 ebenfalls fremd, 19:44:11.501 unnötige Soloist-Recovery-Anfrage und 19:44:12.002 deren Verwerfen mangels aktiver Soloist-Wiedergabe. Ursache im Code: Started-Callback setzt unabhängig vom Playerbesitz reader_deadline; fremdes AV räumt sie nicht auf. Eigene Kontrolle darf für fremde Medien keine Deadline, Fehlermeldung oder Recovery anlegen.
 
 Neue Wiedergabe und Filmstart heben die frühere Dienststoppbestätigung für weitere Feed-Updates auf. 0.3.52 bleibt veröffentlicht; Folgekorrektur erst konkret vorbereiten, dann erneut aktuellen Dienststopp bestätigen lassen. Die instabile Titelanzeige bleibt getrennt zu analysieren. Keine Stabilitätsfreigabe.
+
+
+### Paket 0.3.53 fertig – wartet auf neuen Dienststopp
+
+Lokaler Implementierungscommit 9ae2dfb auf codex/source-ownership-0.3.53. Paket build/service.soloist.native-0.3.53.zip ist fertig: 2795943 Bytes, 18 Dateien, SHA256 3eb2b9db1723f421cf7c0cb38da50b64c4e08bdd92bc6129dfbe98e116543295. Manifest/AST/CRC/Stammordner/Artwork und Bytegleichheit aller ZIP-Dateien zum lokalen Quellstand geprüft. Audio-/Worker-/Pulse- und WebSocket-Dateien sind gegenüber 0.3.52 bytegleich. 139 gezielte Tests bestanden, keine vollständige Projektsuite und keine 0.3.53-CoreELEC-Abnahme.
+
+Die neue Dienststoppfrage wurde nach Fertigstellung des Pakets gestellt. Bis zur Antwort bleibt der Feed auf 0.3.52. Bei ausdrücklicher neuer Bestätigung vorhandenes Paket ohne Neubau über GitHub MCP veröffentlichen, genaue aktuelle Parent-Ref vorher lesen/expected_sha verwenden, öffentliche 0.3.52-ZIP/Sidecar entfernen und tatsächlichen Kodi-Pages-Feed samt ZIP prüfen. Source nicht pushen oder mergen. Keine bloße Zeitüberschreitung als Zustimmung behandeln.
