@@ -2,6 +2,8 @@
 
 ## Aktueller Stand
 
+- Release 0.3.49 ist im BG-Repository veröffentlicht (64f421c) und auch im tatsächlichen Kodi-Pages-Feed samt ZIP/Prüfsummen bestätigt. Vorherige lokale Kandidatenangaben sind historischer Stand. Keine CoreELEC-Abnahme und keine native Songzeitkorrektur.
+
 - Lokal vorbereitet: 0.3.49 mit begrenzter nativer Vor-/Zurück-Kopplung an Soloists Queue. 20 Queue-, 3 Resolver- und 54 Runtime-/Lifecycle-Tests nach ausdrücklicher Nutzerfreigabe bestanden; keine vollständige Projektsuite und keine CoreELEC-Abnahme. Isolierter Arbeitsbranch wegen gleichzeitigem Nutzer-Merge; Hauptordner nicht überschrieben. Merge und Push bleiben beim Nutzer. Native Songzeit unverändert offen; öffentlich weiterhin 0.3.48. Details und Grenzen am Ende des Etappe-4/5-Dokuments.
 
 - Ziel: privates Kodi-Service-Add-on für Spotify Soloist; primäres Ziel ist Odroid N2+ mit CoreELEC 22 / Kodi 22. Android ist ausgeschlossen.
@@ -1083,3 +1085,12 @@ Quellen:
 - https://github.com/kodi-community-addons/plugin.audio.squeezebox/blob/a51768d78ed7aeedf3a2fe46fdde8634c4a16e74/README.md ; resources/lib/player_monitor.py, main_service.py, httpproxy.py im selben Commit
 - https://github.com/xbmc/inputstream.adaptive/wiki/Integration
 - https://developer.spotify.com/documentation/soloist/reference/command-line und https://developer.spotify.com/documentation/soloist/features
+
+
+### Veröffentlichung 0.3.49 – Dienststopp bestätigt
+
+Am 20. November 2026 nach ausdrücklicher aktueller Dienststoppbestätigung im BG-Piers-Feed veröffentlicht: Commit 64f421c8f87eb016176a6323d713776caffcb0ab, Parent e9d2092359f5a849adc7a5db07824963c9fa6fc5, Tree 68b6ea08e4465c728a83435040251ef65b4d727d. main per expected_sha und force=false aktualisiert. Kein Push oder Merge des Soloist-Quellrepositories; dessen Übernahme erledigt der Nutzer unter Windows.
+
+Vorhandenes Paket ohne Neubau verwendet: build/service.soloist.native-0.3.49.zip, 2791948 Bytes, 18 Dateien, SHA-256 f035831ac12e2f6e025c2e2ddce4318c415921f3ed8890fb22ff7d33f7aa5f92. Feed-MD5 f20e62cc14fa3635550dedf81de72463. Alte öffentliche 0.3.48-ZIP/Sidecar entfernt; Artwork und alle anderen Add-ons unverändert erhalten, lokales Rollbackpaket bleibt. ZIP-CRC, Manifest, AST und Bytegleichheit mit Quellbranch 6e95059 vor Upload bestätigt. Online main-Head, Version/Pfad/Größe, XML/gzip/MD5 und ZIP-/SHA-Gleichheit am exakten Commit bestätigt. GitHub Pages lieferte zunächst noch 0.3.48. Anschließend auch den tatsächlichen Kodi-Feed https://blauesgruen.github.io/BG-Repository/piers/addons.xml mit 0.3.49 geprüft: XML/gzip/MD5, Paketpfad/Größe, ZIP-Bytegleichheit und SHA-Sidecar bestätigt. Das Update ist damit über Kodi verfügbar.
+
+Gezielte Tests waren ausdrücklich erlaubt: 20 Queue-, 3 Resolver- und 54 Runtime-/Lifecycle-Tests bestanden. Keine vollständige Projektsuite. Native Vor-/Zurück-Steuerung und natürliche Titelwechsel brauchen die dokumentierte CoreELEC-Abnahme; native Songzeiten bleiben ungelöst. inputstream-player=videodefaultplayer ist sowohl auf nativen Playlist-Einträgen als auch im Resolver gesetzt, damit Previous nicht zum Audio-Defaultplayer zurückfällt. Keine Änderungen an Kodi, Skin oder anderen Add-ons.
