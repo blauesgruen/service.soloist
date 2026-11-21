@@ -5,6 +5,7 @@ import hashlib
 import json
 import os
 import queue
+import select
 import socket
 import struct
 import threading
@@ -43,38 +44,44 @@ class SoloistWebSocket:
         self._last_command_sent_at = None
         self._last_command_sent = None
         self._last_disconnect_type = None
+        self._command_wakeup = None
+        self._command_wakeup_writer = None
 
     def start(self):
-        if self.thread is not None and self.thread.is_alive():
-            return
-        for event_queue in (self.events, self.commands):
-            while True:
-                try:
-                    event_queue.get_nowait()
-                except queue.Empty:
-                    break
-        self.stop_event.clear()
-        self.resync_requested.clear()
-        with self._resync_lock:
-            self._last_resync_requested_at = None
         with self._command_lock:
+            if self.thread is not None and self.thread.is_alive():
+                return
+            for event_queue in (self.events, self.commands):
+                while True:
+                    try:
+                        event_queue.get_nowait()
+                    except queue.Empty:
+                        break
+            self.stop_event.clear()
+            self.resync_requested.clear()
+            with self._resync_lock:
+                self._last_resync_requested_at = None
             self.connection_ready.clear()
-        self.thread = threading.Thread(
-            target=self._run,
-            name="soloist-websocket",
-            daemon=True,
-        )
-        self.thread.start()
+            self._open_command_wakeup()
+            self.thread = threading.Thread(
+                target=self._run,
+                name="soloist-websocket",
+                daemon=True,
+            )
+            self.thread.start()
 
     def stop(self, timeout=3):
-        self.stop_event.set()
         with self._command_lock:
+            self.stop_event.set()
             self.connection_ready.clear()
+            self._wake_command_receiver()
         if self.thread is not None:
             self.thread.join(timeout=timeout)
             if not self.thread.is_alive():
                 self.thread = None
         if self.thread is None:
+            with self._command_lock:
+                self._close_command_wakeup()
             for event_queue in (self.events, self.commands):
                 while True:
                     try:
@@ -122,7 +129,58 @@ class SoloistWebSocket:
             with self._diagnostic_lock:
                 self._last_command_queued = command
                 self._last_command_queued_at = queued_at
+            self._wake_command_receiver()
             return True
+
+    def _wake_command_receiver(self):
+        if self._command_wakeup_writer is None:
+            return
+        try:
+            self._command_wakeup_writer.send(b"\0")
+        except BlockingIOError:
+            # A full socket already contains a pending wakeup.
+            pass
+        except OSError as error:
+            self.logger(
+                "Soloist-WebSocket-Command-Wakeup fehlgeschlagen ({})".format(
+                    type(error).__name__
+                )
+            )
+
+    def _open_command_wakeup(self):
+        if self._command_wakeup is not None:
+            return
+        self._command_wakeup, self._command_wakeup_writer = socket.socketpair()
+        self._command_wakeup.setblocking(False)
+        self._command_wakeup_writer.setblocking(False)
+
+    def _close_command_wakeup(self):
+        for wakeup_socket in (self._command_wakeup, self._command_wakeup_writer):
+            if wakeup_socket is not None:
+                try:
+                    wakeup_socket.close()
+                except OSError:
+                    pass
+        self._command_wakeup = None
+        self._command_wakeup_writer = None
+
+    def _wait_for_socket_or_command(self, connection, timeout):
+        if self._command_wakeup is None:
+            return bool(select.select((connection,), (), (), timeout)[0])
+        readable, _writable, _exceptional = select.select(
+            (connection, self._command_wakeup), (), (), timeout
+        )
+        command_wakeup_ready = self._command_wakeup in readable
+        if command_wakeup_ready:
+            while True:
+                try:
+                    if not self._command_wakeup.recv(4096):
+                        break
+                except BlockingIOError:
+                    break
+        # Give queued commands a turn before receiving another frame when both
+        # sockets became readable together.
+        return connection in readable and not command_wakeup_ready
 
     @staticmethod
     def _drain_queue(event_queue):
@@ -558,6 +616,8 @@ class SoloistWebSocket:
                             "Soloist-WebSocket-Ereignisverlust erkannt; "
                             "vollständigen playback_state zur Synchronisierung angefordert."
                         )
+                    if not self._wait_for_socket_or_command(connection, 0.5):
+                        continue
                     try:
                         opcode, payload = self._receive_message(
                             connection,

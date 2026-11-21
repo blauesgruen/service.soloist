@@ -257,9 +257,16 @@ class SoloistQueueBridge:
                     or self.window.getProperty(REQUEST_PROPERTY))
 
     def _rpc(self, method, **params):
-        response = json.loads(xbmc.executeJSONRPC(json.dumps({
-            "jsonrpc": "2.0", "id": 1, "method": method, "params": params,
-        })))
+        started = time.monotonic()
+        try:
+            response = json.loads(xbmc.executeJSONRPC(json.dumps({
+                "jsonrpc": "2.0", "id": 1, "method": method, "params": params,
+            })))
+        finally:
+            elapsed_ms = (time.monotonic() - started) * 1000
+            if elapsed_ms >= 100:
+                self.log("Native Queue: langsame Kodi-RPC {}: {:.1f}ms.".format(
+                    method, elapsed_ms))
         if not isinstance(response, dict) or "error" in response or "result" not in response:
             raise RuntimeError("Kodi queue request rejected: " + method)
         return response["result"]
@@ -444,10 +451,16 @@ class SoloistQueueBridge:
         # Retry a transient read until the bounded reader deadline. Never Swap.
         if self.mutation and not self._settle_mutation(require_av=False):
             return
+        started = time.monotonic()
         try:
             context = self._context(require_current=False, require_av=False)
         except RuntimeError:
             return
+        finally:
+            elapsed_ms = (time.monotonic() - started) * 1000
+            if elapsed_ms >= 100:
+                self.log("Native Queue: langsame Cache-Kontextprüfung: {:.1f}ms; "
+                         "enthält Quellen-, RPC- und Playlist-Lesezugriffe.".format(elapsed_ms))
         if context is None:
             return
         _, paths, position = context

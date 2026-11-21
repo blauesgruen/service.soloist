@@ -1,5 +1,6 @@
 """Focused receive framing tests for the local Soloist WebSocket client."""
 
+import select
 import socket
 import sys
 import threading
@@ -182,6 +183,172 @@ class WebSocketReceiveTests(unittest.TestCase):
         finally:
             sender.close()
             receiver.close()
+
+    def test_queued_command_wakes_idle_socket_wait(self):
+        client = SoloistWebSocket("unused", lambda _message: None)
+        receiver, sender = socket.socketpair()
+        entered_select = threading.Event()
+        result = []
+        real_select = select.select
+
+        def observe_blocking_select(*args):
+            entered_select.set()
+            return real_select(*args)
+
+        try:
+            client._open_command_wakeup()
+            client.connection_ready.set()
+            with patch(
+                "soloist_websocket.select.select",
+                side_effect=observe_blocking_select,
+            ):
+                waiter = threading.Thread(
+                    target=lambda: result.append(
+                        client._wait_for_socket_or_command(receiver, 10.0)
+                    ),
+                    daemon=True,
+                )
+                waiter.start()
+                self.assertTrue(entered_select.wait(1.0))
+                self.assertTrue(client.send_command("play"))
+                waiter.join(timeout=1.0)
+            self.assertFalse(waiter.is_alive())
+            self.assertEqual([False], result)
+            self.assertFalse(client.commands.empty())
+            with self.assertRaises(BlockingIOError):
+                client._command_wakeup.recv(1)
+        finally:
+            client.stop()
+            sender.close()
+            receiver.close()
+
+    def test_command_wakeup_precedes_simultaneously_readable_frame(self):
+        client = SoloistWebSocket("unused", lambda _message: None)
+        receiver, sender = socket.socketpair()
+        try:
+            client._open_command_wakeup()
+            client.connection_ready.set()
+            sender.sendall(b"frame")
+            self.assertTrue(client.send_command("pause"))
+            self.assertFalse(client._wait_for_socket_or_command(receiver, 1.0))
+            self.assertEqual(b"frame", receiver.recv(5))
+            self.assertFalse(client.commands.empty())
+        finally:
+            client.stop()
+            sender.close()
+            receiver.close()
+
+    def test_stop_wakes_idle_socket_wait(self):
+        client = SoloistWebSocket("unused", lambda _message: None)
+        receiver, sender = socket.socketpair()
+        entered_select = threading.Event()
+        result = []
+        real_select = select.select
+
+        def observe_blocking_select(*args):
+            entered_select.set()
+            return real_select(*args)
+
+        try:
+            client._open_command_wakeup()
+            with patch(
+                "soloist_websocket.select.select",
+                side_effect=observe_blocking_select,
+            ):
+                waiter = threading.Thread(
+                    target=lambda: result.append(
+                        client._wait_for_socket_or_command(receiver, 10.0)
+                    ),
+                    daemon=True,
+                )
+                waiter.start()
+                self.assertTrue(entered_select.wait(1.0))
+                client.stop()
+                waiter.join(timeout=1.0)
+            self.assertFalse(waiter.is_alive())
+            self.assertEqual([False], result)
+        finally:
+            client.stop()
+            sender.close()
+            receiver.close()
+
+    def test_idle_wait_blocks_again_after_wakeup_is_drained(self):
+        client = SoloistWebSocket("unused", lambda _message: None)
+        receiver, sender = socket.socketpair()
+        try:
+            client._open_command_wakeup()
+            client._wake_command_receiver()
+            self.assertFalse(client._wait_for_socket_or_command(receiver, 0.01))
+            with self.assertRaises(BlockingIOError):
+                client._command_wakeup.recv(1)
+
+            with patch("soloist_websocket.select.select", wraps=select.select) as wait:
+                self.assertFalse(client._wait_for_socket_or_command(receiver, 0.01))
+            wait.assert_called_once()
+            self.assertEqual(0.01, wait.call_args.args[3])
+        finally:
+            client.stop()
+            sender.close()
+            receiver.close()
+
+    def test_broken_command_wakeup_is_logged(self):
+        logs = []
+        client = SoloistWebSocket("unused", logs.append)
+        client._open_command_wakeup()
+        client.connection_ready.set()
+        client._command_wakeup_writer.close()
+        try:
+            self.assertTrue(client.send_command("play"))
+            self.assertTrue(any("Command-Wakeup fehlgeschlagen" in line for line in logs))
+        finally:
+            client.stop()
+
+    def test_start_stop_start_recreates_and_closes_wakeup_pair(self):
+        client = SoloistWebSocket("unused", lambda _message: None)
+        run_started = threading.Event()
+
+        def wait_for_stop():
+            run_started.set()
+            client.stop_event.wait(5.0)
+
+        with patch.object(client, "_run", side_effect=wait_for_stop):
+            client.start()
+            self.assertTrue(run_started.wait(1.0))
+            first_wakeup = client._command_wakeup
+            self.assertTrue(client.stop())
+            self.assertEqual(-1, first_wakeup.fileno())
+
+            run_started.clear()
+            client.start()
+            self.assertTrue(run_started.wait(1.0))
+            second_wakeup = client._command_wakeup
+            self.assertIsNot(first_wakeup, second_wakeup)
+            self.assertTrue(client.stop())
+            self.assertEqual(-1, second_wakeup.fileno())
+
+    def test_timed_out_stop_keeps_wakeup_open_until_thread_exits(self):
+        client = SoloistWebSocket("unused", lambda _message: None)
+        run_started = threading.Event()
+        release_thread = threading.Event()
+
+        def blocked_run():
+            run_started.set()
+            release_thread.wait(5.0)
+
+        try:
+            with patch.object(client, "_run", side_effect=blocked_run):
+                client.start()
+                self.assertTrue(run_started.wait(1.0))
+                wakeup = client._command_wakeup
+                self.assertFalse(client.stop(timeout=0.01))
+                self.assertGreaterEqual(wakeup.fileno(), 0)
+                release_thread.set()
+                client.thread.join(timeout=1.0)
+                self.assertTrue(client.stop())
+                self.assertEqual(-1, wakeup.fileno())
+        finally:
+            release_thread.set()
+            client.stop()
 
 
 if __name__ == "__main__":
