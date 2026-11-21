@@ -254,3 +254,10 @@ Nach neuer ausdrücklicher Bestätigung „Dienst ist gestoppt“ veröffentlich
 GitHub-Commit und danach tatsächlicher Kodi-Pages-Feed auf Version/Pfad/Größe/XML/gzip/MD5 sowie ZIP-Bytegleichheit/SHA-Sidecar geprüft. Öffentliche0.3.53-ZIP/Sidecar entfernt, Artwork und andere Add-ons erhalten; lokale ältere Pakete bleiben für Rollback. Source-Implementierungscommit ac920e2 bleibt lokal auf codex/transition-order-0.3.54; kein Source-Push oder Merge. Update über Kodi verfügbar.
 
 164 gezielte Tests waren bestanden, bei dieser Veröffentlichung keine erneuten Testläufe. Paketintegrität erneut bestätigt. Noch keine CoreELEC-Abnahme: KodiNext/Previous mit hörbarem/angezeigtem Zwischentitel, begrenzte Folgeaktionen, separat Handy-Seek, Pause/Fortsetzen und fremder Filmstart prüfen. Native Songzeiten, PCM-Trackidentität und die vorab nicht abfangbare Öffnung bereits aufgelöster Kodi-Slots bleiben offen. Keine Stabilitätsfreigabe.
+
+
+### Veröffentlichung 0.3.55 – 21. November 2026
+
+Nach erneuter ausdrücklicher Dienststoppbestätigung veröffentlicht. BG-Commit 290203c7420b5a4a63888daf68329b45781d2677, Parent ace2efd3eab3faeb33d88773ecb6c96cc9545b59, Tree 397c5d27a484ec193bd3ff88621644d57af98e20. ZIP unverändert aus dem geprüften Build: 2798401 Bytes, SHA256 9049a49b4dd5cc3c78668188c65dd6c291396f65b17f514041d51eabb256bf2f; XML-MD5 388ce17a35ec6d6e1f84d71cce8780dc. Nur Soloist-Paket/Prüfsumme und XML/gzip/MD5 aktualisiert, alte öffentliche 0.3.54-ZIP/Prüfsumme entfernt; lokale Archive, Artwork und andere Add-ons erhalten. Ref mit expected_sha und force=false aktualisiert. Raw-Commit-Dateien samt exakter ZIP-Bytegleichheit geprüft. Auch der tatsächliche Kodi-Pages-Feed liefert 0.3.55: Version/Pfad/Größe, XML/gzip/MD5 und ZIP-Bytegleichheit/SHA erfolgreich bestätigt.
+
+Quellimplementierung lokal in 0a9fcf9 auf codex/control-latency-0.3.55; kein Source-Push oder Merge. 171 gezielte Tests bestanden, keine weiteren Testläufe bei Veröffentlichung. Keine CoreELEC-Abnahme von0.3.55; native Songzeiten, übrige Kodi-Öffnungs-/Previous-Latenz und Artist-Slideshow bleiben offene Zielprüfpunkte.

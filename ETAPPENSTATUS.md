@@ -2,6 +2,8 @@
 
 ## Aktueller Stand
 
+- 0.3.55 nach erneuter Dienststoppbestätigung veröffentlicht (BG 290203c7). Tatsächlicher Kodi-Feed samt ZIP/Prüfsummen bestätigt. 171 gezielte Tests bestanden; CoreELEC-Abnahme und native Songzeiten bleiben offen. Frühere lokale Kandidatenangaben darunter sind historisch.
+
 - 0.3.55 lokal vorbereitet: WebSocket-Befehle wecken den wartenden Empfangsthread sofort, statt bis zum 500-ms-Empfangstimeout zu warten. Keine Änderung am PCM-/Kodi-Öffnungspfad. Langsame Kodi-RPCs und Cache-Kontextprüfungen werden getrennt gemessen; deren Anteil an der restlichen Verzögerung ist noch nicht belegt. Native Songzeiten bleiben offen. Veröffentlichung erst nach erneuter Dienststoppbestätigung.
 
 - Zielprüfung0.3.54 am21.November08:46–08:51: sieben bestätigte native Steueraktionen, kein protokollierter Abbruch/Kontrolltimeout/Audioverlust. Resolverbarriere praktisch bestätigt. Gecachte Kodi-Öffnungen bleiben vor dem Skip und erschweren Previous; zweimal Neustart, dann echter Vorgänger. Native Songzeiten und AKADO-Slideshow offen. Details am Ende, kein neuer Build.
@@ -1314,3 +1316,10 @@ Neue Zielprüfung: Kodi Next und zweimal Previous zügig, separat Handy-Seek/Vol
 Prüfabschluss 0.3.55: 171 autorisierte gezielte Tests bestanden (49 Queue, 24 Burst-/Lifecycle, 8 Freigabereihenfolge, 24 WebSocket, 5 Nachbarvalidierung, 3 Streamresolver, 4 Service/Struktur, 54 Runtime/Lifecycle). Zusätzlicher Luna-Review der Wakeup-/Heartbeat-/Frame- und Besitzgrenzen; keine Änderung des Kodi-Sicherheitsvertrags. Das Wakeup-Paar wird nur beim Start angelegt und nach erfolgreichem Stop geschlossen; bei noch lebendem Thread nach Join-Timeout bleibt es erhalten. Keine Socket-ResourceWarnings im abschließenden Lauf. Keine vollständige Projektsuite und keine CoreELEC-Abnahme.
 
 ZIP service.soloist.native-0.3.55.zip: 2798401 Bytes, 18 Add-on-Dateien, SHA256 9049a49b4dd5cc3c78668188c65dd6c291396f65b17f514041d51eabb256bf2f. Manifest, Stammordner, CRC, Artwork, Ausschluss von Python-Caches und Bytegleichheit aller Paketdateien mit dem Quellstand geprüft. ZIP und SHA liegen auch im build-Verzeichnis des Windows-geteilten Hauptprojekts. Quellstand auf codex/control-latency-0.3.55; kein Source-Push/Merge. Öffentlicher Feed weiter 0.3.54. Seit dem 0.3.54-Test kein erneuter Dienststopp bestätigt; Veröffentlichung von 0.3.55 wartet deshalb auf aktuelle Bestätigung gemäß docs/BG-Repository-Release.md.
+
+
+### Veröffentlichung 0.3.55 – 21. November 2026
+
+Nach erneuter ausdrücklicher Dienststoppbestätigung veröffentlicht. BG-Commit 290203c7420b5a4a63888daf68329b45781d2677, Parent ace2efd3eab3faeb33d88773ecb6c96cc9545b59, Tree 397c5d27a484ec193bd3ff88621644d57af98e20. ZIP unverändert aus dem geprüften Build: 2798401 Bytes, SHA256 9049a49b4dd5cc3c78668188c65dd6c291396f65b17f514041d51eabb256bf2f; XML-MD5 388ce17a35ec6d6e1f84d71cce8780dc. Nur Soloist-Paket/Prüfsumme und XML/gzip/MD5 aktualisiert, alte öffentliche 0.3.54-ZIP/Prüfsumme entfernt; lokale Archive, Artwork und andere Add-ons erhalten. Ref mit expected_sha und force=false aktualisiert. Raw-Commit-Dateien samt exakter ZIP-Bytegleichheit geprüft. Auch der tatsächliche Kodi-Pages-Feed liefert 0.3.55: Version/Pfad/Größe, XML/gzip/MD5 und ZIP-Bytegleichheit/SHA erfolgreich bestätigt.
+
+Quellimplementierung lokal in 0a9fcf9 auf codex/control-latency-0.3.55; kein Source-Push oder Merge. 171 gezielte Tests bestanden, keine weiteren Testläufe bei Veröffentlichung. Keine CoreELEC-Abnahme von0.3.55; native Songzeiten, übrige Kodi-Öffnungs-/Previous-Latenz und Artist-Slideshow bleiben offene Zielprüfpunkte.

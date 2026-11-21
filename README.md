@@ -4,7 +4,7 @@ Privates Projekt für ein Kodi-Service-Add-on, das Spotify Soloist nativ betreib
 
 ## Projektstand
 
-0.3.55 lokal vorbereitet: WebSocket-Befehle wecken den wartenden Empfangsthread sofort, statt bis zum 500-ms-Empfangstimeout zu warten. Keine Änderung am PCM-/Kodi-Öffnungspfad. Langsame Kodi-RPCs und Cache-Kontextprüfungen werden getrennt gemessen; deren Anteil an der restlichen Verzögerung ist noch nicht belegt. Native Songzeiten bleiben offen. Veröffentlichung erst nach erneuter Dienststoppbestätigung. 171 gezielte Tests bestanden, ZIP gebaut. Öffentlicher Kodi-Feed aktuell weiterhin 0.3.54; keine CoreELEC-Abnahme von 0.3.55.
+0.3.55 ist im BG-Repository veröffentlicht und im tatsächlichen Kodi-Feed samt ZIP/Prüfsummen bestätigt. Neue WebSocket-Befehle wecken den Empfangsthread sofort, statt auf den 500-ms-Empfangstimeout zu warten. Langsame Kodi-RPCs und Cache-Kontextprüfungen werden getrennt gemessen. 171 gezielte Tests bestehen; die Wirkung auf CoreELEC, übrige Kodi-Öffnungs-/Previous-Latenz und native Songzeiten bleiben offen.
 
 0.3.52 ist veröffentlicht. Die erste Hörprobe meldet keinen Abbruch und etwas bessere Sprünge, aber instabile Titelinfos. 0.3.53 ist veröffentlicht und korrigiert Soloist-Startüberwachung bei fremden Kodi-Medien und Metadatenupdates vor Übernahme des neuen Playlistpfads. 139 gezielte Tests bestehen; die Wirkung auf dem Zielgerät ist noch zu prüfen.
 
