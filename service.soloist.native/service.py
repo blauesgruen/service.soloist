@@ -226,6 +226,75 @@ def _player_can_seek():
 
 
 
+TIME_PROPERTY_PREFIX = "Soloist."
+TIME_PROPERTY_NAMES = (
+    "Active", "Status", "Time", "TimeSeconds", "Duration", "DurationSeconds",
+    "Remaining", "RemainingSeconds", "Progress",
+)
+
+
+def _format_song_time(seconds):
+    """Match Kodi's Player.Time style: mm:ss below one hour, else h:mm:ss."""
+    hours, rest = divmod(int(seconds), 3600)
+    minutes, secs = divmod(rest, 60)
+    if hours:
+        return "{}:{:02d}:{:02d}".format(hours, minutes, secs)
+    return "{:02d}:{:02d}".format(minutes, secs)
+
+
+def soloist_time_properties(playback, owned):
+    """Song clock for skins from Soloist's own position anchor, not Kodi's stream clock.
+
+    Returns {} when Soloist is not the active Kodi source, so callers clear
+    every property. Unknown values stay empty instead of being guessed.
+    """
+    if not owned or not isinstance(playback, dict):
+        return {}
+    status = playback.get("status")
+    if status not in ("playing", "buffering", "paused"):
+        return {}
+    position_ms = _estimated_soloist_position_ms(playback.get("position"))
+    item = playback.get("item")
+    duration_ms = None
+    if isinstance(item, dict):
+        value = (((item.get("decorations") or {}).get("playback") or {})
+                 .get("duration_ms"))
+        if (not isinstance(value, bool) and isinstance(value, int)
+                and 1000 <= value <= 24 * 3600 * 1000):
+            duration_ms = value
+    if position_ms is not None and duration_ms is not None:
+        position_ms = min(position_ms, duration_ms)
+    values = {"Active": "true", "Status": status}
+    if position_ms is not None:
+        values["Time"] = _format_song_time(position_ms // 1000)
+        values["TimeSeconds"] = str(position_ms // 1000)
+    if duration_ms is not None:
+        values["Duration"] = _format_song_time(duration_ms // 1000)
+        values["DurationSeconds"] = str(duration_ms // 1000)
+    if position_ms is not None and duration_ms is not None:
+        remaining = (duration_ms - position_ms) // 1000
+        values["Remaining"] = _format_song_time(remaining)
+        values["RemainingSeconds"] = str(remaining)
+        values["Progress"] = str(min(100, position_ms * 100 // duration_ms))
+    return values
+
+
+def _publish_time_properties(window, player_state):
+    """Write the skin song clock to the Home window; only changed values are set."""
+    values = soloist_time_properties(player_state.get("playback"),
+                                     bool(player_state.get("owned")))
+    published = player_state.setdefault("time_properties", {})
+    for name in TIME_PROPERTY_NAMES:
+        value = values.get(name, "")
+        if published.get(name, "") == value:
+            continue
+        if value:
+            window.setProperty(TIME_PROPERTY_PREFIX + name, value)
+        else:
+            window.clearProperty(TIME_PROPERTY_PREFIX + name)
+        published[name] = value
+
+
 def _log_position_diagnostic(event, player_state):
     """Log a rate-limited, read-only comparison of Soloist and Kodi clocks."""
     if event.get("type") != "position_sync" or not player_state.get("owned"):
@@ -2367,6 +2436,11 @@ def run_service():
             _safe_log("Automatischer Soloist-Start nicht möglich: {}".format(startup_result))
         while not monitor.waitForAbort(0.25):
             try:
+                _publish_time_properties(window, player_state)
+            except (RuntimeError, ValueError, TypeError) as error:
+                _safe_log("Soloist-Zeitanzeige nicht aktualisiert ({}).".format(
+                    type(error).__name__), level=xbmc.LOGDEBUG)
+            try:
                 queue_bridge.poll_request()
             except (RuntimeError, ValueError, TypeError, KeyError, IndexError) as error:
                 _log_queue_failure(player_state, error, "Anfragefehler")
@@ -2629,6 +2703,8 @@ def run_service():
                     shutdown_api_key,
                     xbmc.LOGERROR,
                 )
+        for name in TIME_PROPERTY_NAMES:
+            window.clearProperty(TIME_PROPERTY_PREFIX + name)
         _safe_log("Kodi-Shutdown erkannt")
 
 

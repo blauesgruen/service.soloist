@@ -4,6 +4,8 @@ Privates Projekt für ein Kodi-Service-Add-on, das Spotify Soloist nativ betreib
 
 ## Projektstand
 
+0.3.61 stellt die Songzeit für Skins bereit: `Window(Home).Property(Soloist.Time/Duration/Remaining/Progress/…)` aus Soloists eigener Positionsmeldung, also auch nach Spulen und Pause richtig. Kodis `Player.Time` bleibt technisch an die durchlaufende Streamuhr gebunden. Labels, Verhalten und Einbaubeispiele stehen in `docs/Skin_Zeitanzeige.md`. Seit 0.3.60 ist die Audiodiagnose standardmäßig aus und im gesunden Zustand auf minütliche Zusammenfassungen reduziert. 0.3.59 hat das Add-on-Menü entschlackt und die deutschen Texte repariert.
+
 0.3.58 ist gebaut:196 gezielte Tests bestanden. Ungültige UTF-8-Ausgabe beendet den Soloist-Pipe-Leser nicht mehr; Kodis Logger ist vom Drain getrennt und das Beenden wartet begrenzt. Reader-Zustand und eine einmalige Vollstatusprobe bei langem Buffering ergänzen die Diagnose. Die konkrete Ursache des bisherigen CoreELEC-Ausfalls ist noch nicht nachgewiesen. Dienststopp bestätigt, Veröffentlichung wird vorbereitet. Fanart, Audiotransport und native Zeit-/Previous-Grenzen bleiben unverändert.
 
 0.3.52 ist veröffentlicht. Die erste Hörprobe meldet keinen Abbruch und etwas bessere Sprünge, aber instabile Titelinfos. 0.3.53 ist veröffentlicht und korrigiert Soloist-Startüberwachung bei fremden Kodi-Medien und Metadatenupdates vor Übernahme des neuen Playlistpfads. 139 gezielte Tests bestehen; die Wirkung auf dem Zielgerät ist noch zu prüfen.

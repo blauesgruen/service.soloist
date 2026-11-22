@@ -2,6 +2,8 @@
 
 ## Aktueller Stand
 
+- 0.3.61: Songzeit für Skins als Home-Window-Properties (`Soloist.Active/Status/Time/TimeSeconds/Duration/DurationSeconds/Remaining/RemainingSeconds/Progress`), fortgerechnet aus Soloists position_sync-Anker; beim Beenden geleert. Quellcodeprüfung belegt: Kodi hält `Player.Time` bei Zeitstempelsprüngen über CheckContinuity monoton, und ffmpegdirect bietet kein IDisplayTime. Eine native Songuhr im laufenden Stream ist damit ausgeschlossen. Kodi-progress-Controls lesen Window-Properties nicht als Zahl; die Doku nennt dafür einen Segmentbalken mit Integer.IsGreater. Doku: docs/Skin_Zeitanzeige.md. Nutzer baut die Anzeige selbst in Metis ein. Tests: 246, 1 vorbestehender Fehler (test_audio_process playback_gate).
+- 0.3.60 veröffentlicht: Diagnose standardmäßig aus, kompaktes Logging mit sofortigen Auffälligkeitsmeldungen, bereinigte Soloist-SDK-Zeilen. 0.3.59 veröffentlicht: Menü ohne Wiedergabesteuerung, Update-Dialog-IDs und de_de-Katalog korrigiert.
 - 0.3.58 gebaut: zwei reproduzierbare Hängerpfade bei nativer Ausgabe-Pipe und unbegrenztem Leser-Join korrigiert; Logger entkoppelt, Reader-/Buffering-Diagnose ergänzt. 196 gezielte Tests bestanden. Dienststopp neu bestätigt, Veröffentlichung wird vorbereitet. Der konkrete 0.3.57-Buffering-Auslöser bleibt unbewiesen.
 
 - Zielrückmeldung 0.3.57: Native Fanart nach Titelwechsel belegt (Volbeat: Fanart=True, Slideshow=False), beim nächsten Künstler geleert. Langlauf nicht stabil: ab 13:34:28 dauerhaft Soloist-buffering/Tempo 0, danach pausierter Pulse-Eingang und Null-PCM bei gesundem RTP/TCP. Kodi-Stopp/Pause erst um 13:38:50/51 und daher nicht Ursache des Tonausfalls. Genaue Ursache offen; Details und Diagnoselücken am Ende. Kein neuer Build.
