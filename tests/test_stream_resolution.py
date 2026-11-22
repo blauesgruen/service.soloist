@@ -43,6 +43,7 @@ class StreamResolutionTests(unittest.TestCase):
         self.assertTrue(item.offscreen)
         self.assertFalse(item.content_lookup)
         self.assertEqual({"inputstream": "inputstream.ffmpegdirect",
+                          "inputstream-player": "videodefaultplayer",
                           "inputstream.ffmpegdirect.open_mode": "ffmpeg",
                           "inputstream.ffmpegdirect.is_realtime_stream": "true"}, item.properties)
         self.assertNotIn(self.key, xbmcgui.window_properties)

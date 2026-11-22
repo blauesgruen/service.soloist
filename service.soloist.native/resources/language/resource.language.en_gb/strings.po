@@ -240,3 +240,11 @@ msgstr "Prepare Kodi add-on update"
 msgctxt "#32059"
 msgid "Audio service stopped. Restart Soloist in its add-on menu."
 msgstr "Audio service stopped. Restart Soloist in its add-on menu."
+
+msgctxt "#32060"
+msgid "Track change not confirmed. Please control playback in Spotify."
+msgstr ""
+
+msgctxt "#32061"
+msgid "Track change in progress. Please wait briefly."
+msgstr "Track change in progress. Please wait briefly."

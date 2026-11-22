@@ -1,6 +1,8 @@
 """Bridge Soloist's PulseAudio RTP output to Kodi over local TCP with timestamped Matroska PCM."""
 
 import json
+import hashlib
+import math
 import collections
 import errno
 import os
@@ -1253,7 +1255,11 @@ class PulseRtpAudio:
                 if str(item.get("corked", "false")).lower() not in ("true", "yes", "1")
             ]
             if not active_inputs:
-                raise AudioSetupError("Kein aktiver Soloist-Eingang am virtuellen Sink")
+                reason = ("Soloist-Eingang pausiert (corked)" if routed
+                          else "kein Soloist-Eingang am virtuellen Sink")
+                self.logger("PulseAudio-Wiederherstellung übersprungen: {}. "
+                            "Kein Suspend/Resume ausgeführt.".format(reason))
+                return
 
             self.logger(
                 "PulseAudio-Wiederherstellung: add-on-eigenen Soloist-Sink "
@@ -1541,8 +1547,16 @@ def playback_snapshot(event, previous=None):
     return state
 
 
+def music_item_revision(item, artist_mbids=None, artist_fanart=""):
+    """Fingerprint the exact metadata handed to Kodi, including library fanart."""
+    return hashlib.sha256(json.dumps(
+        [item, artist_mbids or {}, artist_fanart or ""],
+        sort_keys=True, separators=(",", ":"),
+    ).encode("utf-8")).hexdigest()
+
+
 def kodi_music_item(event, playback_url, list_item_factory, artist_mbids_by_uri=None,
-                    diagnostic_logger=None):
+                    diagnostic_logger=None, artist_fanart=""):
     """Map Soloist entity metadata to a Kodi music ListItem."""
     if not isinstance(event, dict):
         return None
@@ -1649,8 +1663,13 @@ def kodi_music_item(event, playback_url, list_item_factory, artist_mbids_by_uri=
                 if selected_cover is None or rank > selected_rank:
                     selected_cover = url
                     selected_rank = rank
-        if selected_cover:
-            list_item.setArt({"thumb": selected_cover, "icon": selected_cover})
+        # An explicit empty key clears the preceding artist's art on updates.
+        # Track covers and artist backgrounds have different native art slots.
+        if (not isinstance(artist_fanart, str) or len(artist_fanart) > 8192
+                or any(ord(char) < 32 or 127 <= ord(char) <= 159 for char in artist_fanart)):
+            artist_fanart = ""
+        list_item.setArt({"thumb": selected_cover or "", "icon": selected_cover or "",
+                          "fanart": artist_fanart})
         build_completed = True
         return list_item
     finally:
@@ -1720,3 +1739,22 @@ def _is_spotify_cover(value):
     if not isinstance(value, str):
         return False
     return value.startswith("https://i.scdn.co/") or value.startswith("https://mosaic.scdn.co/")
+
+
+def estimated_position_ms(position):
+    """Estimate only from Soloist's position anchor; never from Kodi's stream clock."""
+    if not isinstance(position, dict):
+        return None
+    anchor = position.get("position_ms")
+    timestamp = position.get("timestamp_ms")
+    speed = position.get("speed")
+    try:
+        if not all(
+            not isinstance(value, bool) and isinstance(value, (int, float))
+            and math.isfinite(value) for value in (anchor, timestamp, speed)
+        ) or anchor < 0:
+            return None
+        anchor += max(0.0, time.time() * 1000 - timestamp) * speed
+        return max(0, int(anchor)) if math.isfinite(anchor) else None
+    except OverflowError:
+        return None

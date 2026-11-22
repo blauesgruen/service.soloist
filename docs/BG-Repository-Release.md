@@ -162,3 +162,116 @@ Nach ausdrücklicher aktueller Dienststoppbestätigung im BG-Piers-Feed veröffe
 GitHub-main und Dateien am exakten Commit geprüft. Zunächst lieferte GitHub Pages noch 0.3.47; am 20. November wurde auch der von Kodi tatsächlich verwendete Pages-Feed https://blauesgruen.github.io/BG-Repository/piers/addons.xml mit 0.3.48 zurückgelesen. Dort XML/gzip-Gleichheit, MD5, ZIP-Pfad/Größe, ZIP-Bytegleichheit zum lokalen Paket und SHA-Sidecar bestätigt. Update jetzt über Kodi verfügbar, keine manuelle ZIP-Kopie nötig.
 
 Statische Prüfung: AST/Syntax, git diff --check, Manifest, Paketstamm, CRC, Quellgleichheit und beide Artwork-Dateien. Kritische PCM-/Matroska-/RTP-/Pausefunktionen gegenüber 0.3.47 per AST unverändert bestätigt. Neue Prozess-/IPC- und Seek-Regressionstests ergänzt, aber entsprechend Nutzeranweisung NICHT ausgeführt. GPT-6-Luna-Reviews durchgeführt. Keine Behauptung einer bestandenen CoreELEC-Laufzeitprüfung der neuen Prozessgrenze; System-Python-READY, Audioqualität, Volume/Seek, Übergänge/Bilder, Pause/Fortsetzen und Dienststopp sind die nächsten Zielprüfpunkte. Native korrekte Songzeiten und die zusätzliche Kodi-Live-Reserve bleiben offen. Im Soloist-Quellrepository keine neuen Commits/Pushes; vorhandener uncommitteter Stand bleibt erhalten.
+
+## Lokaler Kandidat 0.3.49 und Windows-Git-Übergabe
+
+Native Queue-Nachbarn sind lokal implementiert; Zielabnahme und Feed-Veröffentlichung stehen aus. 20 Queue-, 3 Resolver- und 54 Runtime-/Lifecycle-Tests wurden ausdrücklich erlaubt und bestanden. Hauptordner wegen gleichzeitigem Nutzer-Merge unverändert lassen; Merge und Push erledigt der Nutzer selbst über Windows/Netzlaufwerk. Vor einer Übernahme uncommittete frühe Queue-Dateien sichern. Separater Korrekturcommit 57f6346 beseitigt die im Nutzer-Merge d56ebdf committed Konfliktmarker und stellt den aktuellen Quellstand wieder her. Anschließend den Queue-Commit übernehmen. Keine alte 0.3.28-Seite über die aktuelle Audioimplementierung kopieren. Öffentlicher Feed weiterhin 0.3.48; dieser Eintrag ist keine Freigabe oder Behauptung eines bereits hochgeladenen Updates.
+
+
+### Veröffentlichung 0.3.49 – Dienststopp bestätigt
+
+Am 20. November 2026 nach ausdrücklicher aktueller Dienststoppbestätigung im BG-Piers-Feed veröffentlicht: Commit 64f421c8f87eb016176a6323d713776caffcb0ab, Parent e9d2092359f5a849adc7a5db07824963c9fa6fc5, Tree 68b6ea08e4465c728a83435040251ef65b4d727d. main per expected_sha und force=false aktualisiert. Kein Push oder Merge des Soloist-Quellrepositories; dessen Übernahme erledigt der Nutzer unter Windows.
+
+Vorhandenes Paket ohne Neubau verwendet: build/service.soloist.native-0.3.49.zip, 2791948 Bytes, 18 Dateien, SHA-256 f035831ac12e2f6e025c2e2ddce4318c415921f3ed8890fb22ff7d33f7aa5f92. Feed-MD5 f20e62cc14fa3635550dedf81de72463. Alte öffentliche 0.3.48-ZIP/Sidecar entfernt; Artwork und alle anderen Add-ons unverändert erhalten, lokales Rollbackpaket bleibt. ZIP-CRC, Manifest, AST und Bytegleichheit mit Quellbranch 6e95059 vor Upload bestätigt. Online main-Head, Version/Pfad/Größe, XML/gzip/MD5 und ZIP-/SHA-Gleichheit am exakten Commit bestätigt. GitHub Pages lieferte zunächst noch 0.3.48. Anschließend auch den tatsächlichen Kodi-Feed https://blauesgruen.github.io/BG-Repository/piers/addons.xml mit 0.3.49 geprüft: XML/gzip/MD5, Paketpfad/Größe, ZIP-Bytegleichheit und SHA-Sidecar bestätigt. Das Update ist damit über Kodi verfügbar.
+
+Gezielte Tests waren ausdrücklich erlaubt: 20 Queue-, 3 Resolver- und 54 Runtime-/Lifecycle-Tests bestanden. Keine vollständige Projektsuite. Native Vor-/Zurück-Steuerung und natürliche Titelwechsel brauchen die dokumentierte CoreELEC-Abnahme; native Songzeiten bleiben ungelöst. inputstream-player=videodefaultplayer ist sowohl auf nativen Playlist-Einträgen als auch im Resolver gesetzt, damit Previous nicht zum Audio-Defaultplayer zurückfällt. Keine Änderungen an Kodi, Skin oder anderen Add-ons.
+
+### Lokales Folgepaket 0.3.50 nach fehlgeschlagener Navigation in 0.3.49
+
+Noch nicht veröffentlicht. Enthält die Ursachenbehebung für nicht erkannte Previous-Neustarts (veralteter Rohanker), ungültig werdende Resolveradressen, nicht erneut auflösbaren ursprünglichen Starteintrag und falsche Nachbarzuordnung während des Umbaus. Stabile versionierte Slots, bestätigtes Swap/Retag, gemeinsame Soloist-Positionsschätzung und wahrheitsgemäßer Current-Track-Pfad bei unbestätigter Aktion. Details und Logbelege im Etappe-4/5-Dokument. Native Songzeiten unverändert offen.
+
+Paket build/service.soloist.native-0.3.50.zip: 2794034 Bytes, 18 Dateien, SHA-256 57ca00d46f1b10931bc45512407351698f13037202594998f6eb0b831f6edc20. ZIP/CRC/Manifest/Quellgleichheit und AST/Diff geprüft. 33 Queue-, 3 Resolver-, 54 Runtime- und 4 Service-/Strukturtests im freigegebenen gezielten Umfang bestanden; keine vollständige Projektsuite. Die vier zusätzlichen Service-/Strukturtests prüfen den geänderten Service-Start-/Shutdown-Pfad einschließlich Queue-Cleanup. GPT-6-Luna-Reviews durchgeführt; konkrete Swap-Race aus dem Review durch Current-Track-Pfad ohne Skip während einer ausstehenden Mutation und einen passenden Regressionstest behoben. ACKs enthalten in Soloists API weiterhin nur den Befehlsnamen; die Zuordnung ist lokale Bestätigungsdiagnose, während tatsächliche Navigation unabhängig anhand des Ziel-/Positionszustands bestätigt wird.
+
+Vor einer Feedfreigabe ist ein neuer ausdrücklich bestätigter Dienststopp nötig. Der bestätigte Stopp vor 0.3.49 wurde durch den Zieltest überholt. Am Hauptordner, Nutzer-Merge und Source-Push wurde nichts geändert. Korrekturbranch codex/native-queue-fix-0.3.50 enthält die lokalen Code-/Dokumentationsänderungen; Veröffentlichung im BG-Feed ist ein eigener Schritt.
+
+
+### Veröffentlichung 0.3.50 – aktuelle Dienststoppbestätigung
+
+Nach erneuter ausdrücklicher Dienststoppbestätigung am 20. November 2026 im BG-Piers-Feed freigegeben: Commit c51688b6382f80b5297b16320917dde07c75a274, Parent 64f421c8f87eb016176a6323d713776caffcb0ab, Tree df592a412200d6e21b767bd4d7882f19c048c7c7; main per expected_sha und force=false bewegt. Keine Änderungen am Nutzer-Hauptordner und kein Push/Merge des Soloist-Quellrepositories. Lokaler Korrekturcommit b000d09 bleibt im Branch codex/native-queue-fix-0.3.50.
+
+Vorhandenes Paket ohne Neubau hochgeladen: build/service.soloist.native-0.3.50.zip, 2794034 Bytes, 18 Dateien, SHA-256 57ca00d46f1b10931bc45512407351698f13037202594998f6eb0b831f6edc20. Feed-MD5 906073e643661d1f03dcee19ac13fc15. Alte öffentliche 0.3.49-ZIP/Sidecar entfernt; andere Add-ons und Artwork unverändert, lokale ältere Pakete bleiben für Rollback. GitHub-Commit online auf Manifest/Pfad/Größe, XML/gzip/MD5 und ZIP-/SHA-Bytegleichheit geprüft. Der tatsächliche Kodi-Pages-Feed lieferte zunächst 0.3.49. Anschließend auch dort 0.3.50 mit XML/gzip/MD5, Paketpfad/Größe, ZIP-Bytegleichheit und SHA-Sidecar bestätigt. Update über Kodi verfügbar.
+
+Gezielte Tests ausdrücklich freigegeben und bestanden: 33 Queue, 3 Streamresolver, 54 Runtime/Lifecycle, 4 Service/Struktur; insgesamt 94, keine vollständige Projektsuite. Code-/Logursache und Reviewkorrektur im Etappe-4/5-Dokument festgehalten. Keine CoreELEC-Abnahme von 0.3.50 behaupten. Native Titelzeiten bleiben offen; bestehende Audiofunktionen/-klassen AST-identisch gegenüber 0.3.49. Nächste Zielprüfung: Previous bei weit gespieltem Titel mit altem Positionsanker, richtige drei Titel nach aktuellem Neustart, zweites Previous tatsächlich zum Vorgänger und anschließendes Next ohne Wiedergabestopp; schnelle Aktion während Swap, natürlicher Übergang und Pause/Fortsetzen.
+
+
+### Lokales Korrekturpaket 0.3.51 – bereits aufgelöste native Slots
+
+Noch nicht veröffentlicht. Erkennt den Kodi-Started-/AVStarted-Pfad für eigene Slots auch ohne erneuten Resolver. Frischer Soloist-Status und Queue, höchstens ein relativer Skip, Ziel- und AV-Bestätigung getrennt, kein zusätzlicher Player.Open. Resolver-Pfad wird nicht doppelt gesteuert. Eigene Quelle/Playlist und Ursprungspfad werden nach Started im Service gelesen; frühes bestätigtes Recenter hält den aktuellen Dreierslot mittig. Audio-Worker, PCM und WebSocket-Transportdateien bytegleich zu 0.3.50.
+
+Paket build/service.soloist.native-0.3.51.zip: 2796250 Bytes, 18 Dateien; SHA-256 a8a18ebd83d17332620f20c371cc8c48244294f5abc581e94d5a28689ac253ea. ZIP/CRC/Manifest/AST/Quellgleichheit und Diff geprüft. 49 Queue-, 3 Resolver-, 54 Runtime-/Lifecycle- und 4 Service-/Strukturtests im gezielt freigegebenen Umfang bestanden: 110, keine vollständige Projektsuite. GPT-6-Luna-Reviews durchgeführt; Insert-Grant-Fenster geschlossen. Native AV-Ereignisse enthalten keine Reader-ID, lokale Generation ersetzt diesen fehlenden API-Vertrag nicht; überlappende schnelle Aktionen brauchen Zielprüfung. Der letzte Stoppauslöser in 0.3.50 bleibt offen.
+
+Aktuelle ausdrückliche Dienststoppbestätigung liegt aus der Rückmeldung zum letzten Test vor; seither keine neue Wiedergabe gemeldet. Keine erneute Bestätigung allein wegen verstrichener Bearbeitungszeit verlangen. Quellcode im getrennten Branch codex/native-queue-cache-0.3.51 committen; Source-Merge und -Push bleiben beim Nutzer. Danach vorgesehenen GitHub-MCP-Feedweg verwenden, tatsächlichen Pages-Feed nachprüfen und Vorgänger-ZIP nur öffentlich entfernen.
+
+
+### Veröffentlichung 0.3.51 – Kodi-Feed bestätigt
+
+Nach fortbestehender ausdrücklicher Dienststoppbestätigung veröffentlicht: BG-Commit b0251eaedd5e25536d04fcf53cf4c12e9d1fa1c7, Parent c51688b6382f80b5297b16320917dde07c75a274, Tree 5883981be149e17b530f6e4d13b855bb12580564. main per expected_sha und force=false aktualisiert. Das bereits gebaute Paket ohne Neubau verwendet: 2796250 Bytes, 18 Dateien, SHA-256 a8a18ebd83d17332620f20c371cc8c48244294f5abc581e94d5a28689ac253ea. Feed-MD5 6a503dc70bf49345d52be28c83c72026.
+
+GitHub-Commit und tatsächlicher Kodi-Pages-Feed online geprüft: Version 0.3.51, Pfad/Größe, XML/gzip/MD5 und ZIP-Bytegleichheit/SHA-Sidecar. Alte öffentliche 0.3.50-ZIP/Sidecar entfernt, andere Add-ons und Artwork erhalten; lokale Vorgänger bleiben für Rollback. Update über Kodi verfügbar. Source-Implementierungscommit 3d5ee7e lokal im Branch codex/native-queue-cache-0.3.51; kein Source-Push oder Merge, Nutzer-Hauptordner bleibt unberührt.
+
+110 gezielte Tests bestanden (49 Queue, 3 Resolver, 54 Runtime/Lifecycle, 4 Service/Struktur), keine vollständige Projektsuite. Noch keine CoreELEC-Abnahme. Zielprüfung: wiederholtes Next/Previous über bereits zuvor gespielte Slots, aktuelle/benachbarte Titel richtig, keine ungewollten Stopps, schnelle Folgeaktion während Wechsel, natürlicher Titelwechsel sowie echte Pause/Stopp. Native Songzeiten bleiben offen. Genauer letzter Stoppauslöser des 0.3.50-Laufs bleibt ebenfalls offen; keine vorgetäuschte Reader-Epoch-Schnittstelle und kein pauschales Stop-Ignorieren.
+
+
+### Kandidat 0.3.52 – aktueller Dienststopp bestätigt
+
+Queue-Steuerung und Playerstart entkoppelt; bis 21 echte Einträge ohne Swap, höchstens 20 Folgeaktionen seriell, keine Änderung am Audiotransport. 131 gezielte Tests bestanden; keine vollständige Projektsuite, keine CoreELEC-Abnahme. Nutzer hat auf „Weiter“ erneut ausdrücklich bestätigt: Dienst ist gestoppt. Einmal bauen, Paket validieren, lokal committen und über den dokumentierten GitHub-MCP-Weg freigeben; Quelle nicht pushen/mergen. Vorversion nur öffentlich aus dem Feed entfernen, lokal für Rollback behalten. Veröffentlichung erst nach bestätigtem GitHub-Ref-Update und tatsächlicher Pages-Prüfung behaupten.
+
+
+### Veröffentlichung 0.3.52 und erste Zielrückmeldung
+
+BG-Commit 70b430bb7e77f5f178fefd29e06c1e27e319b5ca, Parent b0251eaedd5e25536d04fcf53cf4c12e9d1fa1c7, Tree 665efe15acdf1f5d887a45d4f9bc41aab4624d9c. main mit expected_sha und force=false aktualisiert. Bestehendes geprüftes Paket ohne weiteren Neubau: 2795526 Bytes, 18 Dateien, SHA256 e9406b77dc60b6746a76dd86546b3fa57bb23c5781d7ee371c7427565aa0ed34; Feed-MD5 33269148ebeded728477a46215f975c3. GitHub und anschließend tatsächlicher Kodi-Pages-Feed mit Version/Pfad/Größe/XML/gzip/MD5/ZIP-Bytegleichheit/SHA bestätigt. Öffentliche 0.3.51-ZIP/Sidecar entfernt, Artwork und alle anderen Add-ons erhalten; lokale Vorgänger bleiben. Lokaler Source-Commit d8d3314, Branch codex/native-control-0.3.52; kein Source-Push/Merge.
+
+Nutzer hat 0.3.52 inzwischen getestet: bisher kein unbeabsichtigter Abbruch, Skip etwas verbessert, aber nicht flüssig und Titelinformationen beim Springen instabil. Zusätzlich Soloist-Meldung beim Filmstart. Aktuelles Log ab 19:19 enthält installierte 0.3.52 und Filmstart 19:44:01.384 (fremde Quelle), AV19:44:04.896 ebenfalls fremd, 19:44:11.501 unnötige Soloist-Recovery-Anfrage und 19:44:12.002 deren Verwerfen mangels aktiver Soloist-Wiedergabe. Ursache im Code: Started-Callback setzt unabhängig vom Playerbesitz reader_deadline; fremdes AV räumt sie nicht auf. Eigene Kontrolle darf für fremde Medien keine Deadline, Fehlermeldung oder Recovery anlegen.
+
+Neue Wiedergabe und Filmstart heben die frühere Dienststoppbestätigung für weitere Feed-Updates auf. 0.3.52 bleibt veröffentlicht; Folgekorrektur erst konkret vorbereiten, dann erneut aktuellen Dienststopp bestätigen lassen. Die instabile Titelanzeige bleibt getrennt zu analysieren. Keine Stabilitätsfreigabe.
+
+
+### Paket 0.3.53 fertig – wartet auf neuen Dienststopp
+
+Lokaler Implementierungscommit 9ae2dfb auf codex/source-ownership-0.3.53. Paket build/service.soloist.native-0.3.53.zip ist fertig: 2795943 Bytes, 18 Dateien, SHA256 3eb2b9db1723f421cf7c0cb38da50b64c4e08bdd92bc6129dfbe98e116543295. Manifest/AST/CRC/Stammordner/Artwork und Bytegleichheit aller ZIP-Dateien zum lokalen Quellstand geprüft. Audio-/Worker-/Pulse- und WebSocket-Dateien sind gegenüber 0.3.52 bytegleich. 139 gezielte Tests bestanden, keine vollständige Projektsuite und keine 0.3.53-CoreELEC-Abnahme.
+
+Die neue Dienststoppfrage wurde nach Fertigstellung des Pakets gestellt. Bis zur Antwort bleibt der Feed auf 0.3.52. Bei ausdrücklicher neuer Bestätigung vorhandenes Paket ohne Neubau über GitHub MCP veröffentlichen, genaue aktuelle Parent-Ref vorher lesen/expected_sha verwenden, öffentliche 0.3.52-ZIP/Sidecar entfernen und tatsächlichen Kodi-Pages-Feed samt ZIP prüfen. Source nicht pushen oder mergen. Keine bloße Zeitüberschreitung als Zustimmung behandeln.
+
+
+### Veröffentlichung 0.3.53 – erneuter Dienststopp bestätigt
+
+Auf neue ausdrückliche Bestätigung „Soloist ist gestoppt“ veröffentlicht. BG-Commit 60eca1098fa9ca92448603a53640ac8c36701256, Parent 70b430bb7e77f5f178fefd29e06c1e27e319b5ca, Tree a20dca41937a093e963e312eb44910e8653445ee. main mit expected_sha und force=false aktualisiert. Das bereits fertige Paket ohne Neubau verwendet: 2795943 Bytes, 18 Dateien, SHA256 3eb2b9db1723f421cf7c0cb38da50b64c4e08bdd92bc6129dfbe98e116543295. Feed-MD5 1ff9afd7869811f224fa204f84247a22.
+
+GitHub-Commit sowie anschließend tatsächlicher Kodi-Pages-Feed geprüft: Version 0.3.53, Paketpfad/Größe, XML/gzip/MD5 und ZIP-Bytegleichheit/SHA-Sidecar bestätigt. Öffentliche 0.3.52-ZIP/Sidecar entfernt; Artwork und andere Add-ons erhalten, lokale Vorgänger bleiben für Rollback. Kein Source-Push oder Merge; Implementierungscommit 9ae2dfb bleibt lokal auf codex/source-ownership-0.3.53. Update über Kodi verfügbar.
+
+139 gezielte Tests waren bereits bestanden; bei Veröffentlichung nicht erneut ausgeführt. Paketintegrität erneut geprüft. Keine CoreELEC-Abnahme von 0.3.53: Film-/Radiostart ohne Soloist-Meldung, aktuelle Titelinfos bei schnellen Sprüngen, Pause/Fortsetzen und Rückkehr aus fremden Medien sind die nächsten Zielprüfungen. Native Songzeiten und die Kodi-Neuöffnung pro nativer Titelauswahl bleiben offen.
+
+
+### Paket 0.3.54 bereit – Veröffentlichung wartet auf Dienststopp
+
+service.soloist.native-0.3.54.zip: 2797820 Bytes, 18 Dateien, SHA256 eb2e7b75063e9805f0cd121077a207734a922b269002c6055efab8f56f889347. Manifest/AST/CRC/Stammordner/Artwork/Quellgleichheit geprüft. 164 gezielte Tests bestanden; keine vollständige Projektsuite und keine CoreELEC-Abnahme. Vorhandenes Paket ohne Neubau veröffentlichen, sobald der Nutzer erneut ausdrücklich den beendeten Soloist-Dienst bestätigt. Sein letzter Wiedergabestopp im0.3.53-Lauf ist keine solche Dienststoppbestätigung. Feed bis dahin0.3.53. Source weder pushen noch mergen.
+
+
+### Veröffentlichung 0.3.54 – Dienststopp erneut bestätigt
+
+Nach neuer ausdrücklicher Bestätigung „Dienst ist gestoppt“ veröffentlicht. BG-Commit ace2efd3eab3faeb33d88773ecb6c96cc9545b59, Parent60eca1098fa9ca92448603a53640ac8c36701256, Tree7a3dce283b7f6b9a4dbdf189051ae62589adea04; main mit expected_sha und force=false aktualisiert. Bestehendes Paket ohne Neubau verwendet:2797820Bytes,18Dateien,SHA256 eb2e7b75063e9805f0cd121077a207734a922b269002c6055efab8f56f889347. Feed-MD5 07dcf884a3930ffc173efcfe78f3a425.
+
+GitHub-Commit und danach tatsächlicher Kodi-Pages-Feed auf Version/Pfad/Größe/XML/gzip/MD5 sowie ZIP-Bytegleichheit/SHA-Sidecar geprüft. Öffentliche0.3.53-ZIP/Sidecar entfernt, Artwork und andere Add-ons erhalten; lokale ältere Pakete bleiben für Rollback. Source-Implementierungscommit ac920e2 bleibt lokal auf codex/transition-order-0.3.54; kein Source-Push oder Merge. Update über Kodi verfügbar.
+
+164 gezielte Tests waren bestanden, bei dieser Veröffentlichung keine erneuten Testläufe. Paketintegrität erneut bestätigt. Noch keine CoreELEC-Abnahme: KodiNext/Previous mit hörbarem/angezeigtem Zwischentitel, begrenzte Folgeaktionen, separat Handy-Seek, Pause/Fortsetzen und fremder Filmstart prüfen. Native Songzeiten, PCM-Trackidentität und die vorab nicht abfangbare Öffnung bereits aufgelöster Kodi-Slots bleiben offen. Keine Stabilitätsfreigabe.
+
+
+### Veröffentlichung 0.3.55 – 21. November 2026
+
+Nach erneuter ausdrücklicher Dienststoppbestätigung veröffentlicht. BG-Commit 290203c7420b5a4a63888daf68329b45781d2677, Parent ace2efd3eab3faeb33d88773ecb6c96cc9545b59, Tree 397c5d27a484ec193bd3ff88621644d57af98e20. ZIP unverändert aus dem geprüften Build: 2798401 Bytes, SHA256 9049a49b4dd5cc3c78668188c65dd6c291396f65b17f514041d51eabb256bf2f; XML-MD5 388ce17a35ec6d6e1f84d71cce8780dc. Nur Soloist-Paket/Prüfsumme und XML/gzip/MD5 aktualisiert, alte öffentliche 0.3.54-ZIP/Prüfsumme entfernt; lokale Archive, Artwork und andere Add-ons erhalten. Ref mit expected_sha und force=false aktualisiert. Raw-Commit-Dateien samt exakter ZIP-Bytegleichheit geprüft. Auch der tatsächliche Kodi-Pages-Feed liefert 0.3.55: Version/Pfad/Größe, XML/gzip/MD5 und ZIP-Bytegleichheit/SHA erfolgreich bestätigt.
+
+Quellimplementierung lokal in 0a9fcf9 auf codex/control-latency-0.3.55; kein Source-Push oder Merge. 171 gezielte Tests bestanden, keine weiteren Testläufe bei Veröffentlichung. Keine CoreELEC-Abnahme von0.3.55; native Songzeiten, übrige Kodi-Öffnungs-/Previous-Latenz und Artist-Slideshow bleiben offene Zielprüfpunkte.
+
+
+### Veröffentlichung 0.3.56 – 22. November 2026
+
+Nach erneuter ausdrücklicher Dienststoppbestätigung veröffentlicht. BG-Commit f6d344458015fd0b2a2ec6182ce197028c7d71b9, Parent 290203c7420b5a4a63888daf68329b45781d2677, Tree f1c122e508d22ee44addfff2265763d6dcc0722b. ZIP unverändert aus dem geprüften Build: 2799075 Bytes, SHA256 424d2b5c720cd8d3c8a42836e8d1a5a8533dc86522f5da5279b2a36170f71154; XML-MD5 900ea936dba61549d0628b7a4f5e6f19. Remote-Ausgangsindex vor Veröffentlichung bytegleich mit der vorbereiteten Basis geprüft. Nur Soloist-ZIP/Prüfsumme und XML/gzip/MD5 geändert, alte öffentliche0.3.55-ZIP/Prüfsumme entfernt; lokale Archive, Artwork und andere Add-ons erhalten. Ref mit expected_sha und force=false aktualisiert. Raw-Commit-Dateien einschließlich ZIP-Bytegleichheit geprüft. Auch tatsächlicher Kodi-Pages-Feed0.3.56 bestätigt: Version/Pfad/Größe, XML/gzip/MD5 sowie ZIP-Bytegleichheit/SHA erfolgreich geprüft.
+
+Quellimplementierung lokal in9af474e auf codex/native-selection-0.3.56; kein Source-Push/Merge. 186 gezielte Tests zuvor bestanden, keine weiteren Tests bei Veröffentlichung. CoreELEC-Abnahme offen: erste native Auswahl beim Aufbau, Next/Previous und Reaktionszeiten, App-Bedienung und Pause/Fortsetzen. Native Cache-Neuöffnung/Previous-Semantik, Songzeiten und native Kodi-Hintergrundbilder bleiben offen. Diese Version enthält keine Fanart-/Hintergrundbildkorrektur.
+
+
+### Veröffentlichung 0.3.57 – 22. November 2026
+
+Nach bestätigtem Dienststopp und anschließendem ausdrücklichem Ja zu den Bild-/Resolver-Tests veröffentlicht.182 gezielte Tests bestanden, bei der Veröffentlichung keine weiteren Testläufe. BG-Commit62115af48d29080a3051c03c8045c8f11a9b52ed, Parentf6d344458015fd0b2a2ec6182ce197028c7d71b9, Treeb0c94fce9776aef8ef87e432ab778c127f8fcdf3. ZIP aus unverändertem geprüften Build:2802727 Bytes,19 Dateien; SHA256e4d6c49c8d6f2370d8eb9402b0b23e56dd1a62bfc752a9acefe3b382c83f3972; XML-MD507b600d01d2ef9fa688c22457b2676f9. Remote-Ausgangsindex vor Veröffentlichung mit vorbereiteter Basis bytegleich geprüft. ZIP/Prüfsumme und XML/gzip/MD5 aktualisiert, alte öffentliche0.3.56-ZIP/Prüfsumme entfernt; lokale Archive, Artwork und andere Add-ons erhalten. Ref mit expected_sha und force=false aktualisiert. Raw-Commit samt ZIP-Bytegleichheit bestätigt. Auch tatsächlicher Kodi-Pages-Feed0.3.57 bestätigt: Version/Pfad/Größe, XML/gzip/MD5 und ZIP-Bytegleichheit/SHA erfolgreich geprüft.
+
+Quellimplementierung775b3e4, Ursachen-Dokumentation5f7d849, Prüf-/Paketdokumentation1c84046, Branch codex/library-fanart-0.3.57; kein Source-Push/Merge. Keine CoreELEC-Abnahme: deaktivierte ArtistSlideshow, bekannter DB-Künstler mitFanart, dann Künstler ohneBild und zurück; Spotify-Cover und App/Kodi-Steuerung/Pause/Fortsetzen prüfen. Native Songzeiten und Previous-/Cache-Semantik weiterhin offen. Frühere Angaben zu ausstehender Testfreigabe und fehlenderZIP sind historisch.

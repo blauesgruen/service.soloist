@@ -1,8 +1,10 @@
 """Own and supervise the Soloist process started by this Kodi service."""
 
 import os
+import queue
 import subprocess
 import threading
+import time
 
 
 class SoloistProcess:
@@ -16,6 +18,15 @@ class SoloistProcess:
         self.api_key = None
         self.output_thread = None
         self.verbose_logging = False
+        self._output_queue = queue.Queue(maxsize=64)
+        self._output_lock = threading.Lock()
+        self._output_stats = self._empty_output_stats()
+
+    @staticmethod
+    def _empty_output_stats():
+        return {"lines": 0, "last": None, "read_error": None, "dropped": 0,
+                "logger_errors": 0, "logger_error": None, "eof": False,
+                "replacement_characters": 0, "cleanup_error": None}
 
     def is_running(self):
         return self.process is not None and self.process.poll() is None
@@ -23,6 +34,11 @@ class SoloistProcess:
     def start(self, device_name, api_key, audio_sink=None):
         if self.is_running():
             return "already_running"
+        # Do not replace references while a previous reader still owns its pipe.
+        if self.process is not None and self.poll_exit() is None:
+            return "start_failed"
+        if self.output_thread is not None and self.output_thread.is_alive():
+            return "start_failed"
         if not os.path.isfile(self.binary_path) or not os.access(self.binary_path, os.X_OK):
             return "binary_missing"
         if not device_name or not api_key:
@@ -55,6 +71,9 @@ class SoloistProcess:
         arguments.append("--verbose")
         if audio_sink and (not audio_sink.replace("_", "").isalnum()):
             return "invalid_audio_sink"
+        self._output_queue = queue.Queue(maxsize=64)
+        with self._output_lock:
+            self._output_stats = self._empty_output_stats()
         self.api_key = api_key
         self.verbose_logging = True
         environment = os.environ.copy()
@@ -69,6 +88,8 @@ class SoloistProcess:
                 stderr=subprocess.STDOUT,
                 bufsize=1,
                 universal_newlines=True,
+                encoding="utf-8",
+                errors="replace",
                 close_fds=True,
                 env=environment,
             )
@@ -76,7 +97,7 @@ class SoloistProcess:
             self.process = None
             self.api_key = None
             self.verbose_logging = False
-            self.logger(
+            self._emit_log(
                 "Soloist konnte nicht gestartet werden ({})".format(
                     type(error).__name__
                 )
@@ -85,37 +106,32 @@ class SoloistProcess:
 
         self.output_thread = threading.Thread(
             target=self._read_output,
+            args=(self.process, api_key, True),
             name="soloist-log-reader",
             daemon=True,
         )
         try:
             self.output_thread.start()
         except RuntimeError:
-            try:
-                self.process.terminate()
-                self.process.wait(timeout=1)
-            except (OSError, subprocess.TimeoutExpired):
-                try:
-                    self.process.kill()
-                    self.process.wait()
-                except OSError:
-                    pass
-            self.process = None
-            self.api_key = None
-            self.verbose_logging = False
-            self.output_thread = None
+            self.output_thread = None  # Thread.start did not establish a reader.
+            with self._output_lock:
+                self._output_stats["read_error"] = "ThreadStartError"
+            self.stop(timeout=1.0)  # Keep ownership if bounded cleanup fails.
             return "start_failed"
         return "started"
 
-    def _read_output(self):
-        process = self.process
-        if process is None or process.stdout is None:
+    def _read_output(self, process, api_key, verbose_logging):
+        if process.stdout is None:
             return
         try:
             for line in process.stdout:
+                with self._output_lock:
+                    self._output_stats["lines"] += 1
+                    self._output_stats["last"] = time.monotonic()
+                    self._output_stats["replacement_characters"] += line.count("\ufffd")
                 message = line.rstrip()
-                if self.api_key:
-                    message = message.replace(self.api_key, "[redacted]")
+                if api_key:
+                    message = message.replace(api_key, "[redacted]")
                 if len(message) > 2000:
                     message = message[:2000] + "…"
                 lowered = message.lower()
@@ -142,31 +158,88 @@ class SoloistProcess:
                     "written eos to driver",
                 )
                 if is_error or (
-                    self.verbose_logging
+                    verbose_logging
                     and any(marker in lowered for marker in audio_markers)
                 ):
-                    self.logger("Soloist: {}".format(message))
-        except (OSError, ValueError):
-            return
+                    # Draining the child must never depend on Kodi's logger.
+                    try:
+                        self._output_queue.put_nowait(message)
+                    except queue.Full:
+                        with self._output_lock:
+                            self._output_stats["dropped"] += 1
+            with self._output_lock:
+                self._output_stats["eof"] = True
+        except Exception as error:
+            # This thread boundary records only the type, never raw output.
+            with self._output_lock:
+                self._output_stats["read_error"] = type(error).__name__
+
+    def _emit_log(self, message):
+        try:
+            self.logger(message)
+        except Exception as error:
+            with self._output_lock:
+                self._output_stats["logger_errors"] += 1
+                self._output_stats["logger_error"] = type(error).__name__
+
+    def forward_output(self, limit=20):
+        """Forward bounded, already redacted messages on the service thread."""
+        forwarded = 0
+        while forwarded < limit:
+            try:
+                message = self._output_queue.get_nowait()
+            except queue.Empty:
+                break
+            self._emit_log("Soloist: {}".format(message))
+            forwarded += 1
+        return forwarded
+
+    def output_diagnostics(self):
+        """Describe pipe health without contents, arguments, paths or keys."""
+        with self._output_lock:
+            stats = self._output_stats.copy()
+        age = ("nie" if stats["last"] is None else
+               "{}ms".format(int(max(0.0, time.monotonic() - stats["last"]) * 1000)))
+        alive = bool(self.output_thread and self.output_thread.is_alive())
+        return ("SDK-Ausgabe: Prozess_läuft={} reader_alive={} lines={} "
+                "last_age={} error={} dropped={} eof={} Ersatzzeichen={} "
+                "Loggerfehler={} letzter_Loggerfehler={} Aufräumfehler={}").format(
+                    self.is_running(), alive, stats["lines"], age,
+                    stats["read_error"] or "keiner", stats["dropped"], stats["eof"],
+                    stats["replacement_characters"], stats["logger_errors"],
+                    stats["logger_error"] or "keiner", stats["cleanup_error"] or "keiner")
+
+    def _release_exited_process(self):
+        # Only close the pipe after the reader is finished; cross-thread close
+        # can itself wait forever on TextIOWrapper's active read lock.
+        pipe = self.process.stdout
+        close = getattr(pipe, "close", None)
+        if callable(close):
+            try:
+                close()
+            except (OSError, ValueError) as error:
+                with self._output_lock:
+                    self._output_stats["cleanup_error"] = type(error).__name__
+        self.process = None
+        self.api_key = None
+        self.output_thread = None
+        self.verbose_logging = False
 
     def poll_exit(self):
-        if not self.is_running():
-            if self.process is None:
-                return None
-            return_code = self.process.poll()
-            if self.output_thread is not None and self.output_thread.ident is not None:
-                self.output_thread.join()
-            self.process = None
-            self.api_key = None
-            self.output_thread = None
-            self.verbose_logging = False
-            self.logger("Soloist-Prozess beendet (Exit-Code {}).".format(return_code))
-            return return_code
-        return None
+        if self.process is None or self.process.poll() is None:
+            return None
+        # Polling must not wait for pipe EOF from an inherited writer.
+        if self.output_thread is not None and self.output_thread.is_alive():
+            return None
+        return_code = self.process.poll()
+        self._release_exited_process()
+        self._emit_log("Soloist-Prozess beendet (Exit-Code {}).".format(return_code))
+        return return_code
 
     def stop(self, timeout=5):
         if self.process is None:
             return "not_running"
+        timeout = max(0.0, float(timeout))
         process = self.process
         if process.poll() is None:
             try:
@@ -177,12 +250,18 @@ class SoloistProcess:
                 process.wait(timeout=timeout)
             except subprocess.TimeoutExpired:
                 process.kill()
-                process.wait()
-        return_code = process.poll()
+                try:
+                    process.wait(timeout=timeout)
+                except subprocess.TimeoutExpired:
+                    with self._output_lock:
+                        self._output_stats["cleanup_error"] = "process_stop_timeout"
+                    raise RuntimeError("Soloist process stop timed out") from None
         if self.output_thread is not None and self.output_thread.ident is not None:
-            self.output_thread.join()
-        self.process = None
-        self.api_key = None
-        self.output_thread = None
-        self.verbose_logging = False
+            self.output_thread.join(timeout=timeout)
+            if self.output_thread.is_alive():
+                with self._output_lock:
+                    self._output_stats["cleanup_error"] = "reader_stop_timeout"
+                raise RuntimeError("Soloist output reader stop timed out")
+        return_code = process.poll()
+        self._release_exited_process()
         return "stopped:{}".format(return_code)
