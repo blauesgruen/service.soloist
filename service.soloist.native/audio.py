@@ -1,6 +1,7 @@
 """Bridge Soloist's PulseAudio RTP output to Kodi over local TCP with timestamped Matroska PCM."""
 
 import json
+import hashlib
 import math
 import collections
 import errno
@@ -1546,8 +1547,16 @@ def playback_snapshot(event, previous=None):
     return state
 
 
+def music_item_revision(item, artist_mbids=None, artist_fanart=""):
+    """Fingerprint the exact metadata handed to Kodi, including library fanart."""
+    return hashlib.sha256(json.dumps(
+        [item, artist_mbids or {}, artist_fanart or ""],
+        sort_keys=True, separators=(",", ":"),
+    ).encode("utf-8")).hexdigest()
+
+
 def kodi_music_item(event, playback_url, list_item_factory, artist_mbids_by_uri=None,
-                    diagnostic_logger=None):
+                    diagnostic_logger=None, artist_fanart=""):
     """Map Soloist entity metadata to a Kodi music ListItem."""
     if not isinstance(event, dict):
         return None
@@ -1654,8 +1663,13 @@ def kodi_music_item(event, playback_url, list_item_factory, artist_mbids_by_uri=
                 if selected_cover is None or rank > selected_rank:
                     selected_cover = url
                     selected_rank = rank
-        if selected_cover:
-            list_item.setArt({"thumb": selected_cover, "icon": selected_cover})
+        # An explicit empty key clears the preceding artist's art on updates.
+        # Track covers and artist backgrounds have different native art slots.
+        if (not isinstance(artist_fanart, str) or len(artist_fanart) > 8192
+                or any(ord(char) < 32 or 127 <= ord(char) <= 159 for char in artist_fanart)):
+            artist_fanart = ""
+        list_item.setArt({"thumb": selected_cover or "", "icon": selected_cover or "",
+                          "fanart": artist_fanart})
         build_completed = True
         return list_item
     finally:

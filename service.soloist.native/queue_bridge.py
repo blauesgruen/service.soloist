@@ -1,6 +1,5 @@
 """Native Kodi neighbours and serialized Soloist controls for a live stream."""
 
-import hashlib
 import json
 import queue
 import re
@@ -13,7 +12,7 @@ from urllib.parse import parse_qs, urlsplit
 import xbmc
 import xbmcgui
 
-from audio import estimated_position_ms, kodi_music_item
+from audio import estimated_position_ms, kodi_music_item, music_item_revision
 
 PREFIX = "service.soloist.native.queue."
 REQUEST_PROPERTY = PREFIX + "request"
@@ -144,7 +143,7 @@ class SoloistQueueBridge:
     """
 
     def __init__(self, websocket, player_state, logger, notify_failure, artist_mbids,
-                 notify_busy=None):
+                 notify_busy=None, artist_fanart=None):
         self.websocket = websocket
         self.state = player_state
         self.log = logger
@@ -152,6 +151,7 @@ class SoloistQueueBridge:
         self.notify_busy = notify_busy or (lambda: None)
         self.last_busy_notice = float("-inf")
         self.artist_mbids = artist_mbids
+        self.artist_fanart = artist_fanart or (lambda item, mbids: "")
         self.window = xbmcgui.Window(10000)
         self.session = uuid.uuid4().hex
         self.entries = {}
@@ -364,8 +364,9 @@ class SoloistQueueBridge:
 
     def _actual_payload(self):
         item = (self.state.get("playback") or {}).get("item")
+        mbids = self.artist_mbids(item)
         payload = {"ok": True, "url": self.state["playback_url"], "item": item,
-                   "artist_mbids": self.artist_mbids(item)}
+                   "artist_mbids": mbids, "artist_fanart": self.artist_fanart(item, mbids)}
         if len(json.dumps(payload).encode("utf-8")) > MAX_PAYLOAD_BYTES:
             raise ValueError("Queue metadata too large")
         return payload
@@ -797,13 +798,12 @@ class SoloistQueueBridge:
     def _prepare_actual_tag(self):
         playback = self.state.get("playback") or {}
         mbids = self.artist_mbids(playback.get("item"))
-        revision = hashlib.sha256(json.dumps(
-            [playback.get("item"), mbids], sort_keys=True, separators=(",", ":"),
-        ).encode("utf-8")).hexdigest()
+        fanart = self.artist_fanart(playback.get("item"), mbids)
+        revision = music_item_revision(playback.get("item"), mbids, fanart)
         if self.state.get("applied_info_tag_revision") == revision:
             return
         tag = kodi_music_item(playback, self.state["playback_url"], xbmcgui.ListItem,
-                              artist_mbids_by_uri=mbids)
+                              artist_mbids_by_uri=mbids, artist_fanart=fanart)
         if tag is not None:
             self.state.update(pending_info_tag=tag, info_tag_revision=revision,
                               info_tag_attempts=0, info_tag_retry_at=0)
@@ -891,9 +891,10 @@ class SoloistQueueBridge:
         slot = xbmc.PlayList(xbmc.PLAYLIST_MUSIC)[index]
         slot.setLabel(item_title(item))
         slot.getMusicInfoTag().setMusicBrainzArtistID([])
-        slot.setArt({"thumb": "", "icon": ""})
+        slot.setArt({"thumb": "", "icon": "", "fanart": ""})
+        mbids = self.artist_mbids(item)
         kodi_music_item({"item": item}, path, lambda **kwargs: slot,
-                        artist_mbids_by_uri=self.artist_mbids(item))
+                        artist_mbids_by_uri=mbids, artist_fanart=self.artist_fanart(item, mbids))
         slot.setProperty("ForceResolvePlugin", "true")
         slot.setProperty("IsPlayable", "true")
         slot.setProperty("inputstream", "inputstream.ffmpegdirect")

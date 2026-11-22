@@ -1,7 +1,6 @@
 """Resolve the service's one-shot local audio request through Kodi InputStream."""
 
 import json
-import hashlib
 import re
 import sys
 import time
@@ -13,7 +12,7 @@ import xbmcaddon
 import xbmcgui
 import xbmcplugin
 
-from audio import kodi_music_item
+from audio import kodi_music_item, music_item_revision
 from menu import show_menu
 from queue_bridge import (
     MAX_PAYLOAD_BYTES, PREFIX, REQUEST_PROPERTY, RESOLVE_TIMEOUT,
@@ -87,12 +86,16 @@ def resolve(handle, query):
                 raise ValueError("Missing or oversized request")
             else:
                 data = json.loads(raw)
-        if (not isinstance(data, dict) or set(data) - {"url", "item", "artist_mbids"}
+        if (not isinstance(data, dict) or set(data) - {"url", "item", "artist_mbids", "artist_fanart"}
                 or not isinstance(data.get("item"), dict)):
             raise ValueError("Invalid request schema")
         url = data["url"]
         if not isinstance(url, str) or not isinstance(data.get("artist_mbids", {}), dict):
             raise ValueError("Invalid request fields")
+        fanart = data.get("artist_fanart", "")
+        if (not isinstance(fanart, str) or len(fanart) > 8192
+                or any(ord(char) < 32 or 127 <= ord(char) <= 159 for char in fanart)):
+            raise ValueError("Invalid artist artwork")
         source = urlsplit(url)
         if (source.scheme != "tcp" or source.hostname != "127.0.0.1"
                 or source.username or source.password or not source.port
@@ -101,7 +104,7 @@ def resolve(handle, query):
             raise ValueError("Not the local Soloist stream")
         item = kodi_music_item(
             {"item": data["item"]}, url, xbmcgui.ListItem,
-            artist_mbids_by_uri=data.get("artist_mbids") or {},
+            artist_mbids_by_uri=data.get("artist_mbids") or {}, artist_fanart=fanart,
             diagnostic_logger=(lambda message: xbmc.log(
                 "[service.soloist.native] " + message, xbmc.LOGINFO))
                 if xbmcaddon.Addon().getSettingBool("audio_diagnostics") else None,
@@ -117,10 +120,7 @@ def resolve(handle, query):
         xbmc.log("[service.soloist.native] Streamauflösung: FFmpegDirect, "
                  "Live-PCM und Startmetadaten an Kodi übergeben; "
                  "kein Timeshift angefordert.", xbmc.LOGINFO)
-        revision = hashlib.sha256(json.dumps(
-            [data["item"], data.get("artist_mbids") or {}],
-            sort_keys=True, separators=(",", ":"),
-        ).encode("utf-8")).hexdigest()
+        revision = music_item_revision(data["item"], data.get("artist_mbids"), fanart)
         if key:
             window.setProperty(key + ".ready", revision)
         xbmcplugin.setResolvedUrl(handle, True, item)

@@ -18,11 +18,12 @@ from audio import AudioSetupError
 from audio_bridge import ProcessPulseRtpAudio
 from runtime import install_soloist
 from runtime import SoloistRuntimeError
-from audio import kodi_music_item
+from audio import kodi_music_item, music_item_revision
 from audio import playback_snapshot
 from audio import estimated_position_ms as _estimated_soloist_position_ms
 from audio import creator_artists
 from musicbrainz import MusicBrainzResolver
+from library_artwork import LibraryArtworkResolver
 from soloist_process import SoloistProcess
 from soloist_websocket import SoloistWebSocket
 from queue_bridge import SoloistQueueBridge
@@ -263,12 +264,10 @@ def _flush_pending_info_tag(player_state):
     return True
 
 
-def _queue_info_tag(player_state, item, artist_mbids=None):
+def _queue_info_tag(player_state, item, artist_mbids=None, artist_fanart=""):
     artist_mbids = artist_mbids or {}
-    revision = hashlib.sha256(json.dumps(
-        [player_state.get("playback", {}).get("item"), artist_mbids],
-        sort_keys=True, separators=(",", ":"),
-    ).encode("utf-8")).hexdigest()
+    revision = music_item_revision(
+        player_state.get("playback", {}).get("item"), artist_mbids, artist_fanart)
     if (player_state.get("applied_info_tag_revision") == revision
             and player_state.get("av_ready") and player_state.get("owned")):
         player_state["pending_info_tag"] = None
@@ -282,7 +281,7 @@ def _queue_info_tag(player_state, item, artist_mbids=None):
     return _flush_pending_info_tag(player_state)
 
 
-def _open_soloist_stream(player_state, url, item, artist_mbids=None):
+def _open_soloist_stream(player_state, url, item, artist_mbids=None, artist_fanart=""):
     """Request Kodi's VideoPlayer without changing global player settings.
 
     PAPlayer's codec initialization probes seeking on the direct FFmpeg
@@ -300,14 +299,13 @@ def _open_soloist_stream(player_state, url, item, artist_mbids=None):
     key = ADDON_ID + ".stream." + request_id
     artist_mbids = artist_mbids or {}
     track = player_state.get("playback", {}).get("item")
-    payload = json.dumps({"url": url, "item": track, "artist_mbids": artist_mbids})
+    payload = json.dumps({"url": url, "item": track, "artist_mbids": artist_mbids,
+                          "artist_fanart": artist_fanart})
     if len(payload.encode("utf-8")) > 262144:
         raise RuntimeError("Soloist-Startmetadaten überschreiten die Übergabegrenze")
     window.setProperty(key, payload)
     player_state["stream_request_key"] = key
-    initial_revision = hashlib.sha256(json.dumps(
-        [track, artist_mbids], sort_keys=True, separators=(",", ":"),
-    ).encode("utf-8")).hexdigest()
+    initial_revision = music_item_revision(track, artist_mbids, artist_fanart)
     plugin_url = "plugin://{}/?request={}".format(ADDON_ID, request_id)
     player_state["metadata_item_path"] = plugin_url
     request = {
@@ -395,10 +393,12 @@ def _recover_stalled_kodi_stream(audio, player_state, playback):
         return
 
     url = audio.playback_url
+    artist_mbids = _artist_mbids_for_item(
+        player_state.get("musicbrainz_resolver"), playback.get("item"))
+    artist_fanart = _artist_fanart_for_item(player_state, playback.get("item"), artist_mbids)
     item = kodi_music_item(
-        {"item": playback.get("item")},
-        url,
-        xbmcgui.ListItem,
+        {"item": playback.get("item")}, url, xbmcgui.ListItem,
+        artist_mbids_by_uri=artist_mbids, artist_fanart=artist_fanart,
         diagnostic_logger=player_state.get("debug_log"),
     )
     if not url or item is None:
@@ -427,7 +427,7 @@ def _recover_stalled_kodi_stream(audio, player_state, playback):
             "requested_at": time.monotonic(),
             "track_identity": _item_identity_key(playback.get("item")),
         }
-        _open_soloist_stream(player_state, url, item)
+        _open_soloist_stream(player_state, url, item, artist_mbids, artist_fanart)
         player_state["kodi_stall_samples"] = 0
         _player_debug_log(
             player_state,
@@ -547,9 +547,10 @@ def _reattach_after_kodi_error(audio, player_state, websocket, musicbrainz_resol
 
     url = audio.playback_url
     artist_mbids = _artist_mbids_for_item(musicbrainz_resolver, playback.get("item"))
+    artist_fanart = _artist_fanart_for_item(player_state, playback.get("item"), artist_mbids)
     item = kodi_music_item(
         {"item": playback.get("item")}, url, xbmcgui.ListItem,
-        artist_mbids_by_uri=artist_mbids,
+        artist_mbids_by_uri=artist_mbids, artist_fanart=artist_fanart,
         diagnostic_logger=player_state.get("debug_log"),
     )
     if not url or item is None:
@@ -577,7 +578,7 @@ def _reattach_after_kodi_error(audio, player_state, websocket, musicbrainz_resol
         "Soloist-Status neu geöffnet.",
     )
     try:
-        _open_soloist_stream(player_state, url, item, artist_mbids)
+        _open_soloist_stream(player_state, url, item, artist_mbids, artist_fanart)
     except Exception as error:
         player_state["owned"] = False
         player_state["av_ready"] = False
@@ -1712,6 +1713,41 @@ def _artist_mbids_for_item(resolver, item):
     return artist_mbids
 
 
+def _artist_fanart_for_item(player_state, item, artist_mbids=None):
+    resolver = player_state.get("library_artwork")
+    artists = creator_artists(item)
+    if resolver is None or not artists:
+        return ""
+    # Use the primary track artist, never a guessed album or previous artist.
+    artist = artists[0]
+    return resolver.lookup_or_queue(
+        artist["uri"], artist["name"], (artist_mbids or {}).get(artist["uri"])) or ""
+
+
+def _refresh_library_artwork(audio, player_state, musicbrainz_resolver):
+    """Apply cached art for the current item only; database reads run elsewhere."""
+    if (player_state.get("library_artwork") is None or not player_state.get("owned")
+            or not player_state.get("av_ready")):
+        return
+    bridge = player_state.get("queue_bridge")
+    if bridge and (bridge.busy() or bridge.metadata_busy()):
+        return
+    item = player_state.get("playback", {}).get("item")
+    artist_mbids = _artist_mbids_for_item(musicbrainz_resolver, item)
+    fanart = _artist_fanart_for_item(player_state, item, artist_mbids)
+    revision = music_item_revision(item, artist_mbids, fanart)
+    if player_state.get("info_tag_revision") == revision:
+        return
+    tag = kodi_music_item({"item": item}, audio.playback_url, xbmcgui.ListItem,
+                          artist_mbids_by_uri=artist_mbids, artist_fanart=fanart)
+    if tag is not None:
+        _queue_info_tag(player_state, tag, artist_mbids, fanart)
+        if bridge:
+            bridge.dirty = True
+        _player_debug_log(player_state,
+            "Kodi-Datenbank-Fanart nachgeführt; Bild_vorhanden={}.".format(bool(fanart)))
+
+
 def _apply_musicbrainz_result(result, resolver, audio, player_state):
     if result is None:
         return
@@ -1722,16 +1758,17 @@ def _apply_musicbrainz_result(result, resolver, audio, player_state):
     if not any(artist["uri"] == artist_uri for artist in creator_artists(item)):
         return
     artist_mbids = _artist_mbids_for_item(resolver, item)
+    artist_fanart = _artist_fanart_for_item(player_state, item, artist_mbids)
     list_item = kodi_music_item(
         {"item": item},
         audio.playback_url,
         xbmcgui.ListItem,
-        artist_mbids_by_uri=artist_mbids,
+        artist_mbids_by_uri=artist_mbids, artist_fanart=artist_fanart,
         diagnostic_logger=player_state.get("debug_log"),
     )
     if list_item is None:
         return
-    _queue_info_tag(player_state, list_item, artist_mbids)
+    _queue_info_tag(player_state, list_item, artist_mbids, artist_fanart)
 
 
 def _resume_detached_stream(audio, player_state, musicbrainz_resolver=None):
@@ -1769,9 +1806,10 @@ def _resume_detached_stream(audio, player_state, musicbrainz_resolver=None):
     ):
         return
     artist_mbids = _artist_mbids_for_item(musicbrainz_resolver, state["item"])
+    artist_fanart = _artist_fanart_for_item(player_state, state["item"], artist_mbids)
     item = kodi_music_item(
         {"item": state["item"]}, audio.playback_url, xbmcgui.ListItem,
-        artist_mbids_by_uri=artist_mbids,
+        artist_mbids_by_uri=artist_mbids, artist_fanart=artist_fanart,
         diagnostic_logger=player_state.get("debug_log"),
     )
     if item is None:
@@ -1793,7 +1831,7 @@ def _resume_detached_stream(audio, player_state, musicbrainz_resolver=None):
         "Startbestätigung durch onAVStarted steht aus.",
     )
     try:
-        _open_soloist_stream(player_state, audio.playback_url, item, artist_mbids)
+        _open_soloist_stream(player_state, audio.playback_url, item, artist_mbids, artist_fanart)
     except Exception as error:
         player_state["owned"] = False
         player_state["av_ready"] = False
@@ -1983,18 +2021,19 @@ def _handle_playback_event(
             else state
         )
         artist_mbids = _artist_mbids_for_item(musicbrainz_resolver, state.get("item"))
+        artist_fanart = _artist_fanart_for_item(player_state, state.get("item"), artist_mbids)
         list_item = kodi_music_item(
             metadata_event,
             audio.playback_url,
             xbmcgui.ListItem,
-            artist_mbids_by_uri=artist_mbids,
+            artist_mbids_by_uri=artist_mbids, artist_fanart=artist_fanart,
             diagnostic_logger=player_state.get("debug_log"),
         )
         if list_item is None:
             return
         if player_state["owned"]:
             player_is_playing = player_state["player"].isPlaying()
-            applied = _queue_info_tag(player_state, list_item, artist_mbids)
+            applied = _queue_info_tag(player_state, list_item, artist_mbids, artist_fanart)
             if event.get("type") == "track_changed":
                 _player_debug_log(
                     player_state,
@@ -2021,7 +2060,7 @@ def _handle_playback_event(
                     "frischen Soloist-Status.",
                 )
             else:
-                _open_soloist_stream(player_state, audio.playback_url, list_item, artist_mbids)
+                _open_soloist_stream(player_state, audio.playback_url, list_item, artist_mbids, artist_fanart)
         else:
             _safe_log("Kodi spielt bereits; bestehende Wiedergabe bleibt unberührt")
             if (
@@ -2136,6 +2175,10 @@ def run_service():
         "connection_was_ready": False,
         "update_request_id": None,
     }
+    library_artwork = LibraryArtworkResolver(
+        xbmc.executeJSONRPC, lambda message: _safe_log(message, level=xbmc.LOGDEBUG))
+    player_state["library_artwork"] = library_artwork
+    player_state["musicbrainz_resolver"] = musicbrainz_resolver
     player_state["player"] = SoloistKodiPlayer(websocket, player_state)
     player_state["debug_logging_enabled"] = lambda: addon.getSettingBool(
         "audio_diagnostics"
@@ -2150,6 +2193,7 @@ def run_service():
             xbmcgui.NOTIFICATION_INFO, 4000, False),
         lambda item: _artist_mbids_for_item(musicbrainz_resolver, item),
         notify_busy=lambda: _notify(addon, 32061),
+        artist_fanart=lambda item, mbids: _artist_fanart_for_item(player_state, item, mbids),
     )
     player_state["queue_bridge"] = queue_bridge
     _safe_log("Kodi-Service gestartet; Soloist-Autostart wartet kurz.")
@@ -2388,6 +2432,7 @@ def run_service():
             except Exception as error:
                 queue_bridge.disable("Kodi-Playlistfehler {}".format(type(error).__name__))
             try:
+                _refresh_library_artwork(audio, player_state, musicbrainz_resolver)
                 _flush_pending_info_tag(player_state)
                 _log_audio_flow_diagnostic(audio, player_state, websocket)
             except Exception as error:
@@ -2436,8 +2481,11 @@ def run_service():
             musicbrainz_resolver.close,
             shutdown_api_key,
         )
+        artwork_closed = _shutdown_step(
+            "Kodi-Künstlerbilder-Abfrage schließen", library_artwork.close, shutdown_api_key)
         if update_request_id:
-            if all((tcp_clients_closed, player_stopped, soloist_stopped, audio_cleaned, websocket_stopped, resolver_closed)):
+            if all((tcp_clients_closed, player_stopped, soloist_stopped, audio_cleaned,
+                    websocket_stopped, resolver_closed, artwork_closed)):
                 window.setProperty(UPDATE_READY_PROPERTY, update_request_id)
                 _safe_log("Kodi-Updatevorbereitung abgeschlossen; Wiedergabe beendet.", shutdown_api_key)
             else:
