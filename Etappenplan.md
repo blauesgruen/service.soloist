@@ -1,4 +1,4 @@
-# Etappenplan – Kodi Soloist Native
+# Etappenplan – Soloist for Spotify
 
 ## Ziel
 

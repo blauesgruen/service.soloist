@@ -1,6 +1,6 @@
 # Phase 1 – technische Machbarkeitsprüfung
 
-**Projekt:** Kodi Soloist Native (geplante Add-on-ID `service.soloist.native`)  
+**Projekt:** Soloist for Spotify, damals Kodi Soloist Native (geplante Add-on-ID `service.soloist.native`)  
 **Ziel:** CoreELEC 22 / Kodi 22, Odroid N2+, AArch64  
 **Stand:** 13. November 2026
 

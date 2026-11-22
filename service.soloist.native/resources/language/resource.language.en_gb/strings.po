@@ -1,13 +1,13 @@
 msgid ""
 msgstr ""
-"Project-Id-Version: Kodi Soloist Native 0.3.17\n"
+"Project-Id-Version: Soloist for Spotify\n"
 "Language: en_GB\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 
 msgctxt "#32000"
-msgid "Kodi Soloist Native"
-msgstr "Kodi Soloist Native"
+msgid "Soloist for Spotify"
+msgstr "Soloist for Spotify"
 
 msgctxt "#32002"
 msgid "Project status"

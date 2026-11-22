@@ -1,4 +1,6 @@
-# Kodi Soloist Native
+# Soloist for Spotify
+
+Kodi-Add-on `service.soloist.native` (bis 0.3.61 „Kodi Soloist Native“).
 
 Privates Projekt für ein Kodi-Service-Add-on, das Spotify Soloist nativ betreibt. Zielgerät ist zunächst Odroid N2+ mit CoreELEC 22 und Kodi 22. Ein manueller Machbarkeitstest hat Soloist-Start, Datenpfad-Ausführung und einen ersten hörbaren RTP/SDP-Audioweg auf diesem Ziel gezeigt; es gibt noch keine Supportfreigabe.
 

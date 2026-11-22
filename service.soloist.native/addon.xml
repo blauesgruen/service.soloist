@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <addon id="service.soloist.native"
-       name="Kodi Soloist Native"
-       version="0.3.61"
+       name="Soloist for Spotify"
+       version="0.3.62"
        provider-name="blauesgruen">
   <requires>
     <import addon="xbmc.python" version="3.0.0" />
@@ -15,10 +15,10 @@
     <provides>audio</provides>
   </extension>
   <extension point="xbmc.addon.metadata">
-    <summary lang="de_DE">Spotify-Soloist-Dienst für Kodi auf CoreELEC 22</summary>
-    <summary lang="en_GB">Spotify Soloist service for Kodi on CoreELEC 22</summary>
-    <description lang="de_DE">Verwaltet den offiziellen Spotify-Soloist-Prozess und übergibt dessen Wiedergabe mit Titel-/Interpretmetadaten an Kodi. Die aktuelle Integration ist noch nicht auf dem Zielgerät abgenommen; keine Supportfreigabe.</description>
-    <description lang="en_GB">Manages the official Spotify Soloist process and passes playback with title and artist metadata to Kodi. This integration has not yet passed target-device acceptance; not a support release.</description>
+    <summary lang="de_DE">Spotify Connect für Kodi mit dem offiziellen Spotify Soloist (CoreELEC 22)</summary>
+    <summary lang="en_GB">Spotify Connect for Kodi using the official Spotify Soloist (CoreELEC 22)</summary>
+    <description lang="de_DE">Macht Kodi zum Spotify-Connect-Gerät: in der Spotify-App auswählen, die Wiedergabe läuft über Kodi. Verwaltet den offiziellen Spotify-Soloist-Prozess und übergibt dessen Wiedergabe mit Titel-/Interpretmetadaten an Kodi. Die aktuelle Integration ist noch nicht auf dem Zielgerät abgenommen; keine Supportfreigabe.</description>
+    <description lang="en_GB">Turns Kodi into a Spotify Connect device: pick it in the Spotify app and playback runs through Kodi. Manages the official Spotify Soloist process and passes playback with title and artist metadata to Kodi. This integration has not yet passed target-device acceptance; not a support release.</description>
     <platform>linux</platform>
     <license>GPL-2.0-only</license>
     <source>https://github.com/blauesgruen/service.soloist</source>

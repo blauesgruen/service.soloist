@@ -1,6 +1,6 @@
 ﻿Projektauftrag: Native Spotify-Connect-Integration für CoreELEC 22 / Kodi 22
 
-Projektname: Kodi Soloist Native
+Projektname: Soloist for Spotify (bis 0.3.61: Kodi Soloist Native)
 Geplante Add-on-ID: service.soloist.native
 Zielplattform: CoreELEC 22 mit Kodi 22 „Piers“
 Referenzhardware: Hardkernel Odroid N2+

@@ -1,4 +1,4 @@
-# Coding-Regeln – Kodi Soloist Native
+# Coding-Regeln – Soloist for Spotify
 
 Diese Regeln gelten für den gesamten Add-on-Code. Ziel ist ein kleines, verständliches und belastbares Kodi-Service-Add-on. Die Plattform-Supportmatrix aus Etappe 1 ist maßgeblich; ähnliche Architektur allein bedeutet keine Unterstützung.
 
