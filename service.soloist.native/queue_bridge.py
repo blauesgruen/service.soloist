@@ -248,13 +248,25 @@ class SoloistQueueBridge:
     def busy(self):
         return bool(self.pending or self.actions or self.resolver_waiter or self.reader_deadline
                     or time.monotonic() < self.next_action_at
-                    or self.window.getProperty(REQUEST_PROPERTY))
+                    or self._request_value())
 
     def metadata_busy(self):
         # Confirming a Spotify command must not freeze actual current metadata.
         return bool(not self.state.get("av_ready") or self.reader_deadline
                     or self.cached_candidate is not None or not self.callbacks.empty()
-                    or self.window.getProperty(REQUEST_PROPERTY))
+                    or self._request_value())
+
+    def _request_value(self):
+        # Kodi Window getters also acquire the graphics lock; RPC timings alone
+        # cannot identify a stalled request poll while VideoPlayer opens media.
+        started = time.monotonic()
+        try:
+            return self.window.getProperty(REQUEST_PROPERTY)
+        finally:
+            elapsed_ms = (time.monotonic() - started) * 1000
+            if elapsed_ms >= 100:
+                self.log("Native Queue: langsame Fenster-Anforderungsabfrage: {:.1f}ms.".format(
+                    elapsed_ms))
 
     def _rpc(self, method, **params):
         started = time.monotonic()
@@ -281,7 +293,7 @@ class SoloistQueueBridge:
             return False  # A reader can disappear between these two public calls.
 
     def _context(self, require_current=True, require_av=True):
-        if self.window.getProperty(REQUEST_PROPERTY) or not self._owned_source(require_av):
+        if self._request_value() or not self._owned_source(require_av):
             return None
         players = self._rpc("Player.GetActivePlayers")
         active = [entry for entry in players if entry.get("type") == "audio"]
@@ -309,7 +321,7 @@ class SoloistQueueBridge:
         return playlist, paths, position
 
     def _read_request(self):
-        raw = self.window.getProperty(REQUEST_PROPERTY)
+        raw = self._request_value()
         if not raw:
             return None
         try:
@@ -372,17 +384,45 @@ class SoloistQueueBridge:
             self.log("Native Queue: Steuerung gesperrt, frischer Soloist-Status fehlt.")
             return 0
         # During a posted Insert/Remove, native positions may already differ.
-        # Its stored grant remains playable, but no ambiguous action is inferred.
+        # A grant may still be interpreted when the selected/current pair has
+        # the same unique relative position in both snapshots. This uses only
+        # the snapshots already recorded by the mutation; do not read Kodi here.
         if self.mutation:
-            allowed = self.mutation["before"] + self.mutation["after"]
-            if path in allowed and self.current_path in allowed:
-                self._adopt(path)
-            self.notify_failure()
-            return 0
-        if path not in self.paths or self.current_path not in self.paths:
-            self.notify_failure()
-            return 0
-        selected, old = self.paths.index(path), self.paths.index(self.current_path)
+            before = self.mutation.get("before")
+            after = self.mutation.get("after")
+            deadline = self.mutation.get("deadline")
+            stable_pair = (
+                isinstance(before, list) and isinstance(after, list)
+                and all(isinstance(value, str) for value in before + after)
+                and len(set(before)) == len(before)
+                and len(set(after)) == len(after)
+                and path in before and path in after
+                and self.current_path in before and self.current_path in after
+                and isinstance(deadline, (int, float))
+                and time.monotonic() < deadline
+            )
+            if stable_pair:
+                before_distance = before.index(path) - before.index(self.current_path)
+                after_distance = after.index(path) - after.index(self.current_path)
+                stable_pair = before_distance == after_distance
+            if not stable_pair:
+                allowed_before = before if isinstance(before, list) else []
+                allowed_after = after if isinstance(after, list) else []
+                allowed = allowed_before + allowed_after
+                if path in allowed and self.current_path in allowed:
+                    self._adopt(path)
+                self.notify_failure()
+                self.log("Native Queue: Auswahl während Playlist-Änderung abgelehnt; "
+                         "Mutationspaar nicht eindeutig, nicht stabil oder abgelaufen.")
+                return 0
+            selected, old = after.index(path), after.index(self.current_path)
+        else:
+            if path not in self.paths or self.current_path not in self.paths:
+                self.notify_failure()
+                self.log("Native Queue: Auswahl abgelehnt; ausgewählter oder aktueller "
+                         "Slot fehlt im bestätigten Playlistzustand.")
+                return 0
+            selected, old = self.paths.index(path), self.paths.index(self.current_path)
         direction = "previous" if selected < old else "next" if selected > old else "current"
         steps = abs(selected - old)
         if self.unexpected_end:
@@ -439,7 +479,7 @@ class SoloistQueueBridge:
         if self.orphaned_reader:
             self.cached_candidate = None
             return
-        if generation is None or self.window.getProperty(REQUEST_PROPERTY):
+        if generation is None or self._request_value():
             return
         if generation != self.state.get("source_generation", 0):
             self.cached_candidate = None
@@ -493,8 +533,10 @@ class SoloistQueueBridge:
 
     def _sync_session_path(self):
         path = self.state.get("metadata_item_path")
-        if (self.window.getProperty(REQUEST_PROPERTY) or not self.state.get("owned")
-                or not path or path == self.current_path or path in self.paths):
+        if (not self.state.get("owned") or not path
+                or path == self.current_path or path in self.paths):
+            return
+        if self._request_value():
             return
         source = urlsplit(path)
         if source.scheme != "plugin" or source.netloc != "service.soloist.native":
@@ -526,7 +568,7 @@ class SoloistQueueBridge:
         self._sync_session_path()
         if not self.state.get("owned") and self.busy():
             self._release_navigation("Kodi-Quelle nicht mehr im Add-on-Besitz")
-        elif self.busy() and not self.window.getProperty(REQUEST_PROPERTY):
+        elif self.busy() and not self._request_value():
             try:
                 player = self.state["player"]
                 source = player.getPlayingFile() if player.isPlaying() else None
@@ -557,6 +599,8 @@ class SoloistQueueBridge:
                     else:
                         self._adopt(entry["path"])
                         self.notify_failure()
+                        self.log("Native Queue: Auswahl abgelehnt; Revision stimmt nicht "
+                                 "mit dem aktuellen Slot überein.")
                     self.resolver_waiter = {
                         "request": request, "path": entry["path"],
                         "fallback": self._actual_payload(),
@@ -576,7 +620,7 @@ class SoloistQueueBridge:
         if self.resolver_waiter and self._read_request() != self.resolver_waiter["request"]:
             self.cancel("Wartender Resolver beendet")
         self._begin_action()  # WS only, including a follow-up while the resolver waits.
-        if not self.window.getProperty(REQUEST_PROPERTY):
+        if not self._request_value():
             self._observe_cached_start()
         if self.pending and time.monotonic() >= self.pending["deadline"]:
             phase = ("frischen Status-/Queueantwort" if self.pending["phase"] == "checking"
@@ -738,11 +782,17 @@ class SoloistQueueBridge:
                         and before + timestamp - pending["sent_at_ms"] >= 3000
                         and 0 <= after <= 1500):
                     self._confirmed(restart=True)
-        # While a resolver blocks Kodi, no downstream GUI calls are safe. Once
-        # it returns, real playback/metadata processing continues during controls.
+        # Window.getProperty itself takes Kodi's graphics lock. Do not put a
+        # GUI read (or downstream tag work) between the two fresh WS replies
+        # while Kodi opens a cached reader. The snapshot above remains current;
+        # AV verification prepares its tag after the control has settled.
+        if self.resolver_waiter or self.reader_deadline:
+            return True
+        # A newly posted resolver that poll_request has not adopted yet still
+        # requires the existing GUI guard before downstream player work.
         if kind in ("track_changed", "playback_state") and not self.metadata_busy():
             self._prepare_actual_tag()
-        return bool(self.window.getProperty(REQUEST_PROPERTY))
+        return bool(self._request_value())
 
     def _prepare_actual_tag(self):
         playback = self.state.get("playback") or {}
@@ -762,7 +812,7 @@ class SoloistQueueBridge:
         if source is not None and source != self.state.get("playback_url"):
             self._release_navigation("Andere Kodi-AV-Quelle")
             return
-        if self.window.getProperty(REQUEST_PROPERTY):
+        if self._request_value():
             return
         self._sync_session_path()
         self._observe_cached_start()
