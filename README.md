@@ -4,7 +4,7 @@ Privates Projekt für ein Kodi-Service-Add-on, das Spotify Soloist nativ betreib
 
 ## Projektstand
 
-0.3.57 ist lokal gebaut:182 gezielte Tests bestanden, einschließlich20 neuer Bildtests. Vorhandene Künstler-Fanart aus Kodis Musikdatenbank wird getrennt vom Spotify-Cover als natives Player.Art(fanart) übergeben; fehlende oder mehrdeutige Zuordnungen bleiben leer. Skin/ArtistSlideshow unverändert. Paket geprüft, Veröffentlichung wird nach bestätigtem Dienststopp vorbereitet. CoreELEC-Abnahme, native Songzeiten und Previous-/Cache-Semantik bleiben offen.
+0.3.57 ist im BG-Repository veröffentlicht; tatsächlicher Kodi-Feed und ZIP/Prüfsummen sind geprüft.182 gezielte Tests bestanden. Vorhandene Künstler-Fanart aus Kodis Musikdatenbank wird getrennt vom Spotify-Cover als natives Player.Art(fanart) übergeben; fehlende oder mehrdeutige Zuordnungen bleiben leer. Kodi, Skin und ArtistSlideshow bleiben unverändert. CoreELEC-Abnahme ohne ArtistSlideshow, native Songzeiten und Previous-/Cache-Semantik bleiben offen.
 
 0.3.52 ist veröffentlicht. Die erste Hörprobe meldet keinen Abbruch und etwas bessere Sprünge, aber instabile Titelinfos. 0.3.53 ist veröffentlicht und korrigiert Soloist-Startüberwachung bei fremden Kodi-Medien und Metadatenupdates vor Übernahme des neuen Playlistpfads. 139 gezielte Tests bestehen; die Wirkung auf dem Zielgerät ist noch zu prüfen.
 
