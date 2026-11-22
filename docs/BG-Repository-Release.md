@@ -289,3 +289,7 @@ Nach Bestätigung „Dienst ist gestoppt“ veröffentlicht. BG-Commit bdfb727, 
 ### Veröffentlichung 0.3.60 – 22. November 2026
 
 Nach Bestätigung „Dienst ist gestoppt“ veröffentlicht. BG-Commit f03eee0, Parent bdfb727. ZIP 2806738 Bytes, 19 Dateien, SHA256 9098782aa9f41b51fdaf374d4129a721894b6b8d02f0a48157848c4ca8c086db; XML-MD5 e02a82ef648759e4a1742e9dbdf07b9e. Quellcommit a68a89d: Audiodiagnose standardmäßig aus; gesunde Wiedergabe nur noch minütlich und bei Titelwechsel zusammengefasst, Auffälligkeiten sofort und alle 30 s plus Erholungszeile; RTP-Zeilen zusammengelegt; Soloist-SDK-Zeilen ohne ANSI-Codes, UTC-Uhr und Polsterung. Öffentliche 0.3.58- und 0.3.59-ZIPs samt Prüfsummen entfernt (404 bestätigt). Kodi-Pages-Feed bytegleich zurückgelesen. 240 Tests, 1 vorbestehender Fehler (test_audio_process playback_gate). Keine CoreELEC-Abnahme.
+
+### Veröffentlichung 0.3.61 – 22. November 2026
+
+Nach Bestätigung „Dienst ist gestoppt“ veröffentlicht. BG-Commit 57385aa, Parent f03eee0. ZIP 2807605 Bytes, 19 Dateien, SHA256 f4e90e9c7fdfd892d021dba33759514ac30c20c1ff37a788ab92ce3f5894d0f7; XML-MD5 85700b1a64511906d87d6d478908af48. Quellcommit 0c46cdf: Songzeit-Window-Properties für Skins (docs/Skin_Zeitanzeige.md); gegenüber 0.3.60 nur addon.xml und service.py geändert. Öffentliche 0.3.60-ZIP/Prüfsumme entfernt (404 bestätigt). Kodi-Pages-Feed bytegleich zurückgelesen. 246 Tests, 1 vorbestehender Fehler. Keine CoreELEC-Abnahme.
