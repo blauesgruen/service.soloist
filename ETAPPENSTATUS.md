@@ -2,6 +2,8 @@
 
 ## Aktueller Stand
 
+- 0.3.56 nach erneutem bestätigtem Dienststopp veröffentlicht (BG f6d34445). Tatsächlicher Kodi-Feed samt ZIP/Prüfsummen bestätigt. 186 gezielte Tests bestanden, CoreELEC-Abnahme offen. Native Cache-Neuöffnung/Previous, Songzeiten und native Kodi-Hintergrundbilder bleiben offen. Frühere Kandidatenangaben darunter sind historisch.
+
 - Hintergrundbild-Klarstellung22.November: Ohne Artist Slideshow kein Hintergrundbild. Bisher sichtbare Bilder belegen keine native Kodi-Fanart-/DB-Fallback-Funktion; diese bleibt offen.
 
 - 0.3.56 lokal gebaut, 186 gezielte Tests bestanden: stabile Auswahlpaare während laufendem Kantenabgleich zulassen; zusätzliche GUI-Fensterabfrage zwischen Soloist-Antworten bei bekannter Leseröffnung vermeiden. Zwei reproduzierbare Fehlerpfade gezielt korrigiert, native Cache-Neuöffnung/Previous-Semantik und Songzeiten bleiben offen. Feed weiterhin0.3.55; neue Dienststoppbestätigung vor Freigabe nötig.
@@ -1369,3 +1371,10 @@ ZIP service.soloist.native-0.3.56.zip: 2799075 Bytes, 18 Add-on-Dateien; SHA256 
 ### Ergänzung zur Hintergrundbildprüfung – Nutzerbeobachtung 22. November 2026
 
 Bei deaktiviertem Artist Slideshow werden keine Hintergrundbilder angezeigt. Die zuvor beobachteten Bilder belegen daher Artist-Slideshow-Ausgabe, keine native Kodi-Hintergrundanzeige und keinen erfolgreichen Fallback auf Kodi-Datenbank-Fanart. Frühere Anzeigeproben meldeten Fanart_vorhanden=False und bei aktiver Slideshow ArtistSlideshow_Bild_vorhanden=True; das passt zur neuen Nutzerbeobachtung. Ein gesetzter Slideshow-Bildwert beweist weiterhin nicht den tatsächlichen Bildinhalt. Nativer Kodi-Fanart-/DB-Fallback bleibt offen und darf nicht als funktionierend oder abgenommen ausgewiesen werden. Aus dieser Beobachtung allein keine Ursache bei Kodi, Skin oder Slideshow ableiten. Keine Laufzeitänderung und keine Änderung anderer Add-ons aus dieser Ergänzung.
+
+
+### Veröffentlichung 0.3.56 – 22. November 2026
+
+Nach erneuter ausdrücklicher Dienststoppbestätigung veröffentlicht. BG-Commit f6d344458015fd0b2a2ec6182ce197028c7d71b9, Parent 290203c7420b5a4a63888daf68329b45781d2677, Tree f1c122e508d22ee44addfff2265763d6dcc0722b. ZIP unverändert aus dem geprüften Build: 2799075 Bytes, SHA256 424d2b5c720cd8d3c8a42836e8d1a5a8533dc86522f5da5279b2a36170f71154; XML-MD5 900ea936dba61549d0628b7a4f5e6f19. Remote-Ausgangsindex vor Veröffentlichung bytegleich mit der vorbereiteten Basis geprüft. Nur Soloist-ZIP/Prüfsumme und XML/gzip/MD5 geändert, alte öffentliche0.3.55-ZIP/Prüfsumme entfernt; lokale Archive, Artwork und andere Add-ons erhalten. Ref mit expected_sha und force=false aktualisiert. Raw-Commit-Dateien einschließlich ZIP-Bytegleichheit geprüft. Auch tatsächlicher Kodi-Pages-Feed0.3.56 bestätigt: Version/Pfad/Größe, XML/gzip/MD5 sowie ZIP-Bytegleichheit/SHA erfolgreich geprüft.
+
+Quellimplementierung lokal in9af474e auf codex/native-selection-0.3.56; kein Source-Push/Merge. 186 gezielte Tests zuvor bestanden, keine weiteren Tests bei Veröffentlichung. CoreELEC-Abnahme offen: erste native Auswahl beim Aufbau, Next/Previous und Reaktionszeiten, App-Bedienung und Pause/Fortsetzen. Native Cache-Neuöffnung/Previous-Semantik, Songzeiten und native Kodi-Hintergrundbilder bleiben offen. Diese Version enthält keine Fanart-/Hintergrundbildkorrektur.
