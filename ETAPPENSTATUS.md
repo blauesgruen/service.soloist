@@ -2,6 +2,8 @@
 
 ## Aktueller Stand
 
+- 0.3.57 gebaut: nach ausdrücklichem Ja182 gezielte Bild-/Resolver-/Queue-/Runtime-/Lifecycle-Tests bestanden, darunter20 neue Bildtests. Paket geprüft, Dienststopp bestätigt; Feedfreigabe wird vorbereitet. Native Kodi-Fanart aus Musikdatenbank ergänzt; Zielabnahme ohne Artist Slideshow bleibt offen. Frühere Angaben zur ausstehenden Testfreigabe sind historisch.
+
 - Native Bildursache geklärt: Kodi-GUI überspringt beim aufgelösten TCP-Internetstream den normalen Musik-Bildlader und damit dessen Künstler-Namensfallback. Vorbereitete0.3.57 ergänzt deshalb native Fanart aus vorhandener Kodi-Datenbank. Dienststopp bestätigt, neue Bild-Testfreigabe weiterhin offen; kein Release.
 
 - 0.3.57 lokal in Arbeit: vorhandene Künstler-Fanart aus Kodi-Musikdatenbank als natives Player.Art(fanart), getrennt vom Titelcover, mit explizitem Leeren und aktueller Künstlerzuordnung. Metis-Fallback bereits vorhanden; Skin/Slideshow unverändert. Neue Bild-Testfreigabe ausstehend, Feed weiterhin0.3.56.
@@ -1413,3 +1415,10 @@ Das ist eine konkrete Erklärung für den fehlenden automatischen Fanart-Fallbac
 Primärquellen: https://github.com/xbmc/xbmc/blob/b9b623f7295fa6afdf07b41c6b4e14cb1cd685a5/xbmc/guilib/guiinfo/MusicGUIInfo.cpp ; https://github.com/xbmc/xbmc/blob/b9b623f7295fa6afdf07b41c6b4e14cb1cd685a5/xbmc/network/NetworkFileItemClassify.cpp ; https://github.com/xbmc/xbmc/blob/b9b623f7295fa6afdf07b41c6b4e14cb1cd685a5/xbmc/utils/URIUtils.cpp ; https://github.com/xbmc/xbmc/blob/b9b623f7295fa6afdf07b41c6b4e14cb1cd685a5/xbmc/music/MusicThumbLoader.cpp .
 
 Nutzer bestätigt Dienst gestoppt. Das ist keine ausdrückliche Freigabe der neu angefragten Bildtests. Neue Tests weiter nicht ausgeführt; Quellstand775b3e4 enthält die vorbereitete Korrektur, kein0.3.57-Paket/Feedrelease. Für die Bild-/Resolver-Tests ist die Antwort auf die offene Freigabefrage erforderlich; danach gezielte Prüfung, etwaige Korrekturen und Paketfreigabe fortsetzen.
+
+
+### Prüfabschluss 0.3.57 – 22. November 2026
+
+Nutzer bestätigt Dienst gestoppt und anschließend ausdrücklich Ja zur angefragten Bild-/Resolver-Testausführung.182 gezielte Tests bestanden:9 Bibliothekszuordnung/Cache/Shutdown,11 Fanart-/Resolver-/Queue-/Recovery-Integration,3 Streamresolver,49 nativeQueue,24 Burst/Lifecycle,8 Übergabereihenfolge,13 Mutationsauswahl,2 GUI-freieAntwortverarbeitung,5 Nachbarvalidierung,54 Runtime/Lifecycle,4 Service/Struktur. Keine vollständige Projektsuite; unveränderte WebSocket-Framingtests nicht erneut ausgeführt. Keine Fehler aus diesen Testläufen, keine nachträgliche Abschwächung bestehender Tests. Vorherige Angaben zu fehlender Testfreigabe sind historisch.
+
+ZIP service.soloist.native-0.3.57.zip:2802727 Bytes,19 Add-on-Dateien, SHA256 e4d6c49c8d6f2370d8eb9402b0b23e56dd1a62bfc752a9acefe3b382c83f3972. Manifestversion, Stammordner, CRC, Artwork, Ausschluss von Python-Caches und Bytegleichheit aller Paketdateien mit dem Quellstand geprüft. ZIP/SHA auch im build-Verzeichnis des geteilten Hauptprojekts. Quellimplementierung775b3e4, Ursachen-Dokumentation5f7d849, Branch codex/library-fanart-0.3.57; kein Source-Push/Merge. Feedveröffentlichung als nächster Schritt mit bestätigtem Dienststopp autorisiert. Keine CoreELEC-Abnahme: bei deaktivierter ArtistSlideshow mit bekanntem DB-Künstler prüfen, dann Künstler ohneBild, erneuter Wechsel, Titelcover und App/Kodi-Steuerung/Pause. Native Songzeiten und Previous-/Cache-Semantik bleiben offen.
