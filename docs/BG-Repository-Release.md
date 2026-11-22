@@ -293,3 +293,7 @@ Nach Bestätigung „Dienst ist gestoppt“ veröffentlicht. BG-Commit f03eee0, 
 ### Veröffentlichung 0.3.61 – 22. November 2026
 
 Nach Bestätigung „Dienst ist gestoppt“ veröffentlicht. BG-Commit 57385aa, Parent f03eee0. ZIP 2807605 Bytes, 19 Dateien, SHA256 f4e90e9c7fdfd892d021dba33759514ac30c20c1ff37a788ab92ce3f5894d0f7; XML-MD5 85700b1a64511906d87d6d478908af48. Quellcommit 0c46cdf: Songzeit-Window-Properties für Skins (docs/Skin_Zeitanzeige.md); gegenüber 0.3.60 nur addon.xml und service.py geändert. Öffentliche 0.3.60-ZIP/Prüfsumme entfernt (404 bestätigt). Kodi-Pages-Feed bytegleich zurückgelesen. 246 Tests, 1 vorbestehender Fehler. Keine CoreELEC-Abnahme.
+
+### Veröffentlichung 0.3.62 „Soloist for Spotify“ – 22. November 2026
+
+Nach Bestätigung „Dienst ist gestoppt“ veröffentlicht. BG-Commit bceaf67, Parent 57385aa. ZIP 2807684 Bytes, 19 Dateien, SHA256 86297f8e9dd10bb0fd1dbcaa5f81c1f2de30b6ad52b50d41c18951c89a13358b; XML-MD5 5d37a030da7ee42c9d236cbec8c26a3f. Quellcommit 6155ecc: Add-on-Name „Soloist for Spotify“ statt „Kodi Soloist Native“, ID unverändert; Zusammenfassung und Beschreibung beginnen mit Spotify Connect. Feed-Eintrag aus dem neuen Manifest neu aufgebaut (Name, summary, description, Version, Größe, Pfad); Index-XML gültig, 9 Add-ons. Öffentliche 0.3.61-ZIP/Prüfsumme entfernt (404 bestätigt). Kodi-Pages-Feed bytegleich zurückgelesen. 246 Tests grün.
