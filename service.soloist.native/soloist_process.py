@@ -1,6 +1,7 @@
 """Own and supervise the Soloist process started by this Kodi service."""
 
 import os
+import re
 import queue
 import subprocess
 import threading
@@ -182,6 +183,14 @@ class SoloistProcess:
                 self._output_stats["logger_errors"] += 1
                 self._output_stats["logger_error"] = type(error).__name__
 
+    @staticmethod
+    def _clean_sdk_line(message):
+        """Drop terminal colours, the SDK's own UTC clock and source padding."""
+        message = re.sub(r"\x1b\[[0-9;]*[A-Za-z]|\[[0-9;]*m", "", message)
+        message = re.sub(r"^\d{2}:\d{2}:\d{2}\.\d{3} ", "", message)
+        message = re.sub(r"\[f:(\d+)\s+\]", r"[f:\1]", message)
+        return message.strip()
+
     def forward_output(self, limit=20):
         """Forward bounded, already redacted messages on the service thread."""
         forwarded = 0
@@ -190,7 +199,7 @@ class SoloistProcess:
                 message = self._output_queue.get_nowait()
             except queue.Empty:
                 break
-            self._emit_log("Soloist: {}".format(message))
+            self._emit_log("Soloist: {}".format(self._clean_sdk_line(message)))
             forwarded += 1
         return forwarded
 

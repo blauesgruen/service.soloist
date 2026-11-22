@@ -36,6 +36,10 @@ UPDATE_READY_PROPERTY = "service.soloist.native.update_ready"
 WINDOW_ID = 10000
 POSITION_DIAGNOSTIC_INTERVAL = 15.0
 AUDIO_FLOW_DIAGNOSTIC_INTERVAL = 5.0
+# Checks still run every 5 s; healthy samples are only written once a minute
+# and on track changes, anomalies at once and then every 30 s.
+AUDIO_FLOW_LOG_HEALTHY_INTERVAL = 60.0
+AUDIO_FLOW_LOG_ANOMALY_INTERVAL = 30.0
 STARTUP_DELAY_SECONDS = 5.0
 CONNECTION_NOTICE_TIMEOUT = 15.0
 COMMAND_CONFIRMATION_TIMEOUT = 8.0
@@ -1021,7 +1025,33 @@ def _log_audio_flow_diagnostic(audio, player_state, websocket):
         and source_progressed
     ):
         _recover_stalled_kodi_stream(audio, player_state, playback)
-    if debug_enabled:
+    anomaly = ", ".join(filter(None, (
+        stall_marker.strip(), pcm_marker.strip(), rtp_marker.strip(),
+        "Soloist={}".format(playback.get("status")) if playback.get("status") != "playing" else "",
+        "Kodi-Quelle={}".format(kodi_source) if kodi_source != "soloist" else "",
+        "Kodi-Uhr_steht={}/3".format(stall_samples) if 0 < stall_samples < 3 else "",
+        "AV_unbestätigt" if not player_state.get("av_ready") else "",
+        "Tag_ausstehend" if player_state.get("pending_info_tag") is not None else "",
+    ))) or None
+    last_logged = player_state.get("last_audio_flow_log") or {}
+    since_log = now - last_logged.get("at", float("-inf"))
+    if anomaly:
+        log_due = (not last_logged.get("anomaly")
+                   or since_log >= AUDIO_FLOW_LOG_ANOMALY_INTERVAL)
+    else:
+        log_due = (bool(last_logged.get("anomaly"))
+                   or last_logged.get("track") != track_identity
+                   or since_log >= AUDIO_FLOW_LOG_HEALTHY_INTERVAL)
+    if debug_enabled and not log_due:
+        player_state["last_audio_flow_log"] = dict(last_logged, anomaly=anomaly)
+    if debug_enabled and log_due:
+        if anomaly and not last_logged.get("anomaly"):
+            _player_debug_log(player_state, "Audiofluss AUFFÄLLIG: {}.".format(anomaly))
+        elif not anomaly and last_logged.get("anomaly"):
+            _player_debug_log(player_state, "Audiofluss wieder normal (zuvor: {}).".format(
+                last_logged["anomaly"]))
+        player_state["last_audio_flow_log"] = {
+            "at": now, "track": track_identity, "anomaly": anomaly}
         try:
             labels = ["MusicPlayer.Title", "MusicPlayer.Artist", "Player.Art(fanart)",
                       "Window(Visualisation).Property(ArtistSlideshow.Image)",

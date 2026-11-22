@@ -35,6 +35,12 @@ TCP_SILENCE_INTERVAL = 0.02
 TCP_SILENCE_CHUNK = b"\x00" * (TCP_BYTES_PER_SECOND // 50)
 TCP_WRITE_POLL_SECONDS = 0.1
 TCP_DIAGNOSTIC_INTERVAL = 5.0
+# Healthy flow is summarised once a minute; anomalies are logged at once and
+# then every 30 seconds while they last, plus one line when the flow recovers.
+TCP_DIAGNOSTIC_HEALTHY_INTERVAL = 60.0
+TCP_DIAGNOSTIC_ANOMALY_INTERVAL = 30.0
+TCP_DIAGNOSTIC_MIN_PACKET_RATE = 120.0  # RTP sends ~150 packets/s
+TCP_DIAGNOSTIC_MAX_PACKET_AGE_MS = 500
 AUDIO_MIME_TYPE = "audio/x-matroska"
 
 
@@ -120,6 +126,27 @@ def _pcm_cluster(payload, frames_sent):
     group = _ebml_element(0xA0, block + _ebml_uint(0x9B, duration_us))
     return _ebml_element(0x1F43B675, _ebml_uint(0xE7, timestamp_us) + group)
 
+
+
+def _tcp_flow_anomaly(previous, current, elapsed, silence_bytes):
+    """Name what deviates from healthy RTP->TCP flow since the last check."""
+    reasons = []
+    if elapsed > 0 and (current["received"] - previous["received"]) / elapsed < TCP_DIAGNOSTIC_MIN_PACKET_RATE:
+        reasons.append("RTP-Paketrate={:.0f}/s".format(
+            (current["received"] - previous["received"]) / elapsed))
+    age = current["packet_age_ms"]
+    if isinstance(age, int) and age > TCP_DIAGNOSTIC_MAX_PACKET_AGE_MS:
+        reasons.append("letztes_RTP_vor={}ms".format(age))
+    if silence_bytes > 0:
+        reasons.append("Stillefüllung={}B".format(silence_bytes))
+    for key, label in (("kernel_drops", "Kernel_verworfen"),
+                       ("kernel_invalid", "Zusatzdaten_ungültig"),
+                       ("kernel_truncated", "abgeschnitten"),
+                       ("max_receive_gap_ms", "größte_Empfangspause"),
+                       ("last_loss_sequence_delta", "RTP-Lücke")):
+        if current[key] != previous[key]:
+            reasons.append("{}={}".format(label, current[key]))
+    return ", ".join(reasons) or None
 
 class _AudioTCPServer(socketserver.ThreadingMixIn, socketserver.TCPServer):
     daemon_threads = True
@@ -504,6 +531,10 @@ class PulseRtpAudio:
         last_silence_at = started_at
         last_diagnostic_at = started_at
         last_diagnostic_stats = self._tcp_diagnostic_counters()
+        last_logged_at = started_at
+        last_logged_stats = dict(last_diagnostic_stats)
+        last_check_silence = 0
+        diagnostic_anomaly = None
         request_start_stats = dict(last_diagnostic_stats)
         first_body_ms = None
         first_pcm_ms = None
@@ -613,40 +644,60 @@ class PulseRtpAudio:
                 now = time.monotonic()
                 if now - last_diagnostic_at >= TCP_DIAGNOSTIC_INTERVAL:
                     current = self._tcp_diagnostic_counters()
+                    anomaly = _tcp_flow_anomaly(
+                        last_diagnostic_stats, current, now - last_diagnostic_at,
+                        silence_bytes_sent - last_check_silence,
+                    )
+                    last_diagnostic_at = now
+                    last_diagnostic_stats = current
+                    last_check_silence = silence_bytes_sent
+                    if anomaly:
+                        log_due = (diagnostic_anomaly is None or now - last_logged_at
+                                   >= TCP_DIAGNOSTIC_ANOMALY_INTERVAL)
+                    else:
+                        log_due = (diagnostic_anomaly is not None or now - last_logged_at
+                                   >= TCP_DIAGNOSTIC_HEALTHY_INTERVAL)
+                    if anomaly and diagnostic_anomaly is None:
+                        self.logger("TCP-PCM-Leser id={} AUFFÄLLIG: {}.".format(
+                            request_id, anomaly))
+                    elif not anomaly and diagnostic_anomaly is not None:
+                        self.logger("TCP-PCM-Leser id={} wieder normal (zuvor: {}).".format(
+                            request_id, diagnostic_anomaly))
+                    diagnostic_anomaly = anomaly
+                    if not log_due:
+                        continue
+                    span = now - last_logged_at
                     self.logger(
-                        "TCP-PCM-Fluss id={}: Leser aktiv; gesendet={}B "
+                        "TCP-PCM-Fluss id={} ({:.0f}s): Leser aktiv; gesendet={}B "
                         "(RTP-PCM={}B Stille={}B), RTP-Pakete_global=+{} "
                         "Nichtnull-PCM_global=+{} Null-PCM_global=+{} "
                         "letztes_RTP_vor={}ms.".format(
-                            request_id,
+                            request_id, span,
                             pcm_bytes_sent + silence_bytes_sent,
                             pcm_bytes_sent,
                             silence_bytes_sent,
-                            current["received"] - last_diagnostic_stats["received"],
-                            current["nonzero"] - last_diagnostic_stats["nonzero"],
-                            current["zero"] - last_diagnostic_stats["zero"],
+                            current["received"] - last_logged_stats["received"],
+                            current["nonzero"] - last_logged_stats["nonzero"],
+                            current["zero"] - last_logged_stats["zero"],
                             current["packet_age_ms"],
                         )
                     )
                     self.logger(
                         "Matroska-Zeitprobe id={}: nächster_PTS={}us Frames={} "
-                        "Containerbytes={}B; Audiobytes getrennt gezählt.".format(
+                        "Containerbytes={}B.".format(
                             request_id, stream_frames * 1000000 // RATE,
                             stream_frames, container_bytes_sent,
                         )
                     )
+                    # Kernel ages use the kernel wall clock; they are no audible-latency measure.
                     self.logger(
-                        "RTP-Eingangsprobe: größte_Empfangspause={}ms "
-                        "letzte_Lücke_Ankunftsabstand={}ms Sequenzdelta={} Timestampdelta={}Frames.".format(
+                        "RTP-Probe: größte_Empfangspause={}ms letzte_Lücke_Ankunftsabstand={}ms "
+                        "Sequenzdelta={} Timestampdelta={}Frames; Socketpuffer={}B "
+                        "Kernel_verworfen={} max_Paketalter_bis_Python={}ms "
+                        "letzte_Lücke_Paketalter_bis_Python={}ms Zusatzdaten_ungültig={} "
+                        "abgeschnitten={}.".format(
                             current["max_receive_gap_ms"], current["last_loss_arrival_gap_ms"],
                             current["last_loss_sequence_delta"], current["last_loss_timestamp_delta"],
-                        )
-                    )
-                    self.logger(
-                        "RTP-Kernelprobe: Socketpuffer={}B Kernel_verworfen_gemeldet={} "
-                        "max_Paketalter_bis_Python={}ms letzte_Lücke_Paketalter_bis_Python={}ms "
-                        "Zusatzdaten_ungültig={} abgeschnitten={}; "
-                        "Alter basiert auf Kernel-Wanduhr, keine Hörlatenzmessung.".format(
                             self._udp_receive_buffer,
                             current["kernel_drops"], current["kernel_age_ms"],
                             current["last_loss_kernel_age_ms"],
@@ -654,8 +705,8 @@ class PulseRtpAudio:
                         )
                     )
                     self.logger("TCP-Pufferprobe: {}".format(self.buffer_snapshot()))
-                    last_diagnostic_at = now
-                    last_diagnostic_stats = current
+                    last_logged_at = now
+                    last_logged_stats = current
         except (BrokenPipeError, ConnectionResetError, OSError) as error:
             close_reason = "TCP-PCM-Verbindung beendet ({})".format(
                 type(error).__name__
