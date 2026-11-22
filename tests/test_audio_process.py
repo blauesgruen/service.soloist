@@ -44,6 +44,9 @@ class WorkerContractTests(unittest.TestCase):
 
     def test_playback_gate_then_close_acknowledges_after_owner_calls(self):
         class FakeOwner:
+            # The worker announces its stream URL in the ready record.
+            playback_url = "tcp://127.0.0.1:0"
+
             def __init__(self, events):
                 self.events = events
                 self.queue = [b"pcm"]
