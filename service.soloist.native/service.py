@@ -87,6 +87,95 @@ def _player_debug_log(player_state, message):
         logger(message)
 
 
+def _check_buffering_health(playback, player_state, websocket, transport_state,
+                            owns_source, now):
+    """Request one fresh read-only state during a sustained zero-PCM buffer phase."""
+    if (not isinstance(playback, dict) or playback.get("status") != "buffering"
+            or playback.get("is_active") is not True or not owns_source
+            or player_state.get("kodi_paused", False)):
+        player_state.pop("buffering_probe", None)
+        return
+    recovery = transport_state if isinstance(transport_state, dict) else {}
+    track = _item_identity_key(playback.get("item")) or "unknown"
+    probe = player_state.get("buffering_probe")
+    if not isinstance(probe, dict) or probe.get("track") != track:
+        probe = {
+            "track": track,
+            "since": now,
+            "requested_at": None,
+            "cursor": None,
+            "snapshot_received_at": None,
+            "unanswered_reported": False,
+        }
+        player_state["buffering_probe"] = probe
+
+    if now - probe["since"] < 30.0 or recovery.get("zero_pcm_run_ms", 0) < 15000:
+        return
+    if probe["requested_at"] is None and not probe["unanswered_reported"]:
+        cursor_method = getattr(websocket, "event_cursor", None)
+        cursor = cursor_method() if callable(cursor_method) else None
+        sent = bool(websocket.send_command("get_state"))
+        if sent:
+            probe["cursor"] = cursor
+            probe["requested_at"] = now
+        else:
+            probe["unanswered_reported"] = True
+            _player_debug_log(
+                player_state,
+                "Lange Pufferphase: read-only get_state nicht eingereiht; "
+                "buffering_s={:.1f} zero_pcm_ms={} send_ok=false.".format(
+                    now - probe["since"], recovery.get("zero_pcm_run_ms")
+                ),
+            )
+        return
+
+    requested_at = probe["requested_at"]
+    if (requested_at is not None and probe["snapshot_received_at"] is None
+            and not probe["unanswered_reported"] and now - requested_at >= 5.0):
+        probe["unanswered_reported"] = True
+        _player_debug_log(
+            player_state,
+            "Lange Pufferphase: kein frischer playback_state nach read-only "
+            "get_state; buffering_s={:.1f} zero_pcm_ms={} send_ok=true.".format(
+                now - probe["since"], recovery.get("zero_pcm_run_ms")
+            ),
+        )
+
+
+def _mark_buffering_state_snapshot(event, playback, player_state, now):
+    """Record a post-request full state by local event order, not request correlation."""
+    if event.get("type") == "track_changed":
+        player_state.pop("buffering_probe", None)
+        return
+    probe = player_state.get("buffering_probe")
+    if isinstance(probe, dict) and (
+        not isinstance(playback, dict)
+        or playback.get("status") != "buffering"
+        or playback.get("is_active") is not True
+        or (_item_identity_key(playback.get("item")) or "unknown") != probe.get("track")
+    ):
+        player_state.pop("buffering_probe", None)
+        return
+    if (event.get("type") != "playback_state" or not isinstance(probe, dict)
+            or probe.get("requested_at") is None or probe.get("snapshot_received_at") is not None
+            or not isinstance(playback, dict) or playback.get("status") != "buffering"
+            or playback.get("is_active") is not True
+            or (_item_identity_key(playback.get("item")) or "unknown") != probe.get("track")):
+        return
+    sequence = event.get("_soloist_event_sequence")
+    cursor = probe.get("cursor")
+    if cursor is not None and (isinstance(sequence, bool) or not isinstance(sequence, int)
+                               or sequence <= cursor):
+        return
+    probe["snapshot_received_at"] = now
+    _player_debug_log(
+        player_state,
+        "Lange Pufferphase: frischer playback_state {:.0f}ms nach Statusprobe; "
+        "weiter buffering. Keine Request-ID-Korrelation.".format(
+            (now - probe["requested_at"]) * 1000),
+    )
+
+
 def _observe_player_call(player_state, operation, callback):
     """Measure native reads without changing their results or suppressing errors.
 
@@ -681,6 +770,14 @@ def _log_audio_flow_diagnostic(audio, player_state, websocket):
         else "PulseAudio-Detaildiagnose=deaktiviert"
     )
     transport_state = audio.recovery_snapshot()
+    _check_buffering_health(
+        playback,
+        player_state,
+        websocket,
+        transport_state,
+        kodi_playing and current_file == player_state.get("playback_url"),
+        time.monotonic(),
+    )
     socket_snapshot = (
         websocket.diagnostic_snapshot()
         if debug_enabled
@@ -767,6 +864,8 @@ def _log_audio_flow_diagnostic(audio, player_state, websocket):
         and current_file == player_state.get("playback_url")
         and player_state.get("owned")
     )
+    _check_buffering_health(playback, player_state, websocket, transport_state,
+                            owns_current_kodi_source, now)
     pending = player_state.get("zero_pcm_recovery_pending")
     if pending is not None:
         still_active = bool(
@@ -961,7 +1060,7 @@ def _log_audio_flow_diagnostic(audio, player_state, websocket):
             player_state,
             "Audioflussprobe: Track={} {}; Soloist={} aktiv={} Position={}ms "
         "geschätzt={}ms Δ={}ms Tempo={}; Kodi-Player={} Quelle={} Zeit={}s Δ={}s "
-            "Messintervall={}s Stillstandproben={}/3{}; {}; {}.".format(
+            "Messintervall={}s Stillstandproben={}/3{}; {}; {}; {}.".format(
             track_identity,
             track_label,
             playback.get("status"),
@@ -980,6 +1079,9 @@ def _log_audio_flow_diagnostic(audio, player_state, websocket):
             stall_marker + pcm_marker + rtp_marker,
             socket_snapshot,
             audio_snapshot,
+            (player_state["process_output_diagnostics"]()
+             if callable(player_state.get("process_output_diagnostics"))
+             else "SDK-Ausgabe: Diagnose nicht verfügbar"),
             ),
         )
 
@@ -1864,6 +1966,7 @@ def _handle_playback_event(
         )
     player_state["playback"] = playback_snapshot(event, player_state["playback"])
     state = player_state["playback"]
+    _mark_buffering_state_snapshot(event, state, player_state, time.monotonic())
     queue_bridge = player_state.get("queue_bridge")
     if queue_bridge and queue_bridge.handle_event(event):
         return
@@ -2179,6 +2282,7 @@ def run_service():
         xbmc.executeJSONRPC, lambda message: _safe_log(message, level=xbmc.LOGDEBUG))
     player_state["library_artwork"] = library_artwork
     player_state["musicbrainz_resolver"] = musicbrainz_resolver
+    player_state["process_output_diagnostics"] = process.output_diagnostics
     player_state["player"] = SoloistKodiPlayer(websocket, player_state)
     player_state["debug_logging_enabled"] = lambda: addon.getSettingBool(
         "audio_diagnostics"
@@ -2442,6 +2546,7 @@ def run_service():
                         type(error).__name__
                     ),
                 )
+            process.forward_output()  # Independent of audio/GUI diagnostics failing.
     finally:
         queue_bridge.close()
         key = player_state.pop("stream_request_key", None)

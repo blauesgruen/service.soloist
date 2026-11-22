@@ -225,6 +225,11 @@ class ProcessOwnershipTests(unittest.TestCase):
             self.assertIn("127.0.0.1:0", started[0][0])
             self.assertIn("--verbose", started[0][0])
             self.assertEqual(audio_sink, started[0][1]["env"]["PULSE_SINK"])
+            self.assertEqual("utf-8", started[0][1]["encoding"])
+            self.assertEqual("replace", started[0][1]["errors"])
+            manager.output_thread.join(timeout=1)
+            self.assertFalse(manager.output_thread.is_alive())
+            manager.forward_output()
             self.assertEqual("stopped:-15", manager.stop())
             self.assertTrue(child.terminated)
             self.assertTrue(all("secret" not in message for message in messages))
@@ -414,7 +419,8 @@ class WebSocketAndKodiMetadataTests(unittest.TestCase):
                  "player": SimpleNamespace(isPlaying=lambda: True, getPlayingFile=lambda: source,
                                            getTime=lambda: 1.0),
                  "playback": {"status": "playing", "is_active": True},
-                 "debug_logging_enabled": lambda: True, "debug_log": logs.append}
+                 "debug_logging_enabled": lambda: True, "debug_log": logs.append,
+                 "process_output_diagnostics": lambda: "SDK-Ausgabe: reader_alive=False error=ReaderFailure"}
         with patch("service.xbmc.executeJSONRPC", side_effect=rpc), patch(
             "service.xbmc.getInfoLabel", side_effect=AssertionError("Use the batch API"), create=True
         ):
@@ -426,6 +432,8 @@ class WebSocketAndKodiMetadataTests(unittest.TestCase):
         self.assertTrue(any("Musikdauer=02:05 Playerdauer=02:05 Playerzeit=03:00 Fortschritt=144"
                             in line for line in logs))
         self.assertTrue(any("ArtistSlideshow_Bild_vorhanden=True" in line for line in logs))
+        self.assertTrue(any("SDK-Ausgabe: reader_alive=False error=ReaderFailure" in line
+                            for line in logs))
         self.assertFalse(any(artwork in line for line in logs))
 
     def test_command_acceptance_is_not_mistaken_for_playback_confirmation(self):
