@@ -9,17 +9,9 @@ msgctxt "#32000"
 msgid "Kodi Soloist Native"
 msgstr "Kodi Soloist Native"
 
-msgctxt "#32001"
-msgid "Soloist starts automatically after a short Kodi startup delay."
-msgstr "Soloist starts automatically after a short Kodi startup delay."
-
 msgctxt "#32002"
 msgid "Project status"
 msgstr "Project status"
-
-msgctxt "#32003"
-msgid "Soloist playback is routed to Kodi with track metadata. Target-device testing is still open."
-msgstr "Soloist playback is routed to Kodi with track metadata. Target-device testing is still open."
 
 msgctxt "#32004"
 msgid "General"
@@ -30,7 +22,7 @@ msgid "Show notifications when Soloist status changes"
 msgstr "Show notifications when Soloist status changes"
 
 msgctxt "#32006"
-msgid "Notifications are sent when the Soloist process or its control connection changes state."
+msgid "Notifications appear for actual Soloist status changes and when Kodi cannot take over a song because another source is playing."
 msgstr "Notifications appear for actual Soloist status changes and when Kodi cannot take over a song because another source is playing."
 
 msgctxt "#32007"
@@ -57,10 +49,6 @@ msgctxt "#32012"
 msgid "Soloist is missing. Download the official Spotify ARM64 binary?"
 msgstr "Soloist is missing. Download the official Spotify ARM64 binary?"
 
-msgctxt "#32013"
-msgid "API key is missing. Enter it first."
-msgstr "API key is missing. Enter it first."
-
 msgctxt "#32014"
 msgid "Soloist runtime is not installed."
 msgstr "Soloist runtime is not installed."
@@ -69,12 +57,8 @@ msgctxt "#32015"
 msgid "Soloist runtime is installed."
 msgstr "Soloist runtime is installed."
 
-msgctxt "#32016"
-msgid "API key is configured."
-msgstr "API key is configured."
-
 msgctxt "#32017"
-msgid "Soloist started."
+msgid "Soloist process started; waiting for its control connection."
 msgstr "Soloist process started; waiting for its control connection."
 
 msgctxt "#32018"
@@ -150,24 +134,8 @@ msgid "PulseAudio RTP could not be configured."
 msgstr "PulseAudio RTP could not be configured."
 
 msgctxt "#32036"
-msgid "Open Soloist control menu"
-msgstr "Open Soloist control menu"
-
-msgctxt "#32037"
-msgid "Play / pause"
-msgstr "Play / pause"
-
-msgctxt "#32038"
-msgid "Previous track"
-msgstr "Previous track"
-
-msgctxt "#32039"
-msgid "The playback command was queued for Soloist."
-msgstr "The playback command was queued for Soloist."
-
-msgctxt "#32040"
-msgid "Next track"
-msgstr "Next track"
+msgid "Open Soloist menu"
+msgstr "Open Soloist menu"
 
 msgctxt "#32042"
 msgid "Soloist was not started: enter the API key and device name in the add-on menu."
@@ -243,7 +211,7 @@ msgstr "Audio service stopped. Restart Soloist in its add-on menu."
 
 msgctxt "#32060"
 msgid "Track change not confirmed. Please control playback in Spotify."
-msgstr ""
+msgstr "Track change not confirmed. Please control playback in Spotify."
 
 msgctxt "#32061"
 msgid "Track change in progress. Please wait briefly."

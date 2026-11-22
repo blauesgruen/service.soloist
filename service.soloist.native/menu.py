@@ -34,7 +34,6 @@ RESULT_STRINGS = {
     "invalid_command": 32026,
     "command_failed": 32026,
     "request_timeout": 32030,
-    "control_queued": 32039,
 }
 
 
@@ -42,9 +41,7 @@ def _data_path(addon):
     return xbmcvfs.translatePath(addon.getAddonInfo("profile"))
 
 
-def _request_service(
-    action, allow_download=False, control=None, timeout=REQUEST_TIMEOUT_SECONDS
-):
+def _request_service(action, allow_download=False, timeout=REQUEST_TIMEOUT_SECONDS):
     window = xbmcgui.Window(WINDOW_ID)
     monitor = xbmc.Monitor()
     request_id = uuid.uuid4().hex
@@ -53,8 +50,6 @@ def _request_service(
         "allow_download": bool(allow_download),
         "request_id": request_id,
     }
-    if control is not None:
-        payload["control"] = control
     window.setProperty(COMMAND_PROPERTY, json.dumps(payload))
     for _ in range(int(timeout / 0.25)):
         if monitor.waitForAbort(0.25):
@@ -182,7 +177,7 @@ def _stop(addon):
 def _prepare_update(addon):
     dialog = xbmcgui.Dialog()
     if not dialog.yesno(
-        addon.getLocalizedString(32000), addon.getLocalizedString(32054)
+        addon.getLocalizedString(32000), addon.getLocalizedString(32055)
     ):
         return
 
@@ -213,20 +208,11 @@ def _prepare_update(addon):
             window.clearProperty(UPDATE_READY_PROPERTY)
             xbmc.sleep(500)
             dialog.ok(
-                addon.getLocalizedString(32000), addon.getLocalizedString(32055)
+                addon.getLocalizedString(32000), addon.getLocalizedString(32056)
             )
             return
 
-    dialog.ok(addon.getLocalizedString(32000), addon.getLocalizedString(32056))
-
-
-def _control(addon, control):
-    result = _request_service("control", control=control)
-    message_id = RESULT_STRINGS.get(result, 32026)
-    icon = xbmcgui.NOTIFICATION_INFO if result == "control_queued" else xbmcgui.NOTIFICATION_ERROR
-    xbmcgui.Dialog().notification(
-        addon.getLocalizedString(32000), addon.getLocalizedString(message_id), icon
-    )
+    dialog.ok(addon.getLocalizedString(32000), addon.getLocalizedString(32057))
 
 
 def _delete_key(addon):
@@ -247,37 +233,20 @@ def _delete_key(addon):
 
 def show_menu():
     addon = xbmcaddon.Addon()
-    dialog = xbmcgui.Dialog()
-    choices = [
-        addon.getLocalizedString(32002),
-        addon.getLocalizedString(32007),
-        addon.getLocalizedString(32037),
-        addon.getLocalizedString(32038),
-        addon.getLocalizedString(32040),
-        addon.getLocalizedString(32031),
-        addon.getLocalizedString(32032),
-        addon.getLocalizedString(32033),
-        addon.getLocalizedString(32058),
+    actions = [
+        (32002, lambda: show_status()),
+        (32007, lambda: _start(addon)),
+        (32031, lambda: _stop(addon)),
+        (32032, lambda: _save_key(addon)),
+        (32033, lambda: _delete_key(addon)),
+        (32058, lambda: _prepare_update(addon)),
     ]
-    selected = dialog.select(addon.getLocalizedString(32000), choices)
-    if selected == 0:
-        show_status()
-    elif selected == 1:
-        _start(addon)
-    elif selected == 2:
-        _control(addon, "toggle")
-    elif selected == 3:
-        _control(addon, "previous")
-    elif selected == 4:
-        _control(addon, "next")
-    elif selected == 5:
-        _stop(addon)
-    elif selected == 6:
-        _save_key(addon)
-    elif selected == 7:
-        _delete_key(addon)
-    elif selected == 8:
-        _prepare_update(addon)
+    selected = xbmcgui.Dialog().select(
+        addon.getLocalizedString(32000),
+        [addon.getLocalizedString(string_id) for string_id, _ in actions],
+    )
+    if 0 <= selected < len(actions):
+        actions[selected][1]()
 
 
 if __name__ == "__main__":

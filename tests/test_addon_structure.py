@@ -83,7 +83,7 @@ class AddonStructureTests(unittest.TestCase):
                 / "strings.po"
             )
             self.assertTrue(catalogue.is_file(), str(catalogue))
-            self.assertIn('msgctxt "#32003"', catalogue.read_text(encoding="utf-8"))
+            self.assertIn('msgctxt "#32002"', catalogue.read_text(encoding="utf-8"))
             self.assertIn('msgctxt "#32036"', catalogue.read_text(encoding="utf-8"))
 
     def test_service_uses_kodi_profile_and_shutdown_signal(self):
