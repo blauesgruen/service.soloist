@@ -246,8 +246,9 @@ class NativeBurstTests(fixtures.NativeQueueFixture):
         self.now += 0.5
         self.event({'type': 'position_sync', 'position': {
             'position_ms': 30, 'speed': 1.0, 'timestamp_ms': 1000000 + (self.now - 100) * 1000}})
+        self.assertEqual(2, self.commands.count(('skip_prev', {})))
+        self.confirm_track('A')
         self.assertIsNone(self.bridge.pending)
-        self.assertEqual(1, self.commands.count(('skip_prev', {})))
 
     def test_failure_log_has_code_location_without_exception_payload(self):
         from service import _log_queue_failure

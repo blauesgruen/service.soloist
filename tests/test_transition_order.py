@@ -63,15 +63,17 @@ class TransitionOrderTests(fixtures.NativeQueueFixture):
         self.confirm('C')
         self.assertEqual(track('C'), self.response(request)['item'])
 
-    def test_confirmed_previous_restart_returns_current_not_neighbour(self):
+    def test_confirmed_previous_restart_continues_to_previous_title(self):
         self.install_neighbors()
         request = self.submit(0)
         self.checks()
         self.assertIsNone(self.response(request))
         self.event({'type': 'position_sync', 'position': {
             'position_ms': 0, 'speed': 1.0, 'timestamp_ms': 1000000 + (self.now - 100) * 1000}})
-        self.assertEqual(track('B'), self.response(request)['item'])
-        self.assertEqual(1, self.commands.count(('skip_prev', {})))
+        self.assertIsNone(self.response(request))
+        self.assertEqual(2, self.commands.count(('skip_prev', {})))
+        self.confirm('A')
+        self.assertEqual(track('A'), self.response(request)['item'])
 
     def test_one_followup_and_short_settle_are_enforced(self):
         self.event({'type': 'queue_changed', 'previous': [entry('A')],

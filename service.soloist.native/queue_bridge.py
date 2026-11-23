@@ -946,7 +946,23 @@ class SoloistQueueBridge:
                         and timestamp >= pending["sent_at_ms"]
                         and before + timestamp - pending["sent_at_ms"] >= 3000
                         and 0 <= after <= 1500):
-                    self._confirmed(restart=True)
+                    if pending.get("second_previous"):
+                        # Never loop: a second restart is reported honestly.
+                        self._confirmed(restart=True)
+                    elif self.websocket.send_command("skip_prev"):
+                        # Kodi plays 2-3 s behind Soloist, so Spotify's 3-second
+                        # rule turns almost every Kodi Previous into a restart.
+                        # Kodi shows the previous title: go there, once, while
+                        # the restarted track is guaranteed under three seconds.
+                        self.native_commands.append(("skip_prev", time.monotonic()))
+                        pending.update(second_previous=True, before_position=0,
+                                       sent_at_ms=time.time() * 1000,
+                                       after_sequence=self._event_cursor(),
+                                       deadline=time.monotonic() + COMMAND_TIMEOUT)
+                        self.log("Native Queue: Soloist startete den Titel neu; zweites "
+                                 "skip_prev einmalig gesendet, Ziel ist der vorherige Titel.")
+                    else:
+                        self._control_failed("Zweites skip_prev nicht vorgemerkt")
         # Window.getProperty itself takes Kodi's graphics lock. Do not put a
         # GUI read (or downstream tag work) between the two fresh WS replies
         # while Kodi opens a cached reader. The snapshot above remains current;

@@ -192,6 +192,14 @@ class NativeQueueFixture(unittest.TestCase):
         self.event({'type': 'position_sync', 'position': {
             'position_ms': 6, 'speed': 1.0,
             'timestamp_ms': (1000 + self.now - 100) * 1000}})
+        # 0.3.66: a restart triggers exactly one second skip_prev. Model the
+        # rare case where Soloist restarts again (e.g. no real predecessor):
+        # that is reported honestly and never triggers a third skip.
+        self.now += 3.1
+        self.event({'type': 'position_sync', 'position': {
+            'position_ms': 6, 'speed': 1.0,
+            'timestamp_ms': (1000 + self.now - 100) * 1000}})
+        self.assertEqual(2, self.commands.count(('skip_prev', {})))
         return request
 
     def cached_start(self, position):
@@ -251,16 +259,20 @@ class NativeQueueTests(NativeQueueFixture):
         self.assertIsNone(self.bridge.pending)
         self.assertEqual([], self.notifications)
 
-    def test_previous_restart_resolves_actual_current_title(self):
+    def test_previous_restart_sends_one_second_skip_to_previous_title(self):
         request, _ = self.request_neighbor('previous')
         self.event(dict(self.state['playback'], type='playback_state'))
         self.event(queue_event())
         self.assertEqual(1, self.commands.count(('skip_prev', {})))
         self.event({'type': 'position_sync', 'position': {'position_ms': 100, 'speed': 1.0,
                                                                      'timestamp_ms': (1000 + self.now - 100) * 1000}})
+        self.assertEqual(2, self.commands.count(('skip_prev', {})))
+        self.assertEqual('', self.bridge.window.getProperty(result_key(request['operation'])))
+        self.confirm_track('A')
         result = json.loads(self.bridge.window.getProperty(result_key(request['operation'])))
-        self.assertEqual(track('B'), result['item'])
+        self.assertEqual(track('A'), result['item'])
         self.assertIsNone(self.bridge.pending)
+        self.assertEqual(2, self.commands.count(('skip_prev', {})))
 
     def test_actual_log_stale_five_ms_anchor_confirms_restart(self):
         self.state['playback']['position'] = {
@@ -271,10 +283,12 @@ class NativeQueueTests(NativeQueueFixture):
         self.assertGreater(self.bridge.pending['before_position'], 113000)
         self.event({'type': 'position_sync', 'position': {
             'position_ms': 6, 'speed': 1.0, 'timestamp_ms': (1000 + self.now - 100) * 1000}})
+        self.assertTrue(self.bridge.pending['second_previous'])
+        self.confirm_track('A')
         self.assertIsNone(self.bridge.pending)
         result = json.loads(self.bridge.window.getProperty(result_key(request['operation'])))
         self.assertTrue(result['ok'])
-        self.assertEqual(track('B'), result['item'])
+        self.assertEqual(track('A'), result['item'])
 
     def test_anchor_from_before_dispatch_does_not_confirm_restart(self):
         self.request_neighbor('previous')
