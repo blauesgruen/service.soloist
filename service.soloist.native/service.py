@@ -1972,6 +1972,25 @@ def _apply_musicbrainz_result(result, resolver, audio, player_state):
     _queue_info_tag(player_state, list_item, artist_mbids, artist_fanart)
 
 
+def _adopt_playlist_stream(audio, player_state):
+    """Own the live stream Kodi opens for a playlist row chosen while stopped.
+
+    Kodi itself opens the selected row through the plugin resolver, so no
+    Player.Open is issued here; only the add-on's pause/stop state is undone.
+    """
+    audio.set_playback_enabled(True)
+    player_state.update(
+        paused_stream_detached=False, pause_stop_expected=False, manual_stop=False,
+        kodi_paused=False, owned=True, av_ready=False, pending_audio_recovery=None,
+        kodi_error_reconnect_requested_at=None,
+    )
+    _player_debug_log(
+        player_state,
+        "Playlist-Auswahl aus gestoppter Wiedergabe: Live-Stream übernommen, "
+        "Kodi öffnet den gewählten Eintrag selbst.",
+    )
+
+
 def _resume_detached_stream(audio, player_state, musicbrainz_resolver=None):
     """Reopen at the live edge only after the old Kodi player has stopped."""
     if not player_state.get("paused_stream_detached"):
@@ -1998,12 +2017,14 @@ def _resume_detached_stream(audio, player_state, musicbrainz_resolver=None):
         if not player_state.get("pause_stop_confirmed"):
             return
     state = player_state.get("playback") or {}
+    bridge = player_state.get("queue_bridge")
     if (
         state.get("status") != "playing"
         or state.get("is_active") is not True
         or not state.get("item")
         or player_state.get("manual_stop")
         or player_state["player"].isPlaying()
+        or (bridge is not None and bridge.busy())
     ):
         return
     artist_mbids = _artist_mbids_for_item(musicbrainz_resolver, state["item"])
@@ -2397,6 +2418,7 @@ def run_service():
         lambda item: _artist_mbids_for_item(musicbrainz_resolver, item),
         notify_busy=lambda: _notify(addon, 32061),
         artist_fanart=lambda item, mbids: _artist_fanart_for_item(player_state, item, mbids),
+        adopt_stream=lambda: _adopt_playlist_stream(audio, player_state),
     )
     player_state["queue_bridge"] = queue_bridge
     _safe_log("Kodi-Service gestartet; Soloist-Autostart wartet kurz.")

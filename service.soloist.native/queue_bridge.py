@@ -192,7 +192,7 @@ class SoloistQueueBridge:
     """
 
     def __init__(self, websocket, player_state, logger, notify_failure, artist_mbids,
-                 notify_busy=None, artist_fanart=None):
+                 notify_busy=None, artist_fanart=None, adopt_stream=None):
         self.websocket = websocket
         self.state = player_state
         self.log = logger
@@ -201,6 +201,9 @@ class SoloistQueueBridge:
         self.last_busy_notice = float("-inf")
         self.artist_mbids = artist_mbids
         self.artist_fanart = artist_fanart or (lambda item, mbids: "")
+        # Service hook: take over the live stream for a row Kodi opens itself
+        # after a selection made while Kodi was stopped (no Player.Open).
+        self.adopt_stream = adopt_stream or (lambda: None)
         self.window = xbmcgui.Window(10000)
         self.session = uuid.uuid4().hex
         self.entries = {}
@@ -426,6 +429,33 @@ class SoloistQueueBridge:
             raise ValueError("Queue metadata too large")
         return payload
 
+    def _stopped_selection(self, path, request):
+        """Serve a row chosen while Kodi is stopped and Soloist is paused."""
+        playback = self.state.get("playback") or {}
+        if (self.state.get("owned") or not self.websocket.is_connected()
+                or playback.get("status") != "paused" or playback.get("is_active") is not True
+                or self.jump or self.pending or self.actions
+                or path not in self.paths or self.current_path not in self.paths):
+            return False
+        offset = self.paths.index(path) - self.paths.index(self.current_path)
+        entry = next((value for value in self.entries.values() if value.get("path") == path), {})
+        target = entry.get("uri")
+        if not target or offset < -1 or offset > MAX_JUMP_STEPS:
+            return False
+        direction = "next" if offset > 0 else "previous" if offset < 0 else "current"
+        self._adopt(path)
+        self.log("Native Queue: Auswahl bei gestoppter Wiedergabe Richtung={} Schritte={}.".format(
+            direction, abs(offset)))
+        self._start_jump(target, abs(offset), direction=direction, stopped=True)
+        if not self.jump:
+            return True  # Already answered/cancelled by the failure path.
+        self.resolver_waiter = {
+            "request": request, "path": path, "fallback": None, "remaining": 1,
+            "deadline": (time.monotonic() + RESOLVE_TIMEOUT - 1.0
+                         + max(0, abs(offset) - 1) * JUMP_STEP_SECONDS),
+        }
+        return True
+
     def _select(self, path, request=None):
         if self.controls_blocked_at is not None:
             now = time.monotonic()
@@ -634,7 +664,12 @@ class SoloistQueueBridge:
     def poll_request(self, accept=True):
         self._drain_callbacks()
         self._sync_session_path()
-        if not self.state.get("owned") and self.busy():
+        # A fresh request alone is not navigation state: it may be a row chosen
+        # while Kodi is stopped, which _stopped_selection serves below.
+        stopped_jump = bool(self.jump and self.jump.get("stopped"))
+        if (not self.state.get("owned") and not stopped_jump
+                and (self.pending or self.actions or self.resolver_waiter
+                     or self.reader_deadline or self.jump)):
             self._release_navigation("Kodi-Quelle nicht mehr im Add-on-Besitz")
         elif self.busy() and not self._request_value():
             try:
@@ -661,7 +696,13 @@ class SoloistQueueBridge:
             # Our own jump pauses Soloist; that must not reject the request
             # whose resolver is deliberately waiting for the jump target.
             entry = self.entries.get(request["entry"])
-            if (self.disabled or not entry or request["session"] != self.session
+            stopped = (entry and not self.disabled and request["session"] == self.session
+                       and self.resolver_waiter is None
+                       and request["revision"] == entry["revision"]
+                       and self._stopped_selection(entry["path"], request))
+            if stopped:
+                pass
+            elif (self.disabled or not entry or request["session"] != self.session
                     or not self._active()):
                 self._reply(request, {"ok": False})
             else:
@@ -796,8 +837,10 @@ class SoloistQueueBridge:
         """Poll faster only while a jump waits for Soloist's per-row reports."""
         return FAST_LOOP_SECONDS if self.jump else SLOW_LOOP_SECONDS
 
-    def _start_jump(self, target, steps):
+    def _start_jump(self, target, steps, direction="next", stopped=False):
         self.jump = {"target": target, "steps": steps, "phase": "checking",
+                     "direction": direction, "stopped": stopped,
+                     "command": "skip_prev" if direction == "previous" else "skip_next",
                      "state_seen": False, "queue_seen": None, "route": None, "index": 0,
                      "paused_by_us": False, "after_sequence": self._event_cursor(),
                      "started_at": time.monotonic(),
@@ -819,13 +862,23 @@ class SoloistQueueBridge:
             return False
         if command != "get_state":
             self.native_commands.append((command, time.monotonic()))
-        jump.update(phase=phase, deadline=time.monotonic() + COMMAND_TIMEOUT)
+        jump.update(phase=phase, deadline=time.monotonic() + COMMAND_TIMEOUT,
+                    after_sequence=self._event_cursor())
         return True
 
     def _jump_failed(self, reason):
         jump = self.jump
         self.log("Native Queue: Sprung abgebrochen ({}); kein Skip wiederholt.".format(reason))
         waiter = self.resolver_waiter
+        if jump and jump.get("stopped"):
+            # Nothing plays in Kodi: revoke every row so Kodi's automatic
+            # "skip unplayable item" cascade ends at once instead of resolving
+            # each remaining row against Soloist.
+            for token in self.entries:
+                self.window.clearProperty(PREFIX + token)
+            self.jump = None
+            self.cancel(reason, notify=True)
+            return
         # The live stream stays valid; answer with what Soloist actually plays
         # instead of an unplayable row that would start Kodi's skip cascade.
         if waiter and self.websocket.is_connected():
@@ -860,21 +913,48 @@ class SoloistQueueBridge:
             if jump["checked_current"] != current or jump["queue_current"] != current:
                 self._jump_failed("Status und Queue gehören nicht zum selben Titel")
                 return
-            ahead = neighbors(jump["queue_seen"], "upcoming", current, limit=MAX_JUMP_STEPS)
             actions = playback.get("available_actions")
-            if (len(ahead) < jump["steps"] or ahead[jump["steps"] - 1]["uri"] != jump["target"]
-                    or (isinstance(actions, dict) and actions.get("skip_next") is False)):
+            if isinstance(actions, dict) and actions.get(jump["command"]) is False:
+                self._jump_failed("Aktion von Soloist nicht erlaubt")
+                return
+            if jump["direction"] == "current":
+                route = [] if jump["target"] == current else None
+            elif jump["direction"] == "previous":
+                behind = neighbors(jump["queue_seen"], "previous", current, limit=1)
+                route = [jump["target"]] if behind and behind[0]["uri"] == jump["target"] else None
+            else:
+                ahead = neighbors(jump["queue_seen"], "upcoming", current, limit=MAX_JUMP_STEPS)
+                route = ([entry["uri"] for entry in ahead[:jump["steps"]]]
+                         if len(ahead) >= jump["steps"]
+                         and ahead[jump["steps"] - 1]["uri"] == jump["target"] else None)
+            if route is None:
                 self._jump_failed("Sprungziel nicht mehr an erwarteter Queueposition")
                 return
-            jump.update(route=[entry["uri"] for entry in ahead[:jump["steps"]]], origin=current)
-            if status == "paused":
+            jump.update(route=route, origin=current)
+            if not route:
+                if status == "playing":
+                    self._jump_done(playback, kind)
+                else:
+                    self._jump_send("play", "resuming")
+            elif jump["direction"] == "previous":
+                # Rewind first so Spotify's 3-second rule cannot turn the
+                # selection into a restart of the paused title.
+                self._jump_send("seek", "rewinding", position_ms=0)
+            elif status == "paused":
                 self._jump_send("skip_next", "skipping")
             elif self._jump_send("pause", "pausing"):
                 jump["paused_by_us"] = True
             return
+        if phase == "rewinding":
+            position = estimated_position_ms(playback.get("position"))
+            if (kind == "position_sync" and self._jump_fresh(event)
+                    and isinstance(position, (int, float)) and not isinstance(position, bool)
+                    and 0 <= position <= 1500):
+                self._jump_send("skip_prev", "skipping")
+            return
         if phase == "pausing":
             if status == "paused":
-                self._jump_send("skip_next", "skipping")
+                self._jump_send(jump["command"], "skipping")
             return
         route, index = jump["route"], jump["index"]
         if phase == "skipping":
@@ -882,7 +962,7 @@ class SoloistQueueBridge:
             if current == expected:
                 jump["index"] = index = index + 1
                 if index < len(route):
-                    self._jump_send("skip_next", "skipping")
+                    self._jump_send(jump["command"], "skipping")
                 elif status == "playing":
                     self._jump_done(playback, kind)
                 else:
@@ -901,9 +981,13 @@ class SoloistQueueBridge:
         jump, self.jump = self.jump, None
         self.dirty = True
         self.next_action_at = time.monotonic() + SKIP_SETTLE_SECONDS
-        self.log("Native Queue: Sprung über {} Titel abgeschlossen in {:.0f}ms.".format(
-            jump["steps"], (time.monotonic() - jump["started_at"]) * 1000))
+        self.log("Native Queue: {} über {} Titel abgeschlossen in {:.0f}ms{}.".format(
+            "Sprung" if jump["direction"] == "next" else "Auswahl " + jump["direction"],
+            jump["steps"], (time.monotonic() - jump["started_at"]) * 1000,
+            " (aus gestoppter Wiedergabe)" if jump["stopped"] else ""))
         if self.resolver_waiter and item_title(playback.get("item")):
+            if jump["stopped"]:
+                self.adopt_stream()
             self._answer_waiter(confirmed=True)
 
     def handle_event(self, event):
