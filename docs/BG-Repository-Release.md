@@ -353,3 +353,7 @@ Nach Bestätigung „Dienst ist gestoppt“ veröffentlicht. BG-Commit 117580b. 
 ### Veröffentlichung 0.3.76 – 23. November 2026
 
 Nach Bestätigung „Dienst ist gestoppt“ veröffentlicht. BG-Commit c6f7943. Index vor dem Commit geprüft. ZIP 2814012 Bytes, 19 Dateien, SHA256 e633a615e642347f20bcb14378a6ae752e1c2464b9abf240c742c2e01957af71. Quellcommit ba87cac: offenes Playlist-Fenster wird einmal pro fertig aufgebauter Playlist neu geladen (kein zehnfaches Cover-Flackern); Tippfehler „Audiadiagnose“ korrigiert. 0.3.75-ZIP/Prüfsumme entfernt. Kodi-Pages-Feed bytegleich zurückgelesen. 287 Tests bestanden.
+
+### Veröffentlichung 0.3.77 – 23. November 2026
+
+Nach Bestätigung „Dienst ist gestoppt“ veröffentlicht. BG-Commit b75da07. Index vor dem Commit geprüft. ZIP 2814239 Bytes, 19 Dateien, SHA256 d931f8357bbfb61b541fcd86e2793be376ffe00dcffd0cb21019ca7b9afca801. Quellcommit 2152bab: alle fehlenden Playlist-Einträge in einem Durchgang einfügen, ein Neuladen. 0.3.76-ZIP/Prüfsumme entfernt. Kodi-Pages-Feed bytegleich zurückgelesen. 288 Tests bestanden.
