@@ -248,6 +248,7 @@ class SoloistQueueBridge:
         # token -> revision last written into the Kodi row. Rewriting an
         # unchanged row makes skins flicker (art/label briefly incomplete).
         self.tagged = {}
+        self.rows_retagged = 0
         self.jump = None
 
     def accept_result(self, command):
@@ -1255,6 +1256,21 @@ class SoloistQueueBridge:
 
     def _tag_slot(self, index, path, item):
         self._apply_slot_tag(xbmc.PlayList(xbmc.PLAYLIST_MUSIC)[index], path, item)
+        self.rows_retagged += 1
+
+    def _refresh_playlist_window(self, reason):
+        """An open playlist window shows copies of the rows.
+
+        Neither PlayList.add nor retagging an existing row (e.g. after a
+        natural track change) notifies it, so it kept stale titles until it
+        was reopened. Refresh it only while it is shown.
+        """
+        window_open = bool(xbmc.getCondVisibility("Window.IsActive(10500)")
+                           or xbmc.getCondVisibility("Window.IsActive(musicplaylist)"))
+        if window_open:
+            xbmc.executebuiltin("Container.Refresh")
+        self.log("Native Queue: {}; Playlist-Fenster offen={}, Neuladen angefordert={}.".format(
+            reason, window_open, window_open))
 
     def _apply_slot_tag(self, slot, path, item):
         slot.getMusicInfoTag().setMusicBrainzArtistID([])
@@ -1330,14 +1346,7 @@ class SoloistQueueBridge:
             raise
         token = self._slot_token(path)
         self.tagged[token] = self.entries[token]["revision"]
-        # PlayList.add does not notify an open playlist window (the JSON insert
-        # did); refresh it only while it is shown, so new rows appear at once.
-        window_open = bool(xbmc.getCondVisibility("Window.IsActive(10500)")
-                           or xbmc.getCondVisibility("Window.IsActive(musicplaylist)"))
-        if window_open:
-            xbmc.executebuiltin("Container.Refresh")
-        self.log("Native Queue: Zeile an Position {} eingefügt; Playlist-Fenster offen={}, "
-                 "Neuladen angefordert={}.".format(index, window_open, window_open))
+        self._refresh_playlist_window("Zeile an Position {} eingefügt".format(index))
 
     def _settle_mutation(self, require_av=True):
         mutation = self.mutation
@@ -1456,8 +1465,12 @@ class SoloistQueueBridge:
                    + [("current", {"uid": current, "uri": current,
                                      "item": self.state["playback"]["item"]})]
                    + [("next", target) for target in upcoming])
+        retagged_before = self.rows_retagged
         for index, (direction, target) in enumerate(ordered):
             self._publish_slot(index, self.paths[index], direction, target, current)
+        if self.rows_retagged != retagged_before:
+            self._refresh_playlist_window("{} Zeilen neu beschriftet".format(
+                self.rows_retagged - retagged_before))
         self.dirty = False
         self.log("Native Queue: {} vorherige / {} nächste echte Titel, aktueller Index={}; "
                  "kein Swap, kein zusätzliches Player.Open.".format(

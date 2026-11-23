@@ -108,3 +108,35 @@ class PlaylistWindowRefreshTests(fixtures.NativeQueueFixture):
         self.addCleanup(xbmc.visible_conditions.clear)
         self.assertIn('Container.Refresh', self.insert_once().builtins_executed)
         self.assertTrue(any('Playlist-Fenster offen=True' in m for m in self.messages))
+
+    def test_retagged_rows_after_track_change_refresh_open_window(self):
+        import xbmc
+        self.insert_once()
+        for _ in range(20):
+            self.apply_posted()
+            self.sync()
+        xbmc.visible_conditions.add('Window.IsActive(musicplaylist)')
+        self.addCleanup(xbmc.visible_conditions.clear)
+        xbmc.builtins_executed.clear()
+        # Natural track change: same Kodi rows, new targets.
+        self.event({'type': 'track_changed', 'item': track('C')})
+        self.event({'type': 'queue_changed', 'previous': [entry('B')], 'upcoming': [entry('D')]})
+        for _ in range(20):
+            self.apply_posted()
+            self.sync()
+        self.assertIn('Container.Refresh', xbmc.builtins_executed)
+        self.assertTrue(any('neu beschriftet' in m for m in self.messages))
+
+    def test_unchanged_sync_does_not_refresh_window(self):
+        import xbmc
+        self.insert_once()
+        for _ in range(20):
+            self.apply_posted()
+            self.sync()
+        xbmc.visible_conditions.add('Window.IsActive(musicplaylist)')
+        self.addCleanup(xbmc.visible_conditions.clear)
+        xbmc.builtins_executed.clear()
+        for _ in range(10):
+            self.event({'type': 'queue_changed', 'previous': [entry('A')], 'upcoming': [entry('C')]})
+            self.sync()
+        self.assertNotIn('Container.Refresh', xbmc.builtins_executed)
