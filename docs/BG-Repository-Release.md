@@ -345,3 +345,7 @@ Nach Bestätigung „Dienst ist gestoppt“ veröffentlicht. BG-Commit db39775, 
 ### Veröffentlichung 0.3.74 – 23. November 2026
 
 Nach Bestätigung „dienst ist jetzt gestoppt“ veröffentlicht. BG-Commit 9559e31. Index vor dem Commit geprüft. ZIP 2813862 Bytes, 19 Dateien, SHA256 c989d02611803ae3bbb449c8434e2ed0552f9447f34768abe804d736ad33cc30. Quellcommits 82d2adb und 6471e8d: offenes Playlist-Fenster wird nach Neubeschriftung neu geladen; Fenstererkennung über aktuelle Fenster-ID und IsVisible, Fenster-/Dialog-ID im Log. 0.3.73-ZIP/Prüfsumme entfernt. Kodi-Pages-Feed bytegleich zurückgelesen. 285 Tests bestanden. Keine CoreELEC-Abnahme.
+
+### Veröffentlichung 0.3.75 – 23. November 2026
+
+Nach Bestätigung „Dienst ist gestoppt“ veröffentlicht. BG-Commit 117580b. Index vor dem Commit geprüft. ZIP 2813912 Bytes, 19 Dateien, SHA256 0ddbca0c419d2a94fa9940787575d42d2da95a9fd4f0542f39219e8f3c13c67a. Quellcommit 956272d: offenes Playlist-Fenster nach dem Leeren eigener Einträge neu laden. 0.3.74-ZIP/Prüfsumme entfernt. Kodi-Pages-Feed bytegleich zurückgelesen. 286 Tests bestanden. Zieltest 0.3.74 (18:39–18:44): Rückwechsel mit offenem Fenster erkannt und neu geladen; Wechsel weg ohne Neuladen (hiermit behoben); Titelwechsel bei offenem Fenster noch ungetestet.
