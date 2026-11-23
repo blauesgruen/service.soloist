@@ -1197,14 +1197,21 @@ class SoloistQueueBridge:
                          "deadline": time.monotonic() + 3.0}
 
     def _tag_slot(self, index, path, item):
-        slot = xbmc.PlayList(xbmc.PLAYLIST_MUSIC)[index]
-        slot.setLabel(item_title(item))
+        self._apply_slot_tag(xbmc.PlayList(xbmc.PLAYLIST_MUSIC)[index], path, item)
+
+    def _apply_slot_tag(self, slot, path, item):
         slot.getMusicInfoTag().setMusicBrainzArtistID([])
         # kodi_music_item sets thumb, icon and fanart together (empty when
         # unknown); clearing them first only produced a visible blank frame.
         mbids = self.artist_mbids(item)
         kodi_music_item({"item": item}, path, lambda **kwargs: slot,
                         artist_mbids_by_uri=mbids, artist_fanart=self.artist_fanart(item, mbids))
+        tag = slot.getMusicInfoTag()
+        title = tag.getTitle() or item_title(item)
+        artist = tag.getArtist()
+        # Kodi's playlist re-formats rows as "Artist - Title". Writing a bare
+        # title made skins alternate between both forms; write the same text.
+        slot.setLabel("{} - {}".format(artist, title) if artist else title)
         slot.setProperty("ForceResolvePlugin", "true")
         slot.setProperty("IsPlayable", "true")
         slot.setProperty("inputstream", "inputstream.ffmpegdirect")
@@ -1255,11 +1262,17 @@ class SoloistQueueBridge:
         self.mutation = {"before": list(self.paths), "after": after,
                          "deadline": time.monotonic() + 3.0,
                          "inserted": (index, path, target)}
+        # Insert a fully tagged ListItem: a bare {"file": path} row appeared
+        # without title/art until the next sync tagged it (visible flicker).
+        slot = xbmcgui.ListItem(path=path)
+        self._apply_slot_tag(slot, path, target["item"])
         try:
-            self._rpc("Playlist.Insert", playlistid=0, position=index, item={"file": path})
+            xbmc.PlayList(xbmc.PLAYLIST_MUSIC).add(path, slot, index)
         except Exception:
             self.mutation = None
             raise
+        token = self._slot_token(path)
+        self.tagged[token] = self.entries[token]["revision"]
 
     def _settle_mutation(self, require_av=True):
         mutation = self.mutation

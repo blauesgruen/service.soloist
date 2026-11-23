@@ -91,6 +91,12 @@ class MusicInfoTag:
     def setTitle(self, value):
         self.values["title"] = value
 
+    def getTitle(self):
+        return self.values.get("title", "")
+
+    def getArtist(self):
+        return self.values.get("artist", "")
+
     def setArtist(self, value):
         self.values["artist"] = value
 

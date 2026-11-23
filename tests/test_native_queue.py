@@ -45,6 +45,11 @@ class FakePlaylist:
     def size(self):
         return len(self.items)
 
+    def add(self, url, listitem=None, index=-1):
+        # Model Kodi applying the write later, like the JSON insert before.
+        self.posted.append(('Playlist.Insert', {'playlistid': 0, 'position': index,
+                                                'item': {'file': url}, 'listitem': listitem}))
+
     def getposition(self):
         return self.position
 
@@ -73,6 +78,7 @@ class NativeQueueFixture(unittest.TestCase):
         self.state['queue_bridge'] = self.bridge
         self.bridge.current_path = self.path
         self.playlist = FakePlaylist(self.path)
+        self.playlist.posted = self.posted
         self.now = 100.0
         self.clock = patch('queue_bridge.time.monotonic', side_effect=lambda: self.now)
         self.clock.start()
@@ -118,7 +124,8 @@ class NativeQueueFixture(unittest.TestCase):
                 continue
             position = params['position']
             if method == 'Playlist.Insert':
-                self.playlist.items.insert(position, xbmcgui.ListItem(path=params['item']['file']))
+                self.playlist.items.insert(position, params.get('listitem')
+                                           or xbmcgui.ListItem(path=params['item']['file']))
                 if self.playlist.position >= position:
                     self.playlist.position += 1
             else:

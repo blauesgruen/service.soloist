@@ -43,3 +43,40 @@ class PlaylistFlickerTests(fixtures.NativeQueueFixture):
         slot.setArt = lambda art: (writes.append(dict(art)), original(art))
         self.bridge._tag_slot(0, slot.getPath(), track('A'))
         self.assertEqual(1, len(writes))
+
+
+def artist_track(letter, artist):
+    item = track(letter)
+    item['decorations']['creators'] = [{'entity': {
+        'uri': 'spotify:artist:' + letter * 22,
+        'decorations': {'identity': {'name': artist}}}}]
+    return item
+
+
+class InsertedRowTests(fixtures.NativeQueueFixture):
+    def test_inserted_row_already_carries_title_and_label(self):
+        self.event({'type': 'queue_changed', 'previous': [entry('A')], 'upcoming': [entry('C')]})
+        for _ in range(3):
+            self.sync()
+            if self.posted:
+                break
+        inserted = [params['listitem'] for method, params in self.posted
+                    if method == 'Playlist.Insert']
+        self.assertTrue(inserted)
+        self.assertTrue(inserted[0].music_info_tag.values.get('title'))
+        self.assertTrue(inserted[0].label)
+
+    def test_inserted_row_is_not_retagged_after_kodi_applies_it(self):
+        self.event({'type': 'queue_changed', 'previous': [entry('A')], 'upcoming': [entry('C')]})
+        with patch.object(self.bridge, '_tag_slot') as tag:
+            for _ in range(20):
+                self.apply_posted()
+                self.sync()
+            retagged = [call.args[2]['uri'] for call in tag.call_args_list]
+        self.assertNotIn(track('A')['uri'], retagged)
+        self.assertNotIn(track('C')['uri'], retagged)
+
+    def test_label_matches_kodi_artist_title_format(self):
+        slot = fixtures.xbmcgui.ListItem(path='plugin://x')
+        self.bridge._apply_slot_tag(slot, 'plugin://x', artist_track('A', 'Band'))
+        self.assertEqual('Band - Track A', slot.label)
