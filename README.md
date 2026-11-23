@@ -32,6 +32,8 @@ Technisch betreibt das Add-on Spotifys offizielles Programm **Soloist** und reic
 2. *Add-ons → Aus Repository installieren → BG-Repository* und dort **Soloist for Spotify** installieren.
 3. Updates kommen automatisch über das Repository.
 
+**Soloist selbst** (das Spotify-Programm) läuft laut Spotify je Version nur 90 Tage. Das Add-on lädt die aktuelle Version automatisch: ab 30 Tage vor Ablauf im Hintergrund, mit Neustart von Soloist, sobald gerade nichts über Kodi läuft; ist eine Version schon abgelaufen, sofort beim Start.
+
 **Updates sicher installieren:** Vor einem Update den Soloist-Dienst stoppen (Add-on-Dialog → *Deaktivieren* oder Menüpunkt *Kodi-Add-on-Update vorbereiten*), dann aktualisieren und den Dienst wieder starten. In Kodis Einstellungen empfiehlt sich *Updates: Benachrichtigen, aber nicht installieren*.
 
 ## Einrichtung

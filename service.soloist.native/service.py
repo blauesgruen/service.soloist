@@ -20,6 +20,8 @@ from runtime import install_soloist
 from runtime import SoloistRuntimeError
 from runtime import MissingLibraryError, UnsupportedPlatformError
 from runtime import binary_matches_platform, detect_platform
+from runtime import EXPIRED_EXIT_CODE, expiry_date, installed_version
+from soloist_update import SoloistUpdater
 from audio import kodi_music_item, music_item_revision
 from audio import playback_snapshot
 from audio import estimated_position_ms as _estimated_soloist_position_ms
@@ -35,6 +37,8 @@ ADDON_ID = "service.soloist.native"
 COMMAND_PROPERTY = "service.soloist.native.command"
 RESULT_PROPERTY = "service.soloist.native.result"
 UPDATE_READY_PROPERTY = "service.soloist.native.update_ready"
+# At most one automatic restart per hour after Soloist reports an expired build.
+EXPIRED_RESTART_PAUSE = 3600.0
 WINDOW_ID = 10000
 POSITION_DIAGNOSTIC_INTERVAL = 15.0
 AUDIO_FLOW_DIAGNOSTIC_INTERVAL = 5.0
@@ -1758,7 +1762,8 @@ def _expire_playback_command_confirmations(player_state, now=None):
     player_state["pending_command_confirmations"] = remaining
 
 
-def _start_soloist(addon, data_path, process, audio, websocket, allow_download=False):
+def _start_soloist(addon, data_path, process, audio, websocket, allow_download=False,
+                   updater=None):
     """Start Soloist without reporting success before the process exists."""
     api_key = load_api_key(data_path)
     device_name = addon.getSetting("device_name").strip()
@@ -1795,6 +1800,10 @@ def _start_soloist(addon, data_path, process, audio, websocket, allow_download=F
             )
             return "install_failed"
         process.binary_path = binary_path
+        if updater is not None:
+            updater.note_installed(version, platform)
+    elif updater is not None and not process.is_running():
+        _check_soloist_lifetime(data_path, binary_path, platform, api_key, updater)
 
     if process.is_running():
         return "already_running"
@@ -1839,6 +1848,100 @@ def _start_soloist(addon, data_path, process, audio, websocket, allow_download=F
     return "started"
 
 
+def _check_soloist_lifetime(data_path, binary_path, platform, api_key, updater):
+    """Log the build's expiry; replace an expired build now, a due one in background."""
+    try:
+        version = installed_version(binary_path, platform)
+    except SoloistRuntimeError as error:
+        _safe_log("Soloist-Version nicht lesbar: {}".format(error), api_key, xbmc.LOGWARNING)
+        return
+    updater.note_installed(version, platform)
+    state = updater.state()
+    _safe_log("Soloist {}; läuft ab am {} ({}).".format(
+        version, expiry_date(version) or "unbekannt", state), api_key)
+    if state == "expired":
+        try:
+            _, version = install_soloist(data_path, platform=platform)
+        except SoloistRuntimeError as error:
+            _safe_log("Abgelaufenes Soloist konnte nicht aktualisiert werden: {}".format(error),
+                      api_key, xbmc.LOGERROR)
+            return
+        updater.note_installed(version, platform)
+        _safe_log("Soloist aktualisiert: {}".format(version), api_key)
+    elif state == "due":
+        if updater.start():
+            _safe_log("Soloist-Aktualisierung im Hintergrund gestartet.", api_key)
+
+
+def _shutdown_soloist(process, websocket, audio, player_state, reason="Soloist-Stopp"):
+    """Stop Soloist and reset playback state (menu stop and update restart)."""
+    audio.close_tcp_clients(reason)
+    code = process.stop()
+    websocket.stop()
+    _stop_owned_player(player_state)
+    player_state["playback"] = {}
+    player_state["last_status"] = None
+    player_state["manual_stop"] = False
+    player_state["paused_stream_detached"] = False
+    player_state["pause_stop_expected"] = False
+    player_state["pending_audio_recovery"] = None
+    audio.cleanup()
+    player_state["connection_notice_deadline"] = None
+    player_state["connection_failure_notified"] = False
+    player_state["connection_was_ready"] = False
+    return code
+
+
+def _soloist_idle(process, player_state):
+    """True when restarting Soloist interrupts nothing the user hears or controls."""
+    bridge = player_state.get("queue_bridge")
+    playback = player_state.get("playback") or {}
+    # Idle, or Spotify plays on another device (this one is not active).
+    inactive = (player_state.get("last_status") in (None, "idle")
+                or playback.get("is_active") is False)
+    return (not player_state.get("owned") and inactive
+            and not (bridge is not None and bridge.busy()))
+
+
+def _service_soloist_update(addon, data_path, process, audio, websocket, player_state):
+    """Finish background updates: restart Soloist on the new build when safe."""
+    updater = player_state.get("soloist_updater")
+    if updater is None:
+        return
+    if process.is_running():
+        updater.tick()
+    result = updater.take_result()
+    if result is not None:
+        ok, detail = result
+        if ok:
+            _safe_log("Neues Soloist geladen: {}".format(detail), process.api_key)
+        else:
+            _safe_log("Soloist-Aktualisierung fehlgeschlagen: {}".format(detail),
+                      process.api_key, xbmc.LOGERROR)
+            if player_state.pop("restart_after_update", False):
+                _notify(addon, 32066, xbmcgui.NOTIFICATION_ERROR)
+    expired_restart = player_state.get("restart_after_update") and not updater.busy()
+    if not (updater.restart_pending or expired_restart):
+        return
+    if not process.is_running() and not expired_restart:
+        # Stopped on purpose: the new build is used at the next start.
+        updater.restart_pending = False
+        return
+    if process.is_running():
+        if not _soloist_idle(process, player_state):
+            return
+        _safe_log("Soloist wird für die neue Version neu gestartet.", process.api_key)
+        _shutdown_soloist(process, websocket, audio, player_state,
+                          "Soloist-Neustart für neue Version")
+    updater.restart_pending = False
+    player_state.pop("restart_after_update", None)
+    code = _start_soloist(addon, data_path, process, audio, websocket, updater=updater)
+    if code == "started":
+        player_state["playback_url"] = audio.playback_url
+        player_state["connection_notice_deadline"] = time.monotonic() + CONNECTION_NOTICE_TIMEOUT
+    _safe_log("Soloist-Neustart nach Aktualisierung: {}".format(code), process.api_key)
+
+
 def _handle_command(command, addon, data_path, process, window, audio, websocket, player_state):
     request_id = command.get("request_id")
     action = command.get("action")
@@ -1846,20 +1949,8 @@ def _handle_command(command, addon, data_path, process, window, audio, websocket
     if queue_bridge and action in ("stop", "prepare_update"):
         queue_bridge.close()
     if action == "stop":
-        audio.close_tcp_clients("Soloist-Stopp über Add-on-Menü")
-        code = process.stop()
-        websocket.stop()
-        _stop_owned_player(player_state)
-        player_state["playback"] = {}
-        player_state["last_status"] = None
-        player_state["manual_stop"] = False
-        player_state["paused_stream_detached"] = False
-        player_state["pause_stop_expected"] = False
-        player_state["pending_audio_recovery"] = None
-        audio.cleanup()
-        player_state["connection_notice_deadline"] = None
-        player_state["connection_failure_notified"] = False
-        player_state["connection_was_ready"] = False
+        code = _shutdown_soloist(process, websocket, audio, player_state,
+                                 "Soloist-Stopp über Add-on-Menü")
         _result(window, request_id, code)
         return
     if action == "prepare_update":
@@ -1907,6 +1998,7 @@ def _handle_command(command, addon, data_path, process, window, audio, websocket
         audio,
         websocket,
         allow_download=bool(command.get("allow_download")),
+        updater=player_state.get("soloist_updater"),
     )
     if code in ("started", "already_running"):
         if code == "started":
@@ -2441,6 +2533,8 @@ def run_service():
         notify_unavailable=lambda: _notify(addon, 32062),
     )
     player_state["queue_bridge"] = queue_bridge
+    player_state["soloist_updater"] = SoloistUpdater(
+        data_path, lambda message: _safe_log(message, process.api_key))
     _safe_log("Kodi-Service gestartet; Soloist-Autostart wartet kurz.")
 
     try:
@@ -2449,7 +2543,8 @@ def run_service():
             if monitor.waitForAbort(min(0.25, startup_deadline - time.monotonic())):
                 return
         try:
-            startup_result = _start_soloist(addon, data_path, process, audio, websocket)
+            startup_result = _start_soloist(addon, data_path, process, audio, websocket,
+                                            updater=player_state["soloist_updater"])
             player_state["playback_url"] = audio.playback_url
         except Exception as error:
             startup_result = "start_failed"
@@ -2532,7 +2627,24 @@ def run_service():
                 player_state["pending_audio_recovery"] = None
                 audio.cleanup()
                 player_state["connection_notice_deadline"] = None
-                _notify(addon, 32044, xbmcgui.NOTIFICATION_ERROR)
+                last_expired = player_state.get("last_expired_restart")
+                expired_again = (last_expired is not None
+                                 and time.monotonic() - last_expired < EXPIRED_RESTART_PAUSE)
+                if exit_code == EXPIRED_EXIT_CODE and expired_again:
+                    _safe_log("Soloist erneut abgelaufen; kein weiterer Neustart.",
+                              process.api_key, xbmc.LOGERROR)
+                    _notify(addon, 32066, xbmcgui.NOTIFICATION_ERROR)
+                elif exit_code == EXPIRED_EXIT_CODE:
+                    # Spotify's 90-day limit: fetch the current build and restart.
+                    player_state["last_expired_restart"] = time.monotonic()
+                    _safe_log("Soloist-Build abgelaufen (Exit-Code 10); lade aktuelle Version.",
+                              process.api_key, xbmc.LOGWARNING)
+                    player_state["restart_after_update"] = True
+                    player_state["soloist_updater"].start(force=True)
+                    _notify(addon, 32065)
+                else:
+                    _notify(addon, 32044, xbmcgui.NOTIFICATION_ERROR)
+            _service_soloist_update(addon, data_path, process, audio, websocket, player_state)
             connected = process.is_running() and websocket.is_connected()
             was_connected = player_state.get("connection_was_ready", False)
             if connected and not was_connected:

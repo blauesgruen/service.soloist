@@ -1,5 +1,6 @@
 """Download and validate the official Spotify Soloist Linux build for this system."""
 
+import datetime
 import os
 import re
 import ssl
@@ -24,6 +25,10 @@ PLATFORMS = {
                "label": "Linux x86-64"},
 }
 DEFAULT_PLATFORM = "arm64"
+# Spotify: every Soloist build runs 90 days, then exits with code 10.
+SOLOIST_LIFETIME_DAYS = 90
+REFRESH_BEFORE_DAYS = 30
+EXPIRED_EXIT_CODE = 10
 DOWNLOAD_URL = DOWNLOAD_BASE.format(DEFAULT_PLATFORM)
 MAX_ARCHIVE_BYTES = 100 * 1024 * 1024
 MAX_BINARY_BYTES = 128 * 1024 * 1024
@@ -279,3 +284,37 @@ def install_soloist(data_dir, opener=None, runner=None, platform=None):
                 os.unlink(temporary_path)
             except FileNotFoundError:
                 pass
+
+
+def build_date(version_text):
+    """Build date from `soloist --version`, e.g. `... build 1795456923 (20261123) ...`."""
+    match = re.search(r"\((\d{4})(\d{2})(\d{2})\)", version_text or "")
+    if not match:
+        return None
+    try:
+        return datetime.date(*(int(part) for part in match.groups()))
+    except ValueError:
+        return None
+
+
+def expiry_date(version_text):
+    built = build_date(version_text)
+    return built + datetime.timedelta(days=SOLOIST_LIFETIME_DAYS) if built else None
+
+
+def refresh_state(version_text, today=None):
+    """"ok", "due" (less than REFRESH_BEFORE_DAYS left), "expired" or "unknown"."""
+    expires = expiry_date(version_text)
+    if expires is None:
+        return "unknown"
+    today = today or datetime.date.today()
+    if today >= expires:
+        return "expired"
+    if (expires - today).days <= REFRESH_BEFORE_DAYS:
+        return "due"
+    return "ok"
+
+
+def installed_version(binary_path, platform=DEFAULT_PLATFORM, runner=None):
+    """`soloist --version` of the installed binary (raises SoloistRuntimeError)."""
+    return _check_version(binary_path, runner=runner, platform=platform)
