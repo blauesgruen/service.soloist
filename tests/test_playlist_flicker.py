@@ -160,3 +160,22 @@ class PlaylistWindowRefreshTests(fixtures.NativeQueueFixture):
         self.addCleanup(setattr, xbmcgui, 'current_window_id', 10000)
         self.assertIn('Container.Refresh', self.insert_once().builtins_executed)
         self.assertTrue(any('aktives Fenster=10500' in m for m in self.messages))
+
+
+class BatchInsertTests(fixtures.NativeQueueFixture):
+    def test_all_upcoming_rows_are_inserted_in_one_pass(self):
+        self.event({'type': 'queue_changed', 'previous': [],
+                    'upcoming': [entry(x) for x in 'CDEFGHIJKL']})
+        passes = 0
+        while not self.posted and passes < 5:
+            self.sync()
+            passes += 1
+        inserts = [p for m, p in self.posted if m == 'Playlist.Insert']
+        self.assertEqual(10, len(inserts))
+        self.assertEqual(list(range(1, 11)), [p['position'] for p in inserts])
+        self.apply_posted()
+        self.sync()  # One settle for the whole batch.
+        self.assertIsNone(self.bridge.mutation)
+        self.assertEqual(11, len(self.bridge.paths))
+        titles = [self.playlist[i].music_info_tag.values['title'] for i in range(11)]
+        self.assertEqual(['Track ' + x for x in 'BCDEFGHIJKL'], titles)

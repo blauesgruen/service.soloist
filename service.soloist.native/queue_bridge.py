@@ -1347,25 +1347,37 @@ class SoloistQueueBridge:
         return path
 
     def _insert(self, index, path, target):
+        self._insert_rows([(index, path, target)])
+
+    def _insert_rows(self, rows):
+        """Insert tagged rows in one pass and settle them as one mutation.
+
+        PlayList.add applies at once, unlike the former JSON insert that had
+        to be acknowledged row by row (about 0.5 s each, ~5 s for a refill).
+        rows are (index, path, target) in ascending index order.
+        """
         if self._context() is None:
             raise RuntimeError("Playlist ownership changed before insertion")
         after = list(self.paths)
-        after.insert(index, path)
+        for index, path, _ in rows:
+            after.insert(index, path)
         self.mutation = {"before": list(self.paths), "after": after,
                          "deadline": time.monotonic() + 3.0,
-                         "inserted": (index, path, target)}
-        # Insert a fully tagged ListItem: a bare {"file": path} row appeared
-        # without title/art until the next sync tagged it (visible flicker).
-        slot = xbmcgui.ListItem(path=path)
-        self._apply_slot_tag(slot, path, target["item"])
+                         "inserted": list(rows)}
+        playlist = xbmc.PlayList(xbmc.PLAYLIST_MUSIC)
         try:
-            xbmc.PlayList(xbmc.PLAYLIST_MUSIC).add(path, slot, index)
+            for index, path, target in rows:
+                # A fully tagged ListItem: a bare {"file": path} row appeared
+                # without title/art until a later sync tagged it (flicker).
+                slot = xbmcgui.ListItem(path=path)
+                self._apply_slot_tag(slot, path, target["item"])
+                playlist.add(path, slot, index)
+                token = self._slot_token(path)
+                self.tagged[token] = self.entries[token]["revision"]
+                self.rows_inserted_pending += 1
         except Exception:
             self.mutation = None
             raise
-        token = self._slot_token(path)
-        self.tagged[token] = self.entries[token]["revision"]
-        self.rows_inserted_pending += 1
 
     def _settle_mutation(self, require_av=True):
         mutation = self.mutation
@@ -1378,9 +1390,7 @@ class SoloistQueueBridge:
         if paths == mutation["after"] and len(set(paths)) == len(paths):
             self.paths = paths
             self.mutation = None
-            inserted = mutation.get("inserted")
-            if inserted:
-                index, path, target = inserted
+            for index, path, target in mutation.get("inserted") or []:
                 token = self._slot_token(path)
                 entry = self.entries[token]
                 self._publish_slot(index, path, entry["direction"], target,
@@ -1477,8 +1487,11 @@ class SoloistQueueBridge:
             self._insert(0, self._new_entry("previous", target, current), target)
             return
         if after_count < len(upcoming):
-            target = upcoming[after_count]
-            self._insert(len(self.paths), self._new_entry("next", target, current), target)
+            # Append every missing upcoming row at once (one settle, one refresh).
+            start = len(self.paths)
+            rows = [(start + offset, self._new_entry("next", target, current), target)
+                    for offset, target in enumerate(upcoming[after_count:])]
+            self._insert_rows(rows)
             return
         ordered = ([("previous", target) for target in reversed(previous)]
                    + [("current", {"uid": current, "uri": current,
