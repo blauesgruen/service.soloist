@@ -140,3 +140,10 @@ class PlaylistWindowRefreshTests(fixtures.NativeQueueFixture):
             self.event({'type': 'queue_changed', 'previous': [entry('A')], 'upcoming': [entry('C')]})
             self.sync()
         self.assertNotIn('Container.Refresh', xbmc.builtins_executed)
+
+    def test_refresh_when_playlist_is_the_current_window(self):
+        import xbmcgui
+        xbmcgui.current_window_id = 10500
+        self.addCleanup(setattr, xbmcgui, 'current_window_id', 10000)
+        self.assertIn('Container.Refresh', self.insert_once().builtins_executed)
+        self.assertTrue(any('aktives Fenster=10500' in m for m in self.messages))

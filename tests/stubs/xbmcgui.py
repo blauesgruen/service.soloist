@@ -117,3 +117,15 @@ class MusicInfoTag:
 
     def setMusicBrainzArtistID(self, values):
         self.values["musicbrainzartistid"] = values
+
+
+current_window_id = 10000
+current_dialog_id = 9999
+
+
+def getCurrentWindowId():
+    return current_window_id
+
+
+def getCurrentWindowDialogId():
+    return current_dialog_id

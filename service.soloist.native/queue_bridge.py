@@ -35,6 +35,11 @@ MAX_RESOLVE_WAIT = RESOLVE_TIMEOUT + (MAX_JUMP_STEPS - 1) * JUMP_STEP_SECONDS
 FAST_LOOP_SECONDS = 0.05
 SLOW_LOOP_SECONDS = 0.25
 MAX_PAYLOAD_BYTES = 262144
+PLAYLIST_WINDOW_ID = 10500
+PLAYLIST_WINDOW_CONDITIONS = (
+    "Window.IsActive(10500)", "Window.IsVisible(10500)",
+    "Window.IsActive(musicplaylist)", "Window.IsVisible(musicplaylist)",
+)
 TOKEN_PATTERN = re.compile(r"[0-9a-f]{32}")
 URI_PATTERN = re.compile(r"spotify:(?:track|episode):[A-Za-z0-9]{22}")
 
@@ -1265,12 +1270,21 @@ class SoloistQueueBridge:
         natural track change) notifies it, so it kept stale titles until it
         was reopened. Refresh it only while it is shown.
         """
-        window_open = bool(xbmc.getCondVisibility("Window.IsActive(10500)")
-                           or xbmc.getCondVisibility("Window.IsActive(musicplaylist)"))
+        try:
+            window_id = xbmcgui.getCurrentWindowId()
+            dialog_id = xbmcgui.getCurrentWindowDialogId()
+        except (AttributeError, RuntimeError):
+            window_id = dialog_id = None
+        # Device log 0.3.73: IsActive(...) reported False while the user had
+        # the playlist open; check every public way Kodi exposes it.
+        window_open = bool(window_id == PLAYLIST_WINDOW_ID
+                           or any(xbmc.getCondVisibility(condition)
+                                  for condition in PLAYLIST_WINDOW_CONDITIONS))
         if window_open:
             xbmc.executebuiltin("Container.Refresh")
-        self.log("Native Queue: {}; Playlist-Fenster offen={}, Neuladen angefordert={}.".format(
-            reason, window_open, window_open))
+        self.log("Native Queue: {}; Playlist-Fenster offen={}, Neuladen angefordert={}, "
+                 "aktives Fenster={} Dialog={}.".format(
+                     reason, window_open, window_open, window_id, dialog_id))
 
     def _apply_slot_tag(self, slot, path, item):
         slot.getMusicInfoTag().setMusicBrainzArtistID([])
