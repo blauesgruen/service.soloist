@@ -1,62 +1,211 @@
 # Soloist for Spotify
 
-Kodi-Add-on `service.soloist.native` (bis 0.3.61 „Kodi Soloist Native“).
+Kodi-Add-on `service.soloist.native`. Macht Kodi zu einem Spotify-Connect-Gerät: In der Spotify-App „Kodi Soloist“ als Wiedergabegerät wählen, die Musik läuft über Kodi – mit Titel, Interpret, Album, Cover und Künstlerbild.
 
-Privates Projekt für ein Kodi-Service-Add-on, das Spotify Soloist nativ betreibt. Zielgerät ist zunächst Odroid N2+ mit CoreELEC 22 und Kodi 22. Ein manueller Machbarkeitstest hat Soloist-Start, Datenpfad-Ausführung und einen ersten hörbaren RTP/SDP-Audioweg auf diesem Ziel gezeigt; es gibt noch keine Supportfreigabe.
+Technisch betreibt das Add-on Spotifys offizielles Programm **Soloist** und reicht dessen Ton an Kodis Player weiter.
 
-## Projektstand
+> **Status:** Entwicklungsstand, keine Supportfreigabe. Geprüft wird ausschließlich auf **Odroid N2+ mit CoreELEC 22 (Kodi 22, AArch64)**. Andere Geräte und Systeme sind nicht getestet.
 
-0.3.61 stellt die Songzeit für Skins bereit: `Window(Home).Property(Soloist.Time/Duration/Remaining/Progress/…)` aus Soloists eigener Positionsmeldung, also auch nach Spulen und Pause richtig. Kodis `Player.Time` bleibt technisch an die durchlaufende Streamuhr gebunden. Labels, Verhalten und Einbaubeispiele stehen in `docs/Skin_Zeitanzeige.md`. Seit 0.3.60 ist die Audiodiagnose standardmäßig aus und im gesunden Zustand auf minütliche Zusammenfassungen reduziert. 0.3.59 hat das Add-on-Menü entschlackt und die deutschen Texte repariert.
+## Inhalt
 
-0.3.58 ist gebaut:196 gezielte Tests bestanden. Ungültige UTF-8-Ausgabe beendet den Soloist-Pipe-Leser nicht mehr; Kodis Logger ist vom Drain getrennt und das Beenden wartet begrenzt. Reader-Zustand und eine einmalige Vollstatusprobe bei langem Buffering ergänzen die Diagnose. Die konkrete Ursache des bisherigen CoreELEC-Ausfalls ist noch nicht nachgewiesen. Dienststopp bestätigt, Veröffentlichung wird vorbereitet. Fanart, Audiotransport und native Zeit-/Previous-Grenzen bleiben unverändert.
+- [Voraussetzungen](#voraussetzungen)
+- [Installation](#installation)
+- [Einrichtung](#einrichtung)
+- [Bedienung](#bedienung)
+- [Bekannte Grenzen](#bekannte-grenzen)
+- [Für Skinner: Einbau in den eigenen Skin](#für-skinner-einbau-in-den-eigenen-skin)
+- [Fehlersuche](#fehlersuche)
+- [Datenschutz](#datenschutz)
+- [Entwicklung](#entwicklung)
+- [Lizenz](#lizenz)
 
-0.3.52 ist veröffentlicht. Die erste Hörprobe meldet keinen Abbruch und etwas bessere Sprünge, aber instabile Titelinfos. 0.3.53 ist veröffentlicht und korrigiert Soloist-Startüberwachung bei fremden Kodi-Medien und Metadatenupdates vor Übernahme des neuen Playlistpfads. 139 gezielte Tests bestehen; die Wirkung auf dem Zielgerät ist noch zu prüfen.
+## Voraussetzungen
 
-0.3.52 trennt die native Kodi-Auswahl von Soloists tatsächlicher Titelbestätigung und Kodis AV-Start. Der Resolver liefert sofort echte aktuelle Metadaten; bis zu 20 Folgeaktionen werden seriell gegen frischen Soloist-Status geprüft. Bis zu zehn echte Nachbarn je Seite ersetzen die Dreierliste, frühzeitige Playlist-Swaps entfallen. 131 gezielte Tests bestehen; eine CoreELEC-Stabilitätsabnahme steht aus. Native Titeltasten öffnen weiterhin den Stream neu, zusammengefasste unidentifizierbare Callback-Folgen werden gemeldet. Native Songzeiten bleiben offen.
+- CoreELEC 22 auf einem Odroid N2+ (Kodi 22).
+- Das Kodi-Add-on **inputstream.ffmpegdirect** (wird bei der Installation als Abhängigkeit geholt).
+- Ein **Soloist-API-Schlüssel** von Spotify: <https://developer.spotify.com/dashboard/soloist>. Zum Erstellen ist ein Spotify-Premium-Konto nötig.
 
-0.3.51 hat die Zielprüfung nicht bestanden: unbeabsichtigter Abbruch nach Queue-/Demuxerfehler und unzuverlässige schnelle Vor-/Zurück-Auswahl. Frühere Versionsangaben darunter sind historisch.
+## Installation
 
-Die CoreELEC-Prüfung von 0.3.50 ist nicht bestanden: Nach anfänglich korrektem Next und aktuellem Titelneustart umgehen wiederholte Kodi-Auswahlen den Resolver; Kodi- und Soloist-Titel laufen auseinander, anschließend kommt es zu einem unbeabsichtigten Stopp. Der genaue letzte Stoppauslöser ist noch offen. Die native Navigation wird deshalb nicht als stabil unterstützt bezeichnet.
+1. In Kodi das **BG-Repository** installieren (`repository.bg`).
+2. *Add-ons → Aus Repository installieren → BG-Repository* und dort **Soloist for Spotify** installieren.
+3. Updates kommen automatisch über das Repository.
 
-0.3.50 ist die veröffentlichte Korrektur nach der fehlgeschlagenen nativen Navigation in 0.3.49. Die Neustartbestätigung nutzt die fortgeschriebene Soloist-Position statt eines alten Rohankers. Native Slots behalten ihre Resolveradressen und bekommen versionierte Ziele; nach AV-Start wird der aktuelle Eintrag per bestätigtem Playlist-Swap eingeordnet. Auch der ursprüngliche Starteintrag bleibt innerhalb seiner eigenen Session erneut auflösbar. Natürliche Titelwechsel benötigen keine neuen Slots oder Audioverbindungen. Unbestätigte Aktionen werden als solche gemeldet und liefern den tatsächlichen aktuellen Titel, statt Kodis Fehler-Weiterschaltkette auszulösen. Gezielte Regressionen bestehen; CoreELEC-Abnahme steht aus. Native Songzeiten bleiben offen.
+**Updates sicher installieren:** Vor einem Update den Soloist-Dienst stoppen (Add-on-Dialog → *Deaktivieren* oder Menüpunkt *Kodi-Add-on-Update vorbereiten*), dann aktualisieren und den Dienst wieder starten. In Kodis Einstellungen empfiehlt sich *Updates: Benachrichtigen, aber nicht installieren*.
 
-0.3.49 führte native Queue-Nachbarn ein und wurde im Kodi-Feed durch 0.3.50 ersetzt. Die Zielprüfung bestätigte sichtbare Nachbarn, zeigte aber Fehler beim Previous-Neustart und der anschließenden Auswahl. Die Korrektur 0.3.50 ist deshalb noch auf CoreELEC zu prüfen; eine stabile native Navigation wird nicht behauptet.
+## Einrichtung
 
-Die Projektvorgaben stehen in `ziel.md`, die Etappen in `Etappenplan.md` und der aktuelle Arbeitsstand in `ETAPPENSTATUS.md`. Aktiv ist Etappe 5 – Audio und Kodi-Player. Autostart und hörbare Wiedergabe wurden auf CoreELEC bestätigt; 0.3.46 korrigierte Titelwechsel und lieferte wieder Artist-Slideshow-Bilder. Im 0.3.47-Lauf meldete der eigene UDP-Socket 37 Verluste und bis 900 ms Paketalter bis zur Python-Verarbeitung. Eine konkrete blockierende Kodi-Funktion ist damit noch nicht nachgewiesen.
+Das Add-on-Menü öffnen (*Add-ons → Soloist for Spotify* oder Einstellungen → *Soloist-Menü öffnen*) und **Soloist starten / einrichten** wählen:
 
-0.3.48 trennt UDP-Empfang, PCM-Verarbeitung und TCP-Ausgabe in einen eigenständigen System-Python-Prozess. Kodi verwaltet weiterhin Soloist, PulseAudio-Ressourcen, Metadaten und Steuerung. Audiodaten laufen unverändert als 48-kHz-/16-Bit-Stereo-Matroska-PCM über Loopback-TCP zum vorhandenen `inputstream.ffmpegdirect`; über die Prozesssteuerung laufen nur begrenzte Befehle, Bestätigungen und Diagnosewerte. Das entfernt die gemeinsame Python-Interpreter-Sperre zwischen Kodi-Aufrufen und Audioempfang. Der neue Prozess muss seine Bereitschaft vor dem Soloist-Start bestätigen; kein stiller Rückfall auf die bisherige Kopplung. Die Verfügbarkeit des eigenständigen Interpreters und das Verhalten auf CoreELEC werden beim Start geprüft; die Zielabnahme dieses Umbaus steht aus.
+1. API-Schlüssel eingeben (wird im Add-on-Profil mit Dateirechten nur für Kodi gespeichert, nie protokolliert).
+2. Gerätenamen festlegen, unter dem Kodi in Spotify erscheint (Standard: „Kodi Soloist“).
+3. Beim ersten Start fragt das Add-on, ob es das offizielle Soloist-Programm direkt von Spotify laden darf.
 
-Pause schließt den Live-Stream, Fortsetzen öffnet einen neuen. Die Metadatenauflösung vor Audiostart und der korrigierte Pfad für laufende Titelupdates bleiben erhalten. Alte Audiofelder sind bereinigt, Positionsschätzung vereinheitlicht und Kodis Seek-Callback in Einheiten und Songzeitbasis korrigiert. Das macht den nicht suchbaren Livestream nicht nativ suchbar. Native Songzeiten bleiben unsynchronisiert; eine reine Dauer-Metadatenangabe löst dies nicht. Eine eigene Fortschrittsanzeige ist weiterhin zurückgestellt. Kodis Echtzeit-Audiostart enthält außerdem eine zusätzliche native Reserve von einer Sekunde; die hörbare Bedienlatenz muss getrennt von der Ankunft eines WebSocket-Ereignisses beurteilt werden.
+Danach startet Soloist bei jedem Kodi-Start automatisch.
 
-Kein eigener C++-Build und keine Änderungen an Kodi/CoreELEC, Skin oder Audio Stream Monitor. Automatisierte Tests werden ausschließlich auf ausdrücklichen Wunsch ausgeführt.
+**Menü:** Projektstatus · Soloist starten / einrichten · Soloist beenden · API-Schlüssel ändern · API-Schlüssel löschen · Kodi-Add-on-Update vorbereiten.
 
-Spotify-Soloist-Binaries, API-Schlüssel, Sitzungsdaten und Laufzeitdaten gehören nicht in dieses Repository. Das Add-on lädt das proprietäre Binary zur Laufzeit direkt von Spotify. Die Kodi-Integration bleibt Python-basiert; ein nativer Kodi-InputStream-Build ist nicht Teil des aktuellen Lösungswegs. Generierte ZIP-Dateien werden nicht versioniert.
+**Einstellungen:**
 
-## Struktur
+| Einstellung | Wirkung |
+|---|---|
+| Spotify-Connect-Gerätename | Name des Geräts in der Spotify-App. |
+| Meldungen bei Statusänderungen | Kurze Kodi-Hinweise, wenn Soloist startet, die Verbindung verliert oder Kodi einen Songstart nicht übernehmen kann. |
+| Soloist-Audiodiagnose | Ausführliches Protokoll für die Fehlersuche. Standardmäßig aus. |
 
-- `ziel.md`, `Etappenplan.md`, `ETAPPENSTATUS.md`, `CODING_RULES.md`: Projektauftrag und Arbeitssteuerung.
-- `Analyse_Phase_1.md`: technische Voranalyse.
-- `docs/`: ergänzende technische Dokumentation.
-- `service.soloist.native/`: Kodi-Service-Add-on und seine Ressourcen.
-- `icon.png`, `fanart.png`: vom Projektverantwortlichen bereitgestellte Ausgangsgrafiken; die Add-on-Kopien liegen im Add-on-Ordner.
-- `repository.soloist.native/`: für Kodi-Repository-Metadaten in einer späteren Etappe.
-- `tests/`: Struktur-, Kodi-API-Stub- und Laufzeittests; die Tests laufen unter Python 3.11.
-- `build/` und `dist/`: lokale, generierte Ausgaben; werden nicht versioniert.
+## Bedienung
 
-## Git- und Release-Ablauf
+**Am besten über die Spotify-App.** Titel wählen, Pause, Spulen, Lautstärke und Warteschlange funktionieren dort ohne Einschränkung.
 
-- `main` ist der Standard- und Integrationsbranch.
-- Änderungen werden auf kurzlebigen `feature/<thema>`- oder `fix/<thema>`-Branches vorbereitet und nach Review in `main` integriert.
-- Veröffentlichungen erhalten Versions-Tags im Format `vMAJOR.MINOR.PATCH`. Kodi-ZIPs und andere generierte Artefakte werden reproduzierbar aus einem Tag erstellt und nicht als Quellcode eingecheckt.
-- Kodi-Pakete werden im öffentlichen [BG-Repository](https://github.com/blauesgruen/BG-Repository) im Piers-Feed veröffentlicht. ZIP und SHA-256 kommen in `piers/<addon-id>/`; Icon und Fanart liegen dort daneben. Der Kodi-Index `piers/addons.xml`, die gzip-Kopie und MD5-Summe werden mit aktualisiert. Jede neue Add-on-Version wird dort veröffentlicht, damit installierte BG-Repository-Clients sie als Update finden.
-- Der dokumentierte Veröffentlichungsablauf samt GitHub-MCP-Schritten und Sicherheitsbedingung steht in [docs/BG-Repository-Release.md](docs/BG-Repository-Release.md).
-- Ein lokaler ZIP-Build ist erst für Kodi verfügbar, wenn Paket und Feed-Metadaten ins BG-Repository übernommen und dessen GitHub-Pages-Feed aktualisiert wurden. Keine ZIP mehr manuell nach CoreELEC kopieren, sobald die Installation aus dem BG-Piers-Feed erfolgt.
-- Commits und Pushes erfolgen nur nach ausdrücklicher Anweisung des Projektverantwortlichen.
+In Kodi ist die Bedienung möglich, reagiert aber langsamer, weil Kodi bei jedem Wechsel den Audiostrom neu öffnet (ca. 1,5–2 s):
+
+| Aktion in Kodi | Verhalten |
+|---|---|
+| **Weiter** | Nächster Titel. |
+| **Zurück** | Immer der vorherige Titel (nicht Neustart des aktuellen). |
+| **Playlist** | Zeigt den vorherigen, den aktuellen und bis zu 10 kommende Titel der Spotify-Warteschlange. |
+| **Titel in der Playlist wählen** | Springt dorthin; die übersprungenen Titel verschwinden wie in Spotify. Während des Sprungs pausiert Spotify kurz, damit keine Zwischentitel zu hören sind. |
+| **Auswahl bei gestopptem Kodi** | Funktioniert, solange Spotify auf diesem Gerät pausiert ist; die Wiedergabe startet dann am gewählten Titel. |
+| **Stopp** | Beendet die Kodi-Wiedergabe und pausiert Spotify. |
+| **Pause** | Wird von Kodi bei diesem Live-Strom nicht unterstützt – bitte in der Spotify-App pausieren. |
+
+Startet Kodi andere Medien (Film, Radio), pausiert Soloist. Wechselt Spotify auf ein anderes Gerät, stoppt Kodi und entfernt die Soloist-Einträge aus seiner Playlist.
+
+## Bekannte Grenzen
+
+- **Pause in Kodi:** nicht verfügbar (Live-Strom ohne Zwischenspeicher).
+- **Kodis Zeitanzeige** (`Player.Time`) zählt über Titelgrenzen weiter. Die richtige Songzeit stellt das Add-on für Skins bereit, siehe unten.
+- **Vorheriger Titel:** Spotify kennt nur Titel, die Soloist selbst gespielt hat. Direkt nach dem Start oder der Übernahme von einem anderen Gerät gibt es deshalb noch keinen vorherigen Eintrag.
+- **Zurückwechseln von einem anderen Gerät:** War derselbe Titel noch in Soloist geladen, beginnt er von vorne. Das ist ein Verhalten von Soloist.
+- **Playlist-Länge:** höchstens 10 kommende Titel. Eine vollständige Spotify-Playlist liefert Soloist nicht.
+
+## Für Skinner: Einbau in den eigenen Skin
+
+Das Add-on nutzt Kodis normale Musik-Labels, ein Skin funktioniert also ohne Anpassung. Für eine **richtige Songzeit** und eine **saubere Playlist-Darstellung** lohnen sich die folgenden Ergänzungen.
+
+### Titel, Interpret, Cover
+
+Wie bei jeder Musik:
+
+| Label | Inhalt |
+|---|---|
+| `MusicPlayer.Title` | Songtitel |
+| `MusicPlayer.Artist` | Interpret(en), mehrere durch „ / “ getrennt |
+| `MusicPlayer.Album` | Album |
+| `Player.Art(thumb)` | Cover |
+| `Player.Art(fanart)` | Künstlerbild aus Kodis Musikbibliothek (falls vorhanden) |
+
+### Songzeit: `Window(Home).Property(Soloist.*)`
+
+Alle Werte liegen im Home-Fenster:
+
+```
+$INFO[Window(Home).Property(Soloist.<Name>)]
+```
+
+| Property | Inhalt | Beispiel | Leer, wenn … |
+|---|---|---|---|
+| `Soloist.Active` | `true`, solange Soloist die aktive Kodi-Quelle ist | `true` | Soloist nicht spielt |
+| `Soloist.Status` | Wiedergabestatus | `playing`, `paused`, `buffering` | `Active` leer |
+| `Soloist.Time` | Position im Song (Format wie `Player.Time`) | `01:05`, `1:01:40` | noch keine Positionsmeldung |
+| `Soloist.Elapsed` | wie `Soloist.Time` | `01:05` | wie `Time` |
+| `Soloist.TimeSeconds` | Position in Sekunden | `65` | wie `Time` |
+| `Soloist.Duration` | Songdauer | `03:20` | Spotify liefert keine Dauer |
+| `Soloist.DurationSeconds` | Songdauer in Sekunden | `200` | wie `Duration` |
+| `Soloist.Remaining` | Restzeit | `02:15` | Position oder Dauer fehlt |
+| `Soloist.RemainingSeconds` | Restzeit in Sekunden | `135` | wie `Remaining` |
+| `Soloist.Progress` | Fortschritt in Prozent, 0–100 | `32` | Position oder Dauer fehlt |
+
+Groß-/Kleinschreibung spielt keine Rolle (`soloist.elapsed` funktioniert ebenso). Die Werte laufen mit, stehen bei Pause, stimmen nach Spulen in der App und werden bei Stopp oder fremden Medien gelöscht. Nach einem Titelwechsel sind `Time`, `Remaining` und `Progress` kurz leer, bis die erste Position des neuen Titels eintrifft.
+
+**Soloist-Zeit statt Kodi-Zeit anzeigen:**
+
+```xml
+<!-- Soloist-Zeit -->
+<control type="label">
+    <label>$INFO[Window(Home).Property(Soloist.Time)]$INFO[Window(Home).Property(Soloist.Duration), / ]</label>
+    <visible>!String.IsEmpty(Window(Home).Property(Soloist.Active))</visible>
+</control>
+
+<!-- vorhandene Kodi-Zeitanzeige nur ohne Soloist -->
+<visible>String.IsEmpty(Window(Home).Property(Soloist.Active))</visible>
+```
+
+Restzeit: `$INFO[Window(Home).Property(Soloist.Remaining),-]`
+
+**Fortschrittsbalken:** Ein Kodi-`progress`-Control kann eine Window-Property nicht als Zahl lesen und bleibt leer. Stattdessen einen Balken aus Segmenten bauen, die über `Integer.IsGreater` erscheinen (hier 20 Segmente à 5 %):
+
+```xml
+<control type="group">
+    <visible>!String.IsEmpty(Window(Home).Property(Soloist.Progress))</visible>
+    <control type="image">                                  <!-- Hintergrund -->
+        <width>400</width><height>6</height>
+        <texture colordiffuse="33FFFFFF">white.png</texture>
+    </control>
+    <control type="image">                                  <!-- Segment 1: > 0 % -->
+        <left>0</left><width>20</width><height>6</height>
+        <texture>white.png</texture>
+        <visible>Integer.IsGreater(Window(Home).Property(Soloist.Progress),0)</visible>
+    </control>
+    <control type="image">                                  <!-- Segment 2: > 5 % -->
+        <left>20</left><width>20</width><height>6</height>
+        <texture>white.png</texture>
+        <visible>Integer.IsGreater(Window(Home).Property(Soloist.Progress),5)</visible>
+    </control>
+    <!-- Segment n: left = (n-1)*20, Schwelle = (n-1)*5 -->
+</control>
+```
+
+Hintergründe (warum `Player.Time` nicht passt, Quellcodebelege) stehen in [docs/Skin_Zeitanzeige.md](docs/Skin_Zeitanzeige.md).
+
+### Playlist (Fenster `musicplaylist`, ID 10500)
+
+Die Soloist-Titel stehen in Kodis normaler Musik-Playlist und lassen sich mit `ActivateWindow(musicplaylist)` öffnen. Jeder Eintrag trägt vollständige Musik-Infos:
+
+| Label | Inhalt |
+|---|---|
+| `ListItem.Title` | Songtitel |
+| `ListItem.Artist` | Interpret(en) |
+| `ListItem.Album` | Album |
+| `ListItem.Art(thumb)` | Cover |
+| `ListItem.Label` | „Interpret – Titel“ (Kodis Standardformat) |
+
+Für eine eindeutige zweizeilige Darstellung `ListItem.Title` und `ListItem.Artist` statt `ListItem.Label`/`Label2` verwenden; `ListItem.Label` als Rückfall für Einträge ohne Musik-Infos behalten:
+
+```xml
+<label>$INFO[ListItem.Title]</label>
+<label2>$INFO[ListItem.Artist]</label2>
+```
+
+Das Add-on aktualisiert die Einträge bei Titelwechseln und lädt ein geöffnetes Playlist-Fenster dabei selbst neu. Ein eigener Playlist-Container im Skin (`<content>playlistmusic://</content>`) außerhalb dieses Fensters ist damit nicht geprüft – das Standardfenster ist der getestete Weg.
+
+## Fehlersuche
+
+- **Projektstatus** im Add-on-Menü zeigt, ob Soloist läuft und die Steuerverbindung steht.
+- **Kein Ton / Kodi startet nicht:** In Spotify das Gerät „Kodi Soloist“ erneut wählen. Läuft in Kodi gerade Radio oder ein Film, übernimmt Soloist nicht automatisch – erst stoppen.
+- **Für Fehlerberichte:** *Soloist-Audiodiagnose* einschalten, Soloist neu starten, Fehler nachstellen und das Kodi-Log (`/storage/.kodi/temp/kodi.log`) beilegen. Einträge beginnen mit `[service.soloist.native]`.
+
+## Datenschutz
+
+- Der API-Schlüssel liegt nur im Add-on-Profil auf dem Gerät (Dateirechte 0600) und erscheint nie im Log.
+- Das Soloist-Programm wird zur Laufzeit direkt von Spotify geladen und nicht mit dem Add-on verteilt.
+- Für Künstler-IDs fragt das Add-on MusicBrainz an (höchstens eine Anfrage pro Sekunde, Ergebnisse werden zwischengespeichert). Es gibt keine Telemetrie.
+
+## Entwicklung
+
+| Pfad | Inhalt |
+|---|---|
+| `service.soloist.native/` | Das Kodi-Add-on |
+| `tests/` | Unit- und Strukturtests mit Kodi-Stubs (`cd tests && python3 -m unittest discover -p 'test_*.py'`) |
+| `docs/` | Technische Analysen, Skin-Doku, Release-Ablauf |
+| `ziel.md`, `Etappenplan.md`, `CODING_RULES.md` | Projektauftrag, Etappen, Regeln |
+| `ETAPPENSTATUS.md` | Laufender Arbeitsstand und Versionshistorie |
+| `build/` | Lokale ZIP-Pakete (nicht versioniert) |
+
+- Veröffentlicht wird im [BG-Repository](https://github.com/blauesgruen/BG-Repository) (Piers-Feed). Ablauf und Versionsliste: [docs/BG-Repository-Release.md](docs/BG-Repository-Release.md).
+- Änderungen an einzelnen Versionen stehen in `ETAPPENSTATUS.md` und `docs/BG-Repository-Release.md`, nicht in dieser README.
+- Commits und Pushes nur auf ausdrückliche Anweisung des Projektverantwortlichen.
 
 ## Lizenz
 
-Der eigenständige Projektquellcode steht unter **GPL-2.0-only**; der Lizenztext liegt in `LICENSE`. Übernommene Bestandteile behalten ihre jeweiligen Lizenz- und Copyright-Hinweise. Das Spotify-Soloist-Binary und Spotify-Marken werden durch diese Projektlizenz nicht mitlizenziert.
-
-0.3.46 korrigiert die Adressierung von Metadatenupdates auf die ursprüngliche Plugin-URL, während die tatsächliche Audioquelle weiter per TCP geprüft wird. Der Titelwechsel war in 0.3.45 nachweislich stehen geblieben. Zielabnahme und Hintergrundbilder bleiben offen.
-
-0.3.47 verwendet Offscreen-Metadatenobjekte und gebündelte GUI-Abfragen, um unnötige Synchronisation zu entfernen. Optionale Kernel-Zähler/Zeitstempel und Kodi-API-Laufzeiten grenzen die verbliebenen RTP-Verluste ein. Audioformat, Pulse-Routing, Matroska-Verpackung und Pausenlogik bleiben gleich. Bild und Ton wurden vom Nutzer für 0.3.46 bestätigt; die Wirkung von 0.3.47 auf Hörlatenz und Tonfehler bleibt am Ziel zu prüfen. Keine automatisierten Tests ausgeführt.
+Projektquellcode: **GPL-2.0-only** (siehe `LICENSE`). Das Spotify-Soloist-Programm und Spotify-Marken sind davon nicht erfasst.
