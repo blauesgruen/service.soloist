@@ -341,3 +341,7 @@ Nach Bestätigung „ja gestoppt“ veröffentlicht. BG-Commit 41cdf28. Index vo
 ### Veröffentlichung 0.3.73 – 23. November 2026
 
 Nach Bestätigung „Dienst ist gestoppt“ veröffentlicht. BG-Commit db39775, Parent 41cdf28. Index vor dem Commit geprüft; neben Version/Größe/Pfad diesmal auch beide Beschreibungen (de/en) aus der addon.xml übernommen. ZIP 2813478 Bytes, 19 Dateien, SHA256 7ea7448d9ae152881175c04a2293f2b0c16b5f2510f77b44477a38d9f6ec7b82. Quellcommit b995353: Beschreibung App- vs. Kodi-Bedienung, Diagnose für Playlist-Neuladen. 0.3.72-ZIP/Prüfsumme entfernt. Kodi-Pages-Feed bytegleich zurückgelesen. 282 Tests bestanden. Keine CoreELEC-Abnahme.
+
+### Veröffentlichung 0.3.74 – 23. November 2026
+
+Nach Bestätigung „dienst ist jetzt gestoppt“ veröffentlicht. BG-Commit 9559e31. Index vor dem Commit geprüft. ZIP 2813862 Bytes, 19 Dateien, SHA256 c989d02611803ae3bbb449c8434e2ed0552f9447f34768abe804d736ad33cc30. Quellcommits 82d2adb und 6471e8d: offenes Playlist-Fenster wird nach Neubeschriftung neu geladen; Fenstererkennung über aktuelle Fenster-ID und IsVisible, Fenster-/Dialog-ID im Log. 0.3.73-ZIP/Prüfsumme entfernt. Kodi-Pages-Feed bytegleich zurückgelesen. 285 Tests bestanden. Keine CoreELEC-Abnahme.
