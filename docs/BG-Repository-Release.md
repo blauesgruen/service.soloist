@@ -297,3 +297,7 @@ Nach Bestätigung „Dienst ist gestoppt“ veröffentlicht. BG-Commit 57385aa, 
 ### Veröffentlichung 0.3.62 „Soloist for Spotify“ – 22. November 2026
 
 Nach Bestätigung „Dienst ist gestoppt“ veröffentlicht. BG-Commit bceaf67, Parent 57385aa. ZIP 2807684 Bytes, 19 Dateien, SHA256 86297f8e9dd10bb0fd1dbcaa5f81c1f2de30b6ad52b50d41c18951c89a13358b; XML-MD5 5d37a030da7ee42c9d236cbec8c26a3f. Quellcommit 6155ecc: Add-on-Name „Soloist for Spotify“ statt „Kodi Soloist Native“, ID unverändert; Zusammenfassung und Beschreibung beginnen mit Spotify Connect. Feed-Eintrag aus dem neuen Manifest neu aufgebaut (Name, summary, description, Version, Größe, Pfad); Index-XML gültig, 9 Add-ons. Öffentliche 0.3.61-ZIP/Prüfsumme entfernt (404 bestätigt). Kodi-Pages-Feed bytegleich zurückgelesen. 246 Tests grün.
+
+### Veröffentlichung 0.3.63 – 23. November 2026
+
+Nach Bestätigung „Der Dienst ist gestoppt“ veröffentlicht. BG-Commit 78f00ee, Parent bceaf67. ZIP 2808443 Bytes, 19 Dateien, SHA256 cbceb4a7c81a1ed13f01995cc90da422308ae7507b908463f30238b52f2338fe; XML-MD5 0f7c5de93092bc8b831ba99f6523387a. Gegenüber 0.3.62 nur addon.xml, queue_bridge.py und stream.py geändert (Quellcommit bf03417): Playlist-Sprung nach vorne als serielle, einzeln bestätigte skip_next; Playlist mit 1 vergangenem und bis zu 10 kommenden Titeln. 0.3.62-ZIP/Prüfsumme entfernt (404 bestätigt); Artwork und andere Add-ons erhalten. Kodi-Pages-Feed bytegleich zurückgelesen. 254 Tests bestanden. Keine CoreELEC-Abnahme.
