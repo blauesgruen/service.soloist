@@ -80,3 +80,24 @@ class InsertedRowTests(fixtures.NativeQueueFixture):
         slot = fixtures.xbmcgui.ListItem(path='plugin://x')
         self.bridge._apply_slot_tag(slot, 'plugin://x', artist_track('A', 'Band'))
         self.assertEqual('Band - Track A', slot.label)
+
+
+class PlaylistWindowRefreshTests(fixtures.NativeQueueFixture):
+    def insert_once(self):
+        import xbmc
+        xbmc.builtins_executed.clear()
+        self.event({'type': 'queue_changed', 'previous': [entry('A')], 'upcoming': [entry('C')]})
+        for _ in range(3):
+            self.sync()
+            if self.posted:
+                break
+        return xbmc
+
+    def test_open_playlist_window_is_refreshed_after_insert(self):
+        import xbmc
+        xbmc.visible_conditions.add('Window.IsActive(musicplaylist)')
+        self.addCleanup(xbmc.visible_conditions.clear)
+        self.assertIn('Container.Refresh', self.insert_once().builtins_executed)
+
+    def test_no_refresh_when_playlist_window_is_closed(self):
+        self.assertNotIn('Container.Refresh', self.insert_once().builtins_executed)

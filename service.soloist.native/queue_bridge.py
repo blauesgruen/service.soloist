@@ -1330,6 +1330,10 @@ class SoloistQueueBridge:
             raise
         token = self._slot_token(path)
         self.tagged[token] = self.entries[token]["revision"]
+        # PlayList.add does not notify an open playlist window (the JSON insert
+        # did); refresh it only while it is shown, so new rows appear at once.
+        if xbmc.getCondVisibility("Window.IsActive(musicplaylist)"):
+            xbmc.executebuiltin("Container.Refresh")
 
     def _settle_mutation(self, require_av=True):
         mutation = self.mutation

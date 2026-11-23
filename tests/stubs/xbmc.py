@@ -61,3 +61,15 @@ class Player:
 
     def stop(self):
         self.playing = False
+
+
+builtins_executed = []
+visible_conditions = set()
+
+
+def executebuiltin(command, wait=False):
+    builtins_executed.append(command)
+
+
+def getCondVisibility(condition):
+    return condition in visible_conditions
