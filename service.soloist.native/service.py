@@ -2434,7 +2434,7 @@ def run_service():
                 "start_failed": 32024,
             }.get(startup_result, 32024), xbmcgui.NOTIFICATION_ERROR)
             _safe_log("Automatischer Soloist-Start nicht möglich: {}".format(startup_result))
-        while not monitor.waitForAbort(0.25):
+        while not monitor.waitForAbort(queue_bridge.loop_interval()):
             try:
                 _publish_time_properties(window, player_state)
             except (RuntimeError, ValueError, TypeError) as error:
