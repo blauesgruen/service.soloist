@@ -305,3 +305,7 @@ Nach Bestätigung „Der Dienst ist gestoppt“ veröffentlicht. BG-Commit 78f00
 ### Veröffentlichung 0.3.64 – 23. November 2026
 
 Nach Bestätigung „Dienst ist gestoppt“ veröffentlicht. Erster BG-Commit 312fd86 tauschte ZIP/Prüfsumme, ließ addons.xml aber auf 0.3.63 (fehlerhafte Größenabfrage im Skript, Abbruch nicht erkannt); Korrekturcommit eae3d9c wenige Minuten später, Index zeigt seitdem auf 0.3.64. In diesem Zeitfenster bot der Feed 0.3.63 mit fehlender ZIP an. ZIP 2809752 Bytes, 19 Dateien, SHA256 92295df6be80d8a317cb99c75e3e349c5852bc9eee9f1732996f0be8cfd5ac02; XML-MD5 753c8507658cfc075d12c3c8daa39cfe. Quellcommit 3a022ab: Sprung ab 2 Zeilen mit Soloist-Pause, schnellere Schritte. Kodi-Pages-Feed bytegleich zurückgelesen. 258 Tests bestanden. Keine CoreELEC-Abnahme. Für künftige Releases: Indexänderung vor dem Commit prüfen (Skript bricht bei fehlgeschlagener Ersetzung ab).
+
+### Veröffentlichung 0.3.65 – 23. November 2026
+
+Nach Bestätigung „Dienst ist gestoppt“ veröffentlicht. BG-Commit 82776b1, Parent eae3d9c. Index vor dem Commit geprüft (Ersetzungen gezählt, Skript bricht sonst ab). ZIP 2809841 Bytes, 19 Dateien, SHA256 6e7b6ec8ae82f9d444a44fa22cff3c92503e72fe8b53a2bcf38c445ab8a42888; XML-MD5 1fc29bd1d286c23a0b21612499b413c9. Quellcommit 3da57c2: wartende Resolveranfrage eines Sprungs wird während der eigenen Soloist-Pause nicht mehr abgelehnt. 0.3.64-ZIP/Prüfsumme entfernt (404 bestätigt). Kodi-Pages-Feed bytegleich zurückgelesen. 258 Tests bestanden. Keine CoreELEC-Abnahme.
