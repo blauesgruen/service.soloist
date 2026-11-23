@@ -492,6 +492,8 @@ class SoloistQueueBridge:
         self.mutation = None
         self.log("Native Queue: Spotify spielt nicht mehr auf diesem Gerät; "
                  "eigene Playlist-Einträge entfernt.")
+        # PlayList.clear does not notify an open playlist window either.
+        self._refresh_playlist_window("Playlist geleert")
 
     def _stopped_selection(self, path, request):
         """Serve a row chosen while Kodi is stopped and Soloist is paused."""

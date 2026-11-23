@@ -57,3 +57,19 @@ class SessionEndTests(forward.ForwardJumpTests):
 for _name in [n for n in dir(forward.ForwardJumpTests) if n.startswith('test_')]:
     if _name not in SessionEndTests.__dict__:
         setattr(SessionEndTests, _name, None)
+
+
+class SessionEndWindowTests(SessionEndTests):
+    def test_open_window_is_refreshed_after_clearing(self):
+        import xbmc
+        xbmc.builtins_executed.clear()
+        xbmc.visible_conditions.add('Window.IsActive(musicplaylist)')
+        self.addCleanup(xbmc.visible_conditions.clear)
+        self.bridge.poll_request()
+        self.assertEqual(0, self.playlist.size())
+        self.assertIn('Container.Refresh', xbmc.builtins_executed)
+
+
+for _name in [n for n in dir(SessionEndTests) if n.startswith('test_')]:
+    if _name not in SessionEndWindowTests.__dict__:
+        setattr(SessionEndWindowTests, _name, None)
