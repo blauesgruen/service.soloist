@@ -1,0 +1,30 @@
+From: blauesgruen
+Subject: [PATCH] gcc: enable libatomic for aarch64 and x86_64
+
+Prebuilt third-party binaries for aarch64 and x86_64 commonly link
+against libatomic.so.1 (e.g. Spotify's official Soloist Connect client,
+Hyperion.ng). The library is part of GCC and installed by default on
+all major distributions, but LibreELEC only builds it for arm and
+riscv64, so such programs fail with:
+
+  error while loading shared libraries: libatomic.so.1
+
+Build and install the shared libatomic for aarch64 and x86_64 as well.
+Static libraries stay disabled on these architectures. CoreELEC made
+the same change for aarch64 (CoreELEC/CoreELEC@0a50bce6).
+
+Size impact: about 30 KB (x86_64) to 70 KB (aarch64) per image.
+---
+--- a/packages/lang/gcc/package.mk
++++ b/packages/lang/gcc/package.mk
+@@ -23,6 +23,10 @@
+   arm | riscv64)
+     OPTS_LIBATOMIC="--enable-libatomic"
+     OPTS_STATIC="--enable-static"
++    ;;
++  aarch64 | x86_64)
++    OPTS_LIBATOMIC="--enable-libatomic"
++    OPTS_STATIC="--disable-static"
+     ;;
+   *)
+     OPTS_LIBATOMIC="--disable-libatomic"
