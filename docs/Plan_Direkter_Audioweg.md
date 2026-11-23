@@ -62,3 +62,7 @@ Scheitert Punkt 1, wird der Direktweg nicht freigegeben; der Schalter wird dann 
 1. Ist mit „nativ, direkt“ der RTP/SDP-Weg wie bei der Referenz gemeint, oder eine andere Übergabe (z. B. Kodi-eigener PAPlayer, HTTP-Strom ohne FFmpegDirect)?
 2. Soll der Schalter nur in den Einstellungen liegen oder zusätzlich im Add-on-Menü?
 3. Welche Erwartung hat Vorrang: geringere Latenz, weniger Last oder etwas anderes (z. B. bessere Integration in Kodi-Anzeigen)?
+
+## Entscheidung
+
+23. November 2026: Der Nutzer verzichtet auf den Umschalter („den Umschalter lassen wir“). Der Plan wird nicht umgesetzt; der Standardweg bleibt der einzige Audioweg.
