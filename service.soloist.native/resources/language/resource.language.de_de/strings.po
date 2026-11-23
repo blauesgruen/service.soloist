@@ -216,3 +216,7 @@ msgstr "Titelwechsel nicht bestätigt. Bitte steuern Sie in Spotify."
 msgctxt "#32061"
 msgid "Track change in progress. Please wait briefly."
 msgstr "Titelwechsel läuft. Bitte warten Sie kurz."
+
+msgctxt "#32062"
+msgid "Spotify is not playing on this device. Start playback in Spotify."
+msgstr "Spotify spielt gerade nicht auf diesem Gerät. Bitte starten Sie die Wiedergabe in Spotify."

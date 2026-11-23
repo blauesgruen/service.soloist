@@ -192,7 +192,8 @@ class SoloistQueueBridge:
     """
 
     def __init__(self, websocket, player_state, logger, notify_failure, artist_mbids,
-                 notify_busy=None, artist_fanart=None, adopt_stream=None):
+                 notify_busy=None, artist_fanart=None, adopt_stream=None,
+                 notify_unavailable=None):
         self.websocket = websocket
         self.state = player_state
         self.log = logger
@@ -204,6 +205,9 @@ class SoloistQueueBridge:
         # Service hook: take over the live stream for a row Kodi opens itself
         # after a selection made while Kodi was stopped (no Player.Open).
         self.adopt_stream = adopt_stream or (lambda: None)
+        self.notify_unavailable = notify_unavailable or notify_failure
+        self.last_unavailable_notice = float("-inf")
+        self.playlist_released = False
         self.window = xbmcgui.Window(10000)
         self.session = uuid.uuid4().hex
         self.entries = {}
@@ -431,6 +435,57 @@ class SoloistQueueBridge:
         if len(json.dumps(payload).encode("utf-8")) > MAX_PAYLOAD_BYTES:
             raise ValueError("Queue metadata too large")
         return payload
+
+    def _reject_unservable(self, request):
+        """A row that cannot be served at all: stop Kodi's skip cascade at once.
+
+        Kodi treats the rejected row as unplayable and resolves every
+        following row; revoking all grants makes those fail without waiting.
+        """
+        self._reply(request, {"ok": False})
+        for token in self.entries:
+            self.window.clearProperty(PREFIX + token)
+        self.dirty = True  # The next own sync republishes valid grants.
+        now = time.monotonic()
+        if now - self.last_unavailable_notice >= 5.0:
+            self.last_unavailable_notice = now
+            self.notify_unavailable()
+        self.log("Native Queue: Auswahl nicht bedienbar (Soloist nicht aktiv, Sitzung oder "
+                 "Verbindung fehlt); alle Einträge widerrufen, Kodi-Fehlerkette beendet.")
+
+    def _release_ended_session(self):
+        """Remove our rows once Spotify no longer plays on this device.
+
+        Only when Kodi plays nothing and every row in the music playlist is
+        ours; a paused session keeps its rows for stopped-state selection.
+        """
+        playback = self.state.get("playback") or {}
+        ended = (playback.get("is_active") is False
+                 or (self.websocket.is_connected() and playback.get("status") == "idle"))
+        if not ended:
+            self.playlist_released = False
+            return
+        if (self.playlist_released or self.state.get("owned") or self.busy()
+                or not self.paths):
+            return
+        try:
+            if self.state["player"].isPlaying():
+                return
+            playlist = xbmc.PlayList(xbmc.PLAYLIST_MUSIC)
+            paths = [playlist[index].getPath() for index in range(playlist.size())]
+        except RuntimeError:
+            return
+        self.playlist_released = True
+        if not paths or any(not path.startswith("plugin://service.soloist.native/")
+                            for path in paths):
+            return  # Never touch a playlist that holds other media.
+        playlist.clear()
+        self.close()
+        self.paths = []
+        self.current_path = None
+        self.mutation = None
+        self.log("Native Queue: Spotify spielt nicht mehr auf diesem Gerät; "
+                 "eigene Playlist-Einträge entfernt.")
 
     def _stopped_selection(self, path, request):
         """Serve a row chosen while Kodi is stopped and Soloist is paused."""
@@ -667,6 +722,8 @@ class SoloistQueueBridge:
     def poll_request(self, accept=True):
         self._drain_callbacks()
         self._sync_session_path()
+        if not self._request_value():
+            self._release_ended_session()
         # A fresh request alone is not navigation state: it may be a row chosen
         # while Kodi is stopped, which _stopped_selection serves below.
         stopped_jump = bool(self.jump and self.jump.get("stopped"))
@@ -707,7 +764,7 @@ class SoloistQueueBridge:
                 pass
             elif (self.disabled or not entry or request["session"] != self.session
                     or not self._active()):
-                self._reply(request, {"ok": False})
+                self._reject_unservable(request)
             else:
                 if self.resolver_waiter is None:
                     accepted = 0

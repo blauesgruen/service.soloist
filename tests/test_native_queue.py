@@ -45,6 +45,10 @@ class FakePlaylist:
     def size(self):
         return len(self.items)
 
+    def clear(self):
+        self.items = []
+        self.position = -1
+
     def add(self, url, listitem=None, index=-1):
         # Model Kodi applying the write later, like the JSON insert before.
         self.posted.append(('Playlist.Insert', {'playlistid': 0, 'position': index,

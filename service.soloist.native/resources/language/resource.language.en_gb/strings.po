@@ -216,3 +216,7 @@ msgstr "Track change not confirmed. Please control playback in Spotify."
 msgctxt "#32061"
 msgid "Track change in progress. Please wait briefly."
 msgstr "Track change in progress. Please wait briefly."
+
+msgctxt "#32062"
+msgid "Spotify is not playing on this device. Start playback in Spotify."
+msgstr "Spotify is not playing on this device. Start playback in Spotify."

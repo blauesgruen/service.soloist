@@ -2421,6 +2421,7 @@ def run_service():
         notify_busy=lambda: _notify(addon, 32061),
         artist_fanart=lambda item, mbids: _artist_fanart_for_item(player_state, item, mbids),
         adopt_stream=lambda: _adopt_playlist_stream(audio, player_state),
+        notify_unavailable=lambda: _notify(addon, 32062),
     )
     player_state["queue_bridge"] = queue_bridge
     _safe_log("Kodi-Service gestartet; Soloist-Autostart wartet kurz.")
