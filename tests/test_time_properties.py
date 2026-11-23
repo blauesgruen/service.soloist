@@ -67,6 +67,8 @@ class TimePropertyTests(unittest.TestCase):
         window, state = Window(), {"owned": True, "playback": playback(speed=0.0)}
         service._publish_time_properties(window, state)
         self.assertEqual("01:05", window.values["Soloist.Time"])
+        # Metis reads Window(Home).Property(soloist.elapsed).
+        self.assertEqual("01:05", window.values["Soloist.Elapsed"])
         calls = window.calls
         service._publish_time_properties(window, state)
         self.assertEqual(calls, window.calls)

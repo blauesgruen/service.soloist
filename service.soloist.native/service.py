@@ -228,7 +228,7 @@ def _player_can_seek():
 
 TIME_PROPERTY_PREFIX = "Soloist."
 TIME_PROPERTY_NAMES = (
-    "Active", "Status", "Time", "TimeSeconds", "Duration", "DurationSeconds",
+    "Active", "Status", "Time", "Elapsed", "TimeSeconds", "Duration", "DurationSeconds",
     "Remaining", "RemainingSeconds", "Progress",
 )
 
@@ -267,6 +267,8 @@ def soloist_time_properties(playback, owned):
     values = {"Active": "true", "Status": status}
     if position_ms is not None:
         values["Time"] = _format_song_time(position_ms // 1000)
+        # Skin alias (Metis reads soloist.elapsed); window keys are case-insensitive.
+        values["Elapsed"] = values["Time"]
         values["TimeSeconds"] = str(position_ms // 1000)
     if duration_ms is not None:
         values["Duration"] = _format_song_time(duration_ms // 1000)

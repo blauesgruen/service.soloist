@@ -15,6 +15,7 @@ $INFO[Window(Home).Property(Soloist.<Name>)]
 | `Soloist.Active` | `true`, solange Soloist die aktive Kodi-Quelle ist und spielt, puffert oder pausiert | `true` | Soloist nicht die Kodi-Quelle ist, oder bei Status `idle` |
 | `Soloist.Status` | Soloist-Wiedergabestatus | `playing`, `paused`, `buffering` | `Soloist.Active` leer ist |
 | `Soloist.Time` | Position im Song, Format wie `Player.Time` | `01:05`, `1:01:40` | noch keine Positionsmeldung vorliegt |
+| `Soloist.Elapsed` | gleicher Wert wie `Soloist.Time` (für Skins, die `soloist.elapsed` lesen; Groß-/Kleinschreibung egal) | `01:05` | wie `Soloist.Time` |
 | `Soloist.TimeSeconds` | Position in ganzen Sekunden | `65` | wie `Soloist.Time` |
 | `Soloist.Duration` | Songdauer | `03:20` | Spotify keine Dauer liefert |
 | `Soloist.DurationSeconds` | Songdauer in Sekunden | `200` | wie `Soloist.Duration` |
