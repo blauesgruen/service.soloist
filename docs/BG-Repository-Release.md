@@ -321,3 +321,7 @@ Nach Bestätigung „Dienst ist gestoppt“ veröffentlicht. BG-Commit nach 6c64
 ### Veröffentlichung 0.3.68 – 23. November 2026
 
 Nach Bestätigung „ja“ (Dienst gestoppt) veröffentlicht. BG-Commit cae5beb, Parent 1baddf8. Index vor dem Commit geprüft. ZIP 2812119 Bytes, 19 Dateien, SHA256 4c0cfabd054200004044eb144f3fbceac175fb13ab8da0234fe6fad3a0e608a0; XML-MD5 f73acb28e9f4356409c51ed2f6f44ab8. Quellcommits 5f3c58f und b1f4841: Playlist-Auswahl bei gestoppter Kodi-Wiedergabe und pausiertem Soloist; kein Neubeschriften unveränderter Playlist-Einträge (Flackern). 0.3.67-ZIP/Prüfsumme entfernt. Kodi-Pages-Feed bytegleich zurückgelesen. 271 Tests bestanden. Keine CoreELEC-Abnahme.
+
+### Veröffentlichung 0.3.69 – 23. November 2026
+
+Nach Bestätigung „Dienst ist gestoppt“ veröffentlicht. BG-Commit c0feb81, Parent cae5beb. Index vor dem Commit geprüft. ZIP 2812354 Bytes, 19 Dateien, SHA256 c8bb9a8fb07baaa2cf8bda34a1b542d8500f6ae3fe65be7631a3e8708cebddb4; XML-MD5 b73ef9618ead3e5cb38289348d7a46eb. Quellcommit 2cd9b7a: Playlist-Zeilen werden vollständig beschriftet eingefügt (PlayList.add), Label im Kodi-Format „Interpret – Titel“. 0.3.68-ZIP/Prüfsumme entfernt. 274 Tests bestanden. Keine CoreELEC-Abnahme.
