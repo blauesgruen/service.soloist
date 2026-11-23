@@ -301,3 +301,7 @@ Nach Bestätigung „Dienst ist gestoppt“ veröffentlicht. BG-Commit bceaf67, 
 ### Veröffentlichung 0.3.63 – 23. November 2026
 
 Nach Bestätigung „Der Dienst ist gestoppt“ veröffentlicht. BG-Commit 78f00ee, Parent bceaf67. ZIP 2808443 Bytes, 19 Dateien, SHA256 cbceb4a7c81a1ed13f01995cc90da422308ae7507b908463f30238b52f2338fe; XML-MD5 0f7c5de93092bc8b831ba99f6523387a. Gegenüber 0.3.62 nur addon.xml, queue_bridge.py und stream.py geändert (Quellcommit bf03417): Playlist-Sprung nach vorne als serielle, einzeln bestätigte skip_next; Playlist mit 1 vergangenem und bis zu 10 kommenden Titeln. 0.3.62-ZIP/Prüfsumme entfernt (404 bestätigt); Artwork und andere Add-ons erhalten. Kodi-Pages-Feed bytegleich zurückgelesen. 254 Tests bestanden. Keine CoreELEC-Abnahme.
+
+### Veröffentlichung 0.3.64 – 23. November 2026
+
+Nach Bestätigung „Dienst ist gestoppt“ veröffentlicht. Erster BG-Commit 312fd86 tauschte ZIP/Prüfsumme, ließ addons.xml aber auf 0.3.63 (fehlerhafte Größenabfrage im Skript, Abbruch nicht erkannt); Korrekturcommit eae3d9c wenige Minuten später, Index zeigt seitdem auf 0.3.64. In diesem Zeitfenster bot der Feed 0.3.63 mit fehlender ZIP an. ZIP 2809752 Bytes, 19 Dateien, SHA256 92295df6be80d8a317cb99c75e3e349c5852bc9eee9f1732996f0be8cfd5ac02; XML-MD5 753c8507658cfc075d12c3c8daa39cfe. Quellcommit 3a022ab: Sprung ab 2 Zeilen mit Soloist-Pause, schnellere Schritte. Kodi-Pages-Feed bytegleich zurückgelesen. 258 Tests bestanden. Keine CoreELEC-Abnahme. Für künftige Releases: Indexänderung vor dem Commit prüfen (Skript bricht bei fehlgeschlagener Ersetzung ab).
