@@ -20,25 +20,27 @@ class NativeBurstTests(fixtures.NativeQueueFixture):
         for _ in range(45):
             self.apply_posted()
             self.sync()
-        self.assertEqual(21, self.playlist.size())
-        self.assertEqual(10, self.playlist.position)
+        # One past row (for Kodi's Previous) plus current plus ten upcoming.
+        self.assertEqual(12, self.playlist.size())
+        self.assertEqual(1, self.playlist.position)
         self.assertFalse(self.bridge.mutation)
-        self.assertEqual(21, len(set(self.bridge.paths)))
+        self.assertEqual(12, len(set(self.bridge.paths)))
 
     def checked(self, event=None):
         self.event(dict(self.state['playback'], type='playback_state'))
         self.event(event or self.multi_queue())
 
-    def test_twenty_real_neighbours_and_no_swap_or_player_open(self):
+    def test_one_past_and_ten_upcoming_rows_without_swap_or_player_open(self):
         self.install_window()
-        self.assertEqual('Track A', self.playlist[9].music_info_tag.values['title'])
-        self.assertEqual('Track C', self.playlist[11].music_info_tag.values['title'])
+        self.assertEqual('Track A', self.playlist[0].music_info_tag.values['title'])
+        self.assertEqual('Track C', self.playlist[2].music_info_tag.values['title'])
+        self.assertEqual('Track U', self.playlist[11].music_info_tag.values['title'])
         self.assertFalse(any(method in ('Playlist.Swap', 'Player.Open', 'Player.Stop')
                              for method, _ in self.rpcs))
 
     def test_three_fast_nexts_accept_one_followup_and_report_the_limit(self):
         self.install_window()
-        for position in (11, 12, 13):
+        for position in (2, 3, 4):
             self.cached_start(position)
         self.assertFalse(self.state['av_ready'])
         self.assertEqual(['next'], list(self.bridge.actions))
@@ -63,7 +65,7 @@ class NativeBurstTests(fixtures.NativeQueueFixture):
 
     def test_rapid_opposite_selections_keep_order(self):
         self.install_window()
-        for position in (11, 10, 11):
+        for position in (2, 1, 2):
             self.cached_start(position)
         self.assertEqual(['previous'], list(self.bridge.actions))
         self.checked()
@@ -78,27 +80,18 @@ class NativeBurstTests(fixtures.NativeQueueFixture):
                          [name for name, _ in self.commands if name.startswith('skip_')])
         self.assertEqual([True], self.busy_notifications)
 
-    def test_second_previous_after_reset_does_not_wait_for_reader(self):
+    def test_only_the_single_history_row_is_selectable_for_previous(self):
         self.install_window()
-        self.cached_start(9)
-        self.cached_start(8)
+        self.cached_start(0)
         self.checked()
-        self.event({'type': 'position_sync', 'position': {
-            'position_ms': 0, 'speed': 1.0, 'timestamp_ms': 1000000 + (self.now - 100) * 1000}})
-        self.assertIsNone(self.bridge.pending)
-        self.assertEqual(['previous'], list(self.bridge.actions))
-        self.assertEqual(1, self.commands.count(('skip_prev', {})))
-        self.now += 0.5
-        self.bridge.poll_request()
-        self.checked()
-        self.assertEqual(2, self.commands.count(('skip_prev', {})))
         self.confirm_track('A')
         self.assertIsNone(self.bridge.pending)
-        self.assertFalse(self.state['av_ready'])
+        self.assertFalse(self.bridge.actions)
+        self.assertEqual(1, self.commands.count(('skip_prev', {})))
 
     def test_selection_never_reads_or_mutates_playlist_before_stable_av(self):
         self.install_window()
-        self.cached_start(11)
+        self.cached_start(2)
         self.assertIsNone(self.bridge.mutation)
         count = len(self.rpcs)
         self.sync()
@@ -112,7 +105,7 @@ class NativeBurstTests(fixtures.NativeQueueFixture):
         self.install_window()
         original = self.bridge._rpc
         with patch.object(self.bridge, '_rpc', side_effect=RuntimeError('temporary player properties')):
-            self.cached_start(11)
+            self.cached_start(2)
         self.assertIsNotNone(self.bridge.cached_candidate)
         self.assertFalse(self.notifications)
         self.assertIsNone(self.bridge.pending)
@@ -123,8 +116,8 @@ class NativeBurstTests(fixtures.NativeQueueFixture):
 
     def test_stopped_clears_whole_burst_and_does_not_skip_later(self):
         self.install_window()
-        self.cached_start(11)
-        self.cached_start(12)
+        self.cached_start(2)
+        self.cached_start(3)
         self.checked()
         self.bridge.callback('cancel', 'Kodi-Stopp')
         self.state['owned'] = False
@@ -137,8 +130,8 @@ class NativeBurstTests(fixtures.NativeQueueFixture):
     def test_followup_resolver_waits_for_its_target_but_not_previous_reader_av(self):
         self.install_window()
         for position, current, target, snapshot in (
-                (11, 'B', 'C', self.multi_queue()),
-                (12, 'C', 'M', queue_event(previous='B', upcoming='M'))):
+                (2, 'B', 'C', self.multi_queue()),
+                (3, 'C', 'M', queue_event(previous='B', upcoming='M'))):
             self.now += 0.5
             self.playlist.position = position
             path = self.playlist[position].getPath()
@@ -167,7 +160,7 @@ class NativeBurstTests(fixtures.NativeQueueFixture):
         self.install_window()
         cursor = [50]
         self.bridge.websocket.event_cursor = lambda: cursor[0]
-        self.cached_start(11)
+        self.cached_start(2)
         self.event(dict(self.state['playback'], type='playback_state', _soloist_event_sequence=49))
         self.event(dict(self.multi_queue(), _soloist_event_sequence=50))
         self.assertNotIn(('skip_next', {}), self.commands)
@@ -198,8 +191,8 @@ class NativeBurstTests(fixtures.NativeQueueFixture):
 
     def test_stale_slot_revision_still_binds_successful_actual_media(self):
         self.install_window()
-        self.playlist.position = 11
-        path = self.playlist[11].getPath()
+        self.playlist.position = 2
+        path = self.playlist[2].getPath()
         token = self.bridge._slot_token(path)
         request = {'operation': 'e' * 32, 'entry': token, 'session': self.bridge.session,
                    'revision': self.bridge.entries[token]['revision'] - 1}
@@ -209,7 +202,7 @@ class NativeBurstTests(fixtures.NativeQueueFixture):
         self.assertTrue(response['ok'])
         self.assertEqual(track('B'), response['item'])
         self.bridge.window.clearProperty(REQUEST_PROPERTY)
-        self.cached_start(11)
+        self.cached_start(2)
         self.cached_av()
         self.assertEqual(path, self.state['metadata_item_path'])
         self.assertIsNone(self.bridge.reader_deadline)
@@ -220,7 +213,7 @@ class NativeBurstTests(fixtures.NativeQueueFixture):
         self.install_window()
         self.state['source_generation'] = 2
         self.state['av_ready'] = False
-        self.playlist.position = 11
+        self.playlist.position = 2
         self.bridge.callback('started', 1)
         self.bridge.callback('started', 2)
         self.bridge.poll_request()
@@ -233,7 +226,7 @@ class NativeBurstTests(fixtures.NativeQueueFixture):
 
     def test_mixed_state_queue_snapshots_are_rechecked_not_skipped(self):
         self.install_window()
-        self.cached_start(11)
+        self.cached_start(2)
         self.event(dict(self.state['playback'], type='playback_state'))
         self.event({'type': 'track_changed', 'item': track('M')})
         self.event(queue_event(previous='C', upcoming='N'))
@@ -247,7 +240,7 @@ class NativeBurstTests(fixtures.NativeQueueFixture):
         self.install_window()
         self.state['playback']['position'] = {
             'position_ms': 2800, 'speed': 1.0, 'timestamp_ms': 1000000 + (self.now - 100) * 1000}
-        self.cached_start(9)
+        self.cached_start(0)
         self.checked()
         self.assertLess(self.bridge.pending['before_position'], 3000)
         self.now += 0.5

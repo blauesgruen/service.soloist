@@ -109,10 +109,10 @@ class SelectionMutationTests(fixtures.NativeQueueFixture):
     def test_poll_request_accepts_stable_inflight_edge_and_waits_for_fresh_events(self):
         self.install_neighbors()
         selected = self.bridge.paths[-1]
-        self.event({"type": "queue_changed", "previous": [entry("Z"), entry("A")],
-                    "upcoming": [entry("C")]})
+        self.event({"type": "queue_changed", "previous": [entry("A")],
+                    "upcoming": [entry("C"), entry("D")]})
         self.now += 0.2
-        self.sync()  # A new previous edge is posted, while the old rows remain.
+        self.sync()  # A new upcoming edge is posted, while the old rows remain.
         self.assertIsNotNone(self.bridge.mutation)
         token = self.bridge._slot_token(selected)
         slot_entry = self.bridge.entries[token]

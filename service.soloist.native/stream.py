@@ -15,7 +15,7 @@ import xbmcplugin
 from audio import kodi_music_item, music_item_revision
 from menu import show_menu
 from queue_bridge import (
-    MAX_PAYLOAD_BYTES, PREFIX, REQUEST_PROPERTY, RESOLVE_TIMEOUT,
+    MAX_PAYLOAD_BYTES, MAX_RESOLVE_WAIT, PREFIX, REQUEST_PROPERTY,
     TOKEN_PATTERN, registry_data, result_key,
 )
 
@@ -44,7 +44,8 @@ def _queue_data(parameters, window):
     monitor = xbmc.Monitor()
     window.setProperty(REQUEST_PROPERTY, request)
     try:
-        deadline = time.monotonic() + RESOLVE_TIMEOUT
+        # The service answers earlier; this only bounds a forward jump.
+        deadline = time.monotonic() + MAX_RESOLVE_WAIT
         while time.monotonic() < deadline:
             raw = window.getProperty(key)
             if raw:

@@ -20,6 +20,16 @@ RESOLVE_TIMEOUT = 10.0
 COMMAND_TIMEOUT = 7.0
 SKIP_SETTLE_SECONDS = 0.5
 MAX_FOLLOWUP_ACTIONS = 1
+# Kodi's playlist shows one past row (for Kodi's Previous action) and up to ten
+# upcoming rows. Older history is reachable only through repeated Previous.
+MAX_PREVIOUS_ROWS = 1
+MAX_UPCOMING_ROWS = 10
+# A forward selection of k rows is one jump: k serial, individually confirmed
+# skip_next commands (Soloist has no skip-to-entry command). Kodi waits in the
+# resolver for the whole jump, so its wait grows by a bounded budget per step.
+MAX_JUMP_STEPS = MAX_UPCOMING_ROWS
+JUMP_STEP_SECONDS = 3.0
+MAX_RESOLVE_WAIT = RESOLVE_TIMEOUT + (MAX_JUMP_STEPS - 1) * JUMP_STEP_SECONDS
 MAX_PAYLOAD_BYTES = 262144
 TOKEN_PATTERN = re.compile(r"[0-9a-f]{32}")
 URI_PATTERN = re.compile(r"spotify:(?:track|episode):[A-Za-z0-9]{22}")
@@ -188,6 +198,7 @@ class SoloistQueueBridge:
         self.last_verified_context = None
         self.unexpected_end = False
         self.last_selection_at = 0.0
+        self.jump = None
 
     def accept_result(self, command):
         now = time.monotonic()
@@ -430,8 +441,17 @@ class SoloistQueueBridge:
             self.unexpected_end = False
             steps = 0
             self.notify_failure()
-        capacity = MAX_FOLLOWUP_ACTIONS + 1 - len(self.actions) - bool(self.pending)
-        accepted = min(steps, max(0, capacity))
+        jump_target = None
+        if direction == "next" and steps > 1 and not self.actions and not self.pending:
+            # One deliberate playlist selection, not a burst of key presses.
+            jump_target = next((entry.get("uri") for entry in self.entries.values()
+                                if entry.get("path") == path), None)
+        if jump_target is not None:
+            accepted = min(steps, MAX_JUMP_STEPS)
+            self.jump = {"target": jump_target, "steps": accepted}
+        else:
+            capacity = MAX_FOLLOWUP_ACTIONS + 1 - len(self.actions) - bool(self.pending)
+            accepted = min(steps, max(0, capacity))
         if accepted < steps:
             if time.monotonic() - self.last_busy_notice >= 1.0:
                 self.last_busy_notice = time.monotonic()
@@ -440,9 +460,10 @@ class SoloistQueueBridge:
                      "höchstens eine Folgeaktion wird vorgemerkt.")
         self._adopt(path)
         self.actions.extend([direction] * accepted)
-        self.log("Native Queue: Auswahl Richtung={} Schritte={} angenommen={} wartend={}; "
+        self.log("Native Queue: Auswahl Richtung={} Schritte={} angenommen={} wartend={}{}; "
                  "Kodi-Leser und Soloist-Bestätigung getrennt.".format(
-                     direction, steps, accepted, len(self.actions)))
+                     direction, steps, accepted, len(self.actions),
+                     " (Sprung)" if jump_target is not None else ""))
         return accepted
 
     def _answer_waiter(self, confirmed, fallback_payload=None):
@@ -602,11 +623,13 @@ class SoloistQueueBridge:
                         self.notify_failure()
                         self.log("Native Queue: Auswahl abgelehnt; Revision stimmt nicht "
                                  "mit dem aktuellen Slot überein.")
+                    extra_steps = max(0, accepted - 1) if self.jump else 0
                     self.resolver_waiter = {
                         "request": request, "path": entry["path"],
                         "fallback": self._actual_payload(),
                         "remaining": len(self.actions) + bool(self.pending) if accepted else 0,
-                        "deadline": time.monotonic() + RESOLVE_TIMEOUT - 1.0,
+                        "deadline": (time.monotonic() + RESOLVE_TIMEOUT - 1.0
+                                     + extra_steps * JUMP_STEP_SECONDS),
                     }
                     # WS only while Kodi waits in its resolver. No player or
                     # playlist read is allowed to delay these status requests.
@@ -684,6 +707,14 @@ class SoloistQueueBridge:
                     and self.websocket.send_command("get_queue", limit=10)):
                 self._control_failed("Erneute Statusprüfung nicht möglich")
             return
+        if self.jump and pending["direction"] == "next":
+            # Re-verify on every step that the selected row is still exactly
+            # the remaining number of entries ahead; never skip toward a moved row.
+            remaining = len(self.actions) + 1
+            ahead = neighbors(pending["queue_seen"], "upcoming", current, limit=MAX_JUMP_STEPS)
+            if len(ahead) < remaining or ahead[remaining - 1]["uri"] != self.jump["target"]:
+                self._control_failed("Sprungziel nicht mehr an erwarteter Queueposition")
+                return
         target = neighbor(pending["queue_seen"], pending["direction"], current)
         command = "skip_prev" if pending["direction"] == "previous" else "skip_next"
         actions = playback.get("available_actions")
@@ -710,6 +741,9 @@ class SoloistQueueBridge:
         self.pending = None
         self.dirty = True
         self.next_action_at = time.monotonic() + SKIP_SETTLE_SECONDS
+        if self.jump and not self.actions:
+            self.log("Native Queue: Sprung über {} Titel abgeschlossen.".format(self.jump["steps"]))
+            self.jump = None
         if self.resolver_waiter:
             self.resolver_waiter["remaining"] -= 1
             if self.resolver_waiter["remaining"] <= 0:
@@ -839,6 +873,7 @@ class SoloistQueueBridge:
 
     def cancel(self, reason, notify=False):
         pending, queued = self.pending, len(self.actions)
+        self.jump = None
         self.pending = None
         self.resolver_waiter = None
         self.next_action_at = 0.0
@@ -987,8 +1022,8 @@ class SoloistQueueBridge:
 
     def _targets(self, current):
         playback = self.state.get("playback") or {}
-        previous = neighbors(self.queue, "previous", current)
-        upcoming = neighbors(self.queue, "upcoming", current)
+        previous = neighbors(self.queue, "previous", current, limit=MAX_PREVIOUS_ROWS)
+        upcoming = neighbors(self.queue, "upcoming", current, limit=MAX_UPCOMING_ROWS)
         actions = playback.get("available_actions")
         if isinstance(actions, dict):
             if actions.get("skip_prev") is False:
