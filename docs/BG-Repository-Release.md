@@ -325,3 +325,7 @@ Nach Bestätigung „ja“ (Dienst gestoppt) veröffentlicht. BG-Commit cae5beb,
 ### Veröffentlichung 0.3.69 – 23. November 2026
 
 Nach Bestätigung „Dienst ist gestoppt“ veröffentlicht. BG-Commit c0feb81, Parent cae5beb. Index vor dem Commit geprüft. ZIP 2812354 Bytes, 19 Dateien, SHA256 c8bb9a8fb07baaa2cf8bda34a1b542d8500f6ae3fe65be7631a3e8708cebddb4; XML-MD5 b73ef9618ead3e5cb38289348d7a46eb. Quellcommit 2cd9b7a: Playlist-Zeilen werden vollständig beschriftet eingefügt (PlayList.add), Label im Kodi-Format „Interpret – Titel“. 0.3.68-ZIP/Prüfsumme entfernt. 274 Tests bestanden. Keine CoreELEC-Abnahme.
+
+### Veröffentlichung 0.3.70 – 23. November 2026
+
+Nach Angabe „Der Dienst läuft nicht“ veröffentlicht. BG-Commit 7ef615e. Index vor dem Commit geprüft. ZIP 2812416 Bytes, 19 Dateien, SHA256 b38295d50051c0b55101c6d83cde94a13080fcf1e6c5dec513ab958c54a4b52f. Quellcommit 0813790: Skin-Property Soloist.Elapsed. 0.3.69-ZIP/Prüfsumme entfernt. Kodi-Pages-Feed bytegleich zurückgelesen. 274 Tests bestanden.
