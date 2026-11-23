@@ -129,6 +129,41 @@ def neighbors(event, direction, current_uri, limit=10):
     return result
 
 
+def previous_gap_reason(event, current_uri, actions):
+    """Name why no past row is shown, without titles, URIs or queue UIDs."""
+    if isinstance(actions, dict) and actions.get("skip_prev") is False:
+        return "Soloist erlaubt skip_prev nicht"
+    if not isinstance(event, dict):
+        return "keine Queue-Antwort"
+    previous, upcoming = event.get("previous"), event.get("upcoming")
+    if not isinstance(previous, list) or not isinstance(upcoming, list):
+        return "Queue ohne previous/upcoming-Liste"
+    if len(previous) > 10 or len(upcoming) > 10:
+        return "Queue-Listen zu lang (previous={} upcoming={})".format(
+            len(previous), len(upcoming))
+    if not previous:
+        return "Soloist liefert keine vorherigen Einträge (upcoming={})".format(len(upcoming))
+    first = previous[0]
+    if not isinstance(first, dict):
+        return "erster previous-Eintrag ist kein Objekt"
+    item = first.get("item")
+    uri = item_uri(item)
+    if uri is None:
+        return "erster previous-Eintrag ohne Track-/Episoden-URI (source={})".format(
+            first.get("source") if isinstance(first.get("source"), str) else "unbekannt")
+    if not item_title(item):
+        return "erster previous-Eintrag ohne Titel"
+    if uri == current_uri:
+        return "erster previous-Eintrag ist der aktuelle Titel"
+    entries = [entry for entry in previous + upcoming if isinstance(entry, dict)]
+    uri_count = sum(item_uri(entry.get("item")) == uri for entry in entries)
+    uid = first.get("uid") or uri
+    uid_count = sum((entry.get("uid") or item_uri(entry.get("item"))) == uid for entry in entries)
+    if uri_count != 1 or uid_count != 1:
+        return "erster previous-Eintrag mehrdeutig (URI {}x, UID {}x)".format(uri_count, uid_count)
+    return "unbekannt (previous={})".format(len(previous))
+
+
 def result_key(operation):
     return PREFIX + operation + ".result"
 
@@ -202,6 +237,7 @@ class SoloistQueueBridge:
         self.last_verified_context = None
         self.unexpected_end = False
         self.last_selection_at = 0.0
+        self.last_previous_gap = None
         self.jump = None
 
     def accept_result(self, command):
@@ -1221,6 +1257,13 @@ class SoloistQueueBridge:
         if not self.dirty:
             return
         previous, upcoming = self._targets(current)
+        if not previous:
+            # Diagnose once per queue snapshot why Kodi's Previous has no row.
+            reason = previous_gap_reason(
+                self.queue, current, (self.state.get("playback") or {}).get("available_actions"))
+            if (id(self.queue), reason) != self.last_previous_gap:
+                self.last_previous_gap = (id(self.queue), reason)
+                self.log("Native Queue: kein vorheriger Eintrag; Grund: {}.".format(reason))
         # Trim an excess at an inactive edge before growing: at most 21 rows,
         # no placeholders, and never remove the playing row or clear the list.
         if position > len(previous):
