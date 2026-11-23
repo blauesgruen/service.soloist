@@ -313,3 +313,7 @@ Nach Bestätigung „Dienst ist gestoppt“ veröffentlicht. BG-Commit 82776b1, 
 ### Veröffentlichung 0.3.66 – 23. November 2026
 
 Nach Bestätigung „Der Dienst ist gestoppt“ veröffentlicht. BG-Commit 6c64f5e, Parent 82776b1. Index vor dem Commit geprüft. ZIP 2810124 Bytes, 19 Dateien, SHA256 61d1a6b4223a6e7b492d12ddf01262aa7925b2b893ebd3868949105179edc677; XML-MD5 137a57aa271d097ea0762ae38b1d0d2e. Quellcommit 24f4b07: Kodi-Zurück führt immer zum vorherigen Titel (zweites skip_prev nach bestätigtem Neustart). 0.3.65-ZIP/Prüfsumme entfernt (404 bestätigt). Kodi-Pages-Feed bytegleich zurückgelesen. 258 Tests bestanden. Keine CoreELEC-Abnahme.
+
+### Veröffentlichung 0.3.67 – 23. November 2026
+
+Nach Bestätigung „Dienst ist gestoppt“ veröffentlicht. BG-Commit nach 6c64f5e (siehe BG-Repository-Log). Index vor dem Commit geprüft. ZIP 2810660 Bytes, 19 Dateien, SHA256 f177c5bfce612f83579315743a4ea68ab5a70085533a9dd7d233ca095d223466; XML-MD5 615ff57be9710b0fae879ca3d2b5bbb8. Quellcommit a92ff02: Diagnose für fehlenden vorherigen Playlist-Eintrag, keine Verhaltensänderung. 0.3.66-ZIP/Prüfsumme entfernt. 261 Tests bestanden. Keine CoreELEC-Abnahme.
