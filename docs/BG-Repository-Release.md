@@ -357,3 +357,7 @@ Nach Bestätigung „Dienst ist gestoppt“ veröffentlicht. BG-Commit c6f7943. 
 ### Veröffentlichung 0.3.77 – 23. November 2026
 
 Nach Bestätigung „Dienst ist gestoppt“ veröffentlicht. BG-Commit b75da07. Index vor dem Commit geprüft. ZIP 2814239 Bytes, 19 Dateien, SHA256 d931f8357bbfb61b541fcd86e2793be376ffe00dcffd0cb21019ca7b9afca801. Quellcommit 2152bab: alle fehlenden Playlist-Einträge in einem Durchgang einfügen, ein Neuladen. 0.3.76-ZIP/Prüfsumme entfernt. Kodi-Pages-Feed bytegleich zurückgelesen. 288 Tests bestanden.
+
+### Veröffentlichung 0.3.78 – 23. November 2026
+
+Nach Angabe „Der Dienst auf CoreELEC ist aus“ veröffentlicht. BG-Commit 484057d. Index vor dem Commit geprüft. ZIP 2815877 Bytes, 19 Dateien, SHA256 099d2efd6445283a3902695cd67def925c229e4ca9921af9523466fc7320d8c2. Quellcommit 7d1dbd2: Soloist-Paket je System (arm64/arm32/x86_64), Meldungen für nicht unterstütztes System und fehlendes libatomic. 0.3.77-ZIP/Prüfsumme entfernt. Kodi-Pages-Feed bytegleich zurückgelesen. 298 Tests bestanden.
