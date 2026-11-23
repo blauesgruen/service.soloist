@@ -101,3 +101,10 @@ class PlaylistWindowRefreshTests(fixtures.NativeQueueFixture):
 
     def test_no_refresh_when_playlist_window_is_closed(self):
         self.assertNotIn('Container.Refresh', self.insert_once().builtins_executed)
+
+    def test_refresh_also_when_window_is_reported_by_id(self):
+        import xbmc
+        xbmc.visible_conditions.add('Window.IsActive(10500)')
+        self.addCleanup(xbmc.visible_conditions.clear)
+        self.assertIn('Container.Refresh', self.insert_once().builtins_executed)
+        self.assertTrue(any('Playlist-Fenster offen=True' in m for m in self.messages))
