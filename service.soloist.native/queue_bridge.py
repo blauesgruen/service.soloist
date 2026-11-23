@@ -618,7 +618,12 @@ class SoloistQueueBridge:
         if (self.pending or self.actions) and not self._active():
             self.cancel("Steuerverbindung oder Soloist nicht aktiv")
         request = self._read_request()
-        if request and accept and request["operation"] not in self.finished_operations:
+        waiting_jump = bool(self.jump and self.resolver_waiter
+                            and self.resolver_waiter["request"] == request)
+        if (request and accept and request["operation"] not in self.finished_operations
+                and not waiting_jump):
+            # Our own jump pauses Soloist; that must not reject the request
+            # whose resolver is deliberately waiting for the jump target.
             entry = self.entries.get(request["entry"])
             if (self.disabled or not entry or request["session"] != self.session
                     or not self._active()):

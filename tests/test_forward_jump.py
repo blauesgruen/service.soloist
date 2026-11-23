@@ -53,22 +53,35 @@ class ForwardJumpTests(fixtures.NativeQueueFixture):
     def skips(self):
         return self.commands.count(('skip_next', {}))
 
+    def poll(self):
+        # The service polls between every event batch (0.3.64 device failure:
+        # a poll while Soloist was paused rejected the waiting resolver).
+        self.now += 0.05
+        self.bridge.poll_request()
+
     def test_three_row_jump_pauses_skips_resumes_and_releases_target(self):
         request = self.submit(4)  # B -> C, M, N
         self.assertEqual([('get_state', {}), ('get_queue', {'limit': 10})], self.commands)
         self.checked()
+        self.poll()
         self.assertIn(('pause', {}), self.commands)
         self.assertEqual(0, self.skips())
         self.status('paused')
+        self.poll()
+        self.assertIsNone(self.response(request))
         self.assertEqual(1, self.skips())
         self.moved_to('C')
+        self.poll()
+        self.assertIsNone(self.response(request))
         self.assertEqual(2, self.skips())
         self.moved_to('M')
+        self.poll()
         self.assertEqual(3, self.skips())
         self.assertNotIn(('play', {}), self.commands)
         self.moved_to('N')
         self.assertEqual(3, self.skips())
         self.assertIn(('play', {}), self.commands)
+        self.poll()
         self.assertIsNone(self.response(request))
         self.status('playing')
         self.assertEqual(track('N'), self.response(request)['item'])
