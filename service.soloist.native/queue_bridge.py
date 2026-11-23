@@ -241,6 +241,9 @@ class SoloistQueueBridge:
         self.unexpected_end = False
         self.last_selection_at = 0.0
         self.last_previous_gap = None
+        # token -> revision last written into the Kodi row. Rewriting an
+        # unchanged row makes skins flicker (art/label briefly incomplete).
+        self.tagged = {}
         self.jump = None
 
     def accept_result(self, command):
@@ -1166,6 +1169,7 @@ class SoloistQueueBridge:
         for token in self.entries:
             self.window.clearProperty(PREFIX + token)
         self.entries.clear()
+        self.tagged.clear()
         self.resolved_starts.clear()
         self.cached_candidate = None
         self.reader_deadline = None
@@ -1196,7 +1200,8 @@ class SoloistQueueBridge:
         slot = xbmc.PlayList(xbmc.PLAYLIST_MUSIC)[index]
         slot.setLabel(item_title(item))
         slot.getMusicInfoTag().setMusicBrainzArtistID([])
-        slot.setArt({"thumb": "", "icon": "", "fanart": ""})
+        # kodi_music_item sets thumb, icon and fanart together (empty when
+        # unknown); clearing them first only produced a visible blank frame.
         mbids = self.artist_mbids(item)
         kodi_music_item({"item": item}, path, lambda **kwargs: slot,
                         artist_mbids_by_uri=mbids, artist_fanart=self.artist_fanart(item, mbids))
@@ -1221,7 +1226,9 @@ class SoloistQueueBridge:
             candidate["revision"] = self.revision
         else:
             candidate["revision"] = old["revision"]
-        self._tag_slot(index, path, target["item"])
+        if self.tagged.get(token) != candidate["revision"]:
+            self._tag_slot(index, path, target["item"])
+            self.tagged[token] = candidate["revision"]
         self.entries[token] = candidate
         self.window.setProperty(PREFIX + token, json.dumps({
             "session": self.session, "revision": candidate["revision"],
@@ -1276,6 +1283,7 @@ class SoloistQueueBridge:
                 if entry["path"] not in paths:
                     self.window.clearProperty(PREFIX + token)
                     del self.entries[token]
+                    self.tagged.pop(token, None)
             if self.current_path not in paths:
                 # A posted Remove raced an already copied selection. The live
                 # stream is still valid; never reopen it to repair a playlist.
