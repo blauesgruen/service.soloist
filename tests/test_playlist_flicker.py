@@ -84,14 +84,27 @@ class InsertedRowTests(fixtures.NativeQueueFixture):
 
 class PlaylistWindowRefreshTests(fixtures.NativeQueueFixture):
     def insert_once(self):
+        """Fill the playlist until stable; one refresh is due at the end."""
         import xbmc
         xbmc.builtins_executed.clear()
         self.event({'type': 'queue_changed', 'previous': [entry('A')], 'upcoming': [entry('C')]})
-        for _ in range(3):
+        for _ in range(20):
+            self.apply_posted()
             self.sync()
-            if self.posted:
-                break
         return xbmc
+
+    def test_ten_inserts_refresh_the_open_window_only_once(self):
+        import xbmc
+        xbmc.visible_conditions.add('Window.IsActive(musicplaylist)')
+        self.addCleanup(xbmc.visible_conditions.clear)
+        xbmc.builtins_executed.clear()
+        self.event({'type': 'queue_changed', 'previous': [entry('A')],
+                    'upcoming': [entry(x) for x in 'CDEFGHIJKL']})
+        for _ in range(40):
+            self.apply_posted()
+            self.sync()
+        self.assertEqual(12, self.playlist.size())
+        self.assertEqual(1, xbmc.builtins_executed.count('Container.Refresh'))
 
     def test_open_playlist_window_is_refreshed_after_insert(self):
         import xbmc

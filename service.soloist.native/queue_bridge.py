@@ -254,6 +254,9 @@ class SoloistQueueBridge:
         # unchanged row makes skins flicker (art/label briefly incomplete).
         self.tagged = {}
         self.rows_retagged = 0
+        # Inserted rows waiting for one window refresh once the playlist is
+        # complete; refreshing after every insert made covers flicker 10x.
+        self.rows_inserted_pending = 0
         self.jump = None
 
     def accept_result(self, command):
@@ -1362,7 +1365,7 @@ class SoloistQueueBridge:
             raise
         token = self._slot_token(path)
         self.tagged[token] = self.entries[token]["revision"]
-        self._refresh_playlist_window("Zeile an Position {} eingefügt".format(index))
+        self.rows_inserted_pending += 1
 
     def _settle_mutation(self, require_av=True):
         mutation = self.mutation
@@ -1484,9 +1487,12 @@ class SoloistQueueBridge:
         retagged_before = self.rows_retagged
         for index, (direction, target) in enumerate(ordered):
             self._publish_slot(index, self.paths[index], direction, target, current)
-        if self.rows_retagged != retagged_before:
-            self._refresh_playlist_window("{} Zeilen neu beschriftet".format(
-                self.rows_retagged - retagged_before))
+        retagged = self.rows_retagged - retagged_before
+        inserted, self.rows_inserted_pending = self.rows_inserted_pending, 0
+        if retagged or inserted:
+            # One refresh for the finished playlist, not one per row.
+            self._refresh_playlist_window("Playlist fertig: {} eingefügt, {} neu beschriftet".format(
+                inserted, retagged))
         self.dirty = False
         self.log("Native Queue: {} vorherige / {} nächste echte Titel, aktueller Index={}; "
                  "kein Swap, kein zusätzliches Player.Open.".format(

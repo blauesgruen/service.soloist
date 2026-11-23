@@ -179,7 +179,7 @@ msgstr "Der Service hat nicht auf die Statusabfrage geantwortet. Bitte Kodi-Serv
 
 msgctxt "#32052"
 msgid "Enable Soloist audio diagnostics"
-msgstr "Soloist-Audiadiagnose aktivieren"
+msgstr "Soloist-Audiodiagnose aktivieren"
 
 msgctxt "#32053"
 msgid "Logs Soloist track metadata, Kodi playback-clock progress, Soloist audio-renderer events, PulseAudio state, RTP packet and forwarding counters, WebSocket connection and command-queue state, and Kodi player callbacks. Off by default. Healthy playback is summarised once a minute and on track changes; anomalies are logged immediately. Changes take effect after Soloist restarts. Track title and artist are logged locally; credentials, raw messages, and audio samples are never logged."
