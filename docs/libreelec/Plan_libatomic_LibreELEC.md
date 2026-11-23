@@ -2,6 +2,10 @@
 
 Stand 23. November 2026. Entscheidung des Nutzers: „ok, weg 1. plane und simuliere“. Hintergrund steht in `docs/Plan_Weitere_Plattformen.md`, Abschnitt „Befunde“.
 
+## Status
+
+23.11.2026: Pull Request eingereicht: https://github.com/LibreELEC/LibreELEC.tv/pull/12074 (Branch `gcc-libatomic-aarch64-x86_64` im Fork `blauesgruen/LibreELEC.tv`, Commit `d646d83a`, Basis `master` `b0e66050`). Das Add-on wählt ab 0.3.78 das passende Paket und meldet fehlendes libatomic.
+
 ## Ziel
 
 LibreELEC baut `libatomic.so.1` auch für aarch64 und x86_64 und liefert es im Image mit. Dann starten die offiziellen Soloist-Pakete ohne Zusatz, wie heute auf CoreELEC 22.
