@@ -329,3 +329,7 @@ Nach Bestätigung „Dienst ist gestoppt“ veröffentlicht. BG-Commit c0feb81, 
 ### Veröffentlichung 0.3.70 – 23. November 2026
 
 Nach Angabe „Der Dienst läuft nicht“ veröffentlicht. BG-Commit 7ef615e. Index vor dem Commit geprüft. ZIP 2812416 Bytes, 19 Dateien, SHA256 b38295d50051c0b55101c6d83cde94a13080fcf1e6c5dec513ab958c54a4b52f. Quellcommit 0813790: Skin-Property Soloist.Elapsed. 0.3.69-ZIP/Prüfsumme entfernt. Kodi-Pages-Feed bytegleich zurückgelesen. 274 Tests bestanden.
+
+### Veröffentlichung 0.3.71 – 23. November 2026
+
+Auf ausdrücklichen Auftrag „Committen, pushen und veröffentlichen“ (Dienst lief laut Nutzer nicht). BG-Commit 02925fe. Index vor dem Commit geprüft. ZIP 2813116 Bytes, 19 Dateien, SHA256 19d1efb5129c07ced166fbb815d1f337f0150323880326bc5b72e43c342e6033. Quellcommit 6e56a75: nicht bedienbare Playlist-Auswahl beendet Kodis Fehlerkette sofort; Einträge einer beendeten Sitzung werden entfernt. 0.3.70-ZIP/Prüfsumme entfernt. Kodi-Pages-Feed bytegleich zurückgelesen. 279 Tests bestanden. Keine CoreELEC-Abnahme.
