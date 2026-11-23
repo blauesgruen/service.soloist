@@ -3,6 +3,7 @@
 import json
 
 LOGERROR = 4
+LOGWARNING = 2
 LOGINFO = 1
 LOGDEBUG = 0
 logged_messages = []

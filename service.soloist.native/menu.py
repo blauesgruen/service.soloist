@@ -28,6 +28,8 @@ RESULT_STRINGS = {
     "binary_missing": 32021,
     "configuration_missing": 32022,
     "install_failed": 32023,
+    "unsupported_platform": 32063,
+    "library_missing": 32064,
     "audio_setup_failed": 32035,
     "start_failed": 32024,
     "download_consent_required": 32025,

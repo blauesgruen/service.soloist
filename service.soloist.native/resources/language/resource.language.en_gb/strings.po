@@ -46,8 +46,8 @@ msgid "API key saved securely."
 msgstr "API key saved securely."
 
 msgctxt "#32012"
-msgid "Soloist is missing. Download the official Spotify ARM64 binary?"
-msgstr "Soloist is missing. Download the official Spotify ARM64 binary?"
+msgid "Soloist is missing. Download the official Spotify Soloist program for this system?"
+msgstr "Soloist is missing. Download the official Spotify Soloist program for this system?"
 
 msgctxt "#32014"
 msgid "Soloist runtime is not installed."
@@ -220,3 +220,11 @@ msgstr "Track change in progress. Please wait briefly."
 msgctxt "#32062"
 msgid "Spotify is not playing on this device. Start playback in Spotify."
 msgstr "Spotify is not playing on this device. Start playback in Spotify."
+
+msgctxt "#32063"
+msgid "Spotify offers no Soloist build for this system (supported: Linux ARM64, ARM 32-bit, x86-64)."
+msgstr "Spotify offers no Soloist build for this system (supported: Linux ARM64, ARM 32-bit, x86-64)."
+
+msgctxt "#32064"
+msgid "This system lacks the libatomic library. LibreELEC does not ship it for this device yet."
+msgstr "This system lacks the libatomic library. LibreELEC does not ship it for this device yet."

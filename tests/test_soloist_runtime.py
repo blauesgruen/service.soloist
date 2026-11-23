@@ -57,10 +57,10 @@ import xbmc
 import xbmcgui
 
 
-def make_elf(machine=183):
+def make_elf(machine=183, elf_class=2):
     header = bytearray(64)
     header[:4] = b"\x7fELF"
-    header[4] = 2
+    header[4] = elf_class
     header[5] = 1
     header[18:20] = machine.to_bytes(2, "little")
     return bytes(header) + b"binary-payload"
@@ -126,7 +126,8 @@ class RuntimeInstallTests(unittest.TestCase):
             return SimpleNamespace(returncode=0, stdout="soloist 1.2.3 (linux/aarch64)")
 
         with tempfile.TemporaryDirectory() as data_dir:
-            binary_path, version = install_soloist(data_dir, opener=opener, runner=runner)
+            binary_path, version = install_soloist(data_dir, opener=opener, runner=runner,
+                                                   platform="arm64")
             self.assertTrue(os.path.isfile(binary_path))
             self.assertTrue(os.access(binary_path, os.X_OK))
             self.assertIn("linux/aarch64", version)
@@ -143,6 +144,7 @@ class RuntimeInstallTests(unittest.TestCase):
                 install_soloist(
                     data_dir,
                     opener=lambda *args, **kwargs: FakeResponse(b"not a tar archive"),
+                    platform="arm64",
                 )
 
             with open(binary_path, "rb") as installed:
@@ -1505,3 +1507,78 @@ class AudioPathTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class PlatformSelectionTests(unittest.TestCase):
+    """Soloist package per system (Spotify offers arm64, arm32, x86_64)."""
+
+    def write(self, directory, data):
+        path = os.path.join(directory, "kodi")
+        with open(path, "wb") as handle:
+            handle.write(data)
+        return path
+
+    def test_package_follows_the_programs_not_the_kernel(self):
+        from runtime import detect_platform
+        cases = ((make_elf(183, 2), "arm64"), (make_elf(40, 1), "arm32"),
+                 (make_elf(62, 2), "x86_64"))
+        with tempfile.TemporaryDirectory() as directory:
+            for data, expected in cases:
+                with self.subTest(expected=expected):
+                    # Kernel reports aarch64 in every case: only the program decides.
+                    self.assertEqual(expected, detect_platform(
+                        self.write(directory, data), machine="aarch64", pointer_bits=64))
+
+    def test_fallback_without_readable_program(self):
+        from runtime import UnsupportedPlatformError, detect_platform
+        missing = "/nonexistent/kodi"
+        self.assertEqual("arm64", detect_platform(missing, "aarch64", 64))
+        self.assertEqual("arm32", detect_platform(missing, "aarch64", 32))
+        self.assertEqual("arm32", detect_platform(missing, "armv7l", 32))
+        self.assertEqual("x86_64", detect_platform(missing, "x86_64", 64))
+        for machine, bits in (("i686", 32), ("riscv64", 64), ("x86_64", 32)):
+            with self.subTest(machine=machine):
+                with self.assertRaises(UnsupportedPlatformError):
+                    detect_platform(missing, machine, bits)
+
+    def test_install_downloads_and_checks_the_selected_package(self):
+        for platform, machine, elf_class, version in (
+                ("arm32", 40, 1, "soloist 1.4.0.7 (linux/arm)"),
+                ("x86_64", 62, 2, "soloist 1.4.0.7 (linux/x86_64)")):
+            with self.subTest(platform=platform):
+                archive = make_archive(binary=make_elf(machine, elf_class))
+                urls = []
+
+                def opener(request, timeout, context):
+                    urls.append(request.full_url)
+                    return FakeResponse(archive)
+
+                with tempfile.TemporaryDirectory() as data_dir:
+                    _, reported = install_soloist(
+                        data_dir, opener=opener, platform=platform,
+                        runner=lambda *a, **k: SimpleNamespace(returncode=0, stdout=version))
+                self.assertEqual(["https://soloist-builds.spotifycdn.com/soloist_release_{}.tar.gz"
+                                  .format(platform)], urls)
+                self.assertEqual(version, reported)
+
+    def test_wrong_package_for_system_is_rejected(self):
+        archive = make_archive(binary=make_elf(183, 2))
+        with tempfile.TemporaryDirectory() as data_dir:
+            with self.assertRaises(SoloistRuntimeError):
+                install_soloist(data_dir, opener=lambda *a, **k: FakeResponse(archive),
+                                platform="x86_64",
+                                runner=lambda *a, **k: SimpleNamespace(returncode=0, stdout=""))
+
+    def test_missing_libatomic_is_reported_by_name(self):
+        from runtime import MissingLibraryError
+        archive = make_archive(binary=make_elf(62, 2))
+        output = ("/storage/.kodi/userdata/addon_data/service.soloist.native/soloist/bin/"
+                  ".soloist-x: error while loading shared libraries: libatomic.so.1: "
+                  "cannot open shared object file: No such file or directory")
+        with tempfile.TemporaryDirectory() as data_dir:
+            with self.assertRaises(MissingLibraryError) as raised:
+                install_soloist(data_dir, opener=lambda *a, **k: FakeResponse(archive),
+                                platform="x86_64",
+                                runner=lambda *a, **k: SimpleNamespace(returncode=127, stdout=output))
+            self.assertEqual("libatomic.so.1", raised.exception.library)
+            self.assertFalse(os.path.exists(os.path.join(data_dir, "soloist", "bin", "soloist")))

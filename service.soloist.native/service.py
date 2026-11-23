@@ -18,6 +18,8 @@ from audio import AudioSetupError
 from audio_bridge import ProcessPulseRtpAudio
 from runtime import install_soloist
 from runtime import SoloistRuntimeError
+from runtime import MissingLibraryError, UnsupportedPlatformError
+from runtime import binary_matches_platform, detect_platform
 from audio import kodi_music_item, music_item_revision
 from audio import playback_snapshot
 from audio import estimated_position_ms as _estimated_soloist_position_ms
@@ -1764,12 +1766,27 @@ def _start_soloist(addon, data_path, process, audio, websocket, allow_download=F
         return "configuration_missing"
 
     binary_path = os.path.join(data_path, "soloist", "bin", "soloist")
-    if not os.path.isfile(binary_path):
+    try:
+        platform = detect_platform()
+    except UnsupportedPlatformError as error:
+        _safe_log("Soloist nicht startbar: {}".format(error), api_key, xbmc.LOGERROR)
+        return "unsupported_platform"
+    installed = os.path.isfile(binary_path)
+    if installed and not binary_matches_platform(binary_path, platform):
+        # E.g. a data folder copied from another device: replace on download.
+        _safe_log("Installiertes Soloist passt nicht zu diesem System ({}).".format(platform),
+                  api_key, xbmc.LOGWARNING)
+        installed = False
+    if not installed:
         if not allow_download:
             return "binary_missing"
         try:
-            binary_path, version = install_soloist(data_path)
-            _safe_log("Spotify Soloist installiert: {}".format(version), api_key)
+            binary_path, version = install_soloist(data_path, platform=platform)
+            _safe_log("Spotify Soloist installiert ({}): {}".format(platform, version), api_key)
+        except MissingLibraryError as error:
+            _safe_log("Soloist-Installation fehlgeschlagen: {}".format(error),
+                      api_key, xbmc.LOGERROR)
+            return "library_missing"
         except SoloistRuntimeError as error:
             _safe_log(
                 "Soloist-Installation fehlgeschlagen: {}".format(error),
@@ -2456,6 +2473,8 @@ def run_service():
                 "binary_missing": 32043,
                 "audio_setup_failed": 32035,
                 "install_failed": 32023,
+                "unsupported_platform": 32063,
+                "library_missing": 32064,
                 "start_failed": 32024,
             }.get(startup_result, 32024), xbmcgui.NOTIFICATION_ERROR)
             _safe_log("Automatischer Soloist-Start nicht möglich: {}".format(startup_result))
