@@ -4,7 +4,7 @@ Für Nutzer wichtige Änderungen von **Soloist for Spotify** (`service.soloist.n
 
 ## 0.3.85 – 24. November 2026
 
-- Beschreibung, Zusammenfassung und Änderungsliste im Add-on aktualisiert: getestet auf CoreELEC 22 und LibreELEC 13.
+- Add-on-Beschreibung nennt die Voraussetzungen als kurze Liste; getestet auf CoreELEC 22 und LibreELEC 13.
 
 ## 0.3.84 – 24. November 2026
 
