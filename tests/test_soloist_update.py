@@ -125,7 +125,8 @@ class ServiceTests(unittest.TestCase):
             fake_datetime.date.today.return_value = today
             fake_datetime.timedelta = datetime.timedelta
             fake_datetime.date.side_effect = datetime.date
-            service._start_soloist(FakeAddon(), self.data, self.process, mock.Mock(),
+            service._start_soloist(FakeAddon(), self.data, self.process,
+                                   mock.Mock(**{"availability.return_value": None}),
                                    mock.Mock(), updater=self.updater)
         return install, background
 

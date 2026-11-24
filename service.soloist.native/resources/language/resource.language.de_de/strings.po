@@ -248,3 +248,15 @@ msgstr "Soloist wird geprüft …"
 msgctxt "#32069"
 msgid "Soloist is installed and running. Select the device “{}” in the Spotify app."
 msgstr "Soloist ist installiert und läuft. Wählen Sie in der Spotify-App das Gerät „{}“."
+
+msgctxt "#32070"
+msgid "PulseAudio is missing on this system. Soloist needs PulseAudio or PipeWire with PulseAudio support."
+msgstr "PulseAudio fehlt auf diesem System. Soloist braucht PulseAudio oder PipeWire mit PulseAudio-Unterstützung."
+
+msgctxt "#32071"
+msgid "PulseAudio is not running. Soloist cannot start without it."
+msgstr "PulseAudio läuft nicht. Ohne PulseAudio kann Soloist nicht starten."
+
+msgctxt "#32072"
+msgid "PulseAudio has no audio output device."
+msgstr "PulseAudio hat kein Ausgabegerät."

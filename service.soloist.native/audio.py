@@ -1127,6 +1127,28 @@ class PulseRtpAudio:
                 "Nutzung/Standardroute belassen.".format(removed, skipped_active)
             )
 
+    def availability(self):
+        """None if PulseAudio is usable, else "missing", "not_running" or "no_sink".
+
+        Checked before downloading Soloist, so a system without PulseAudio
+        (or PipeWire's PulseAudio layer) gets a clear message instead.
+        """
+        try:
+            result = self.runner(["pactl", "info"], stdout=subprocess.PIPE,
+                                 stderr=subprocess.STDOUT, text=True, timeout=5, check=False)
+        except FileNotFoundError:
+            return "missing"
+        except (OSError, subprocess.TimeoutExpired):
+            return "not_running"
+        if result.returncode != 0:
+            return "not_running"
+        try:
+            if not self._pactl("get-default-sink"):
+                return "no_sink"
+        except AudioSetupError:
+            return "no_sink"
+        return None
+
     def setup(self):
         if self.module_ids:
             return self.playback_url

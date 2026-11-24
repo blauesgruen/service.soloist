@@ -1777,6 +1777,14 @@ def _start_soloist(addon, data_path, process, audio, websocket, allow_download=F
     except UnsupportedPlatformError as error:
         _safe_log("Soloist nicht startbar: {}".format(error), api_key, xbmc.LOGERROR)
         return "unsupported_platform"
+    if not process.is_running():
+        problem = audio.availability()
+        if problem:
+            _safe_log("Soloist nicht startbar: PulseAudio {}.".format({
+                "missing": "fehlt (kein pactl)", "not_running": "läuft nicht",
+                "no_sink": "hat kein Ausgabegerät"}.get(problem, problem)),
+                api_key, xbmc.LOGERROR)
+            return "pulseaudio_" + problem
     installed = os.path.isfile(binary_path)
     if installed and not binary_matches_platform(binary_path, platform):
         # E.g. a data folder copied from another device: replace on download.
@@ -2591,6 +2599,9 @@ def run_service():
                 "install_failed": 32023,
                 "unsupported_platform": 32063,
                 "library_missing": 32064,
+                "pulseaudio_missing": 32070,
+                "pulseaudio_not_running": 32071,
+                "pulseaudio_no_sink": 32072,
                 "start_failed": 32024,
             }.get(startup_result, 32024), xbmcgui.NOTIFICATION_ERROR)
             _safe_log("Automatischer Soloist-Start nicht möglich: {}".format(startup_result))
