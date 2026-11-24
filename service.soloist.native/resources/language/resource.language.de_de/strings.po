@@ -244,3 +244,7 @@ msgstr "Soloist wird von Spotify geladen …"
 msgctxt "#32068"
 msgid "Checking Soloist …"
 msgstr "Soloist wird geprüft …"
+
+msgctxt "#32069"
+msgid "Soloist is installed and running. Select the device “{}” in the Spotify app."
+msgstr "Soloist ist installiert und läuft. Wählen Sie in der Spotify-App das Gerät „{}“."

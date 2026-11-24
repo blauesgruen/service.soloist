@@ -84,3 +84,38 @@ class ProgressTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class StartConfirmationTests(unittest.TestCase):
+    def run_start(self, result, binary_exists):
+        from unittest import mock
+        addon = mock.Mock()
+        addon.getSetting.return_value = "Wohnzimmer"
+        addon.getLocalizedString.side_effect = lambda string_id: {
+            32069: "läuft, Gerät „{}“"}.get(string_id, str(string_id))
+        dialog = mock.Mock()
+        dialog.yesno.return_value = True
+        with mock.patch.object(menu, "load_api_key", return_value="key"), \
+                mock.patch.object(menu, "_data_path", return_value="/data"), \
+                mock.patch.object(menu.os.path, "isfile", return_value=binary_exists), \
+                mock.patch.object(menu.xbmcgui, "Dialog", return_value=dialog), \
+                mock.patch.object(menu, "_request_service", return_value=result) as request:
+            menu._start(addon)
+        return dialog, request
+
+    def test_download_and_start_ends_with_a_dialog_naming_the_device(self):
+        dialog, request = self.run_start("started", binary_exists=False)
+        request.assert_called_once_with("start", allow_download=True)
+        dialog.ok.assert_called_once()
+        self.assertIn("„Wohnzimmer“", dialog.ok.call_args.args[1])
+        dialog.notification.assert_not_called()
+
+    def test_plain_start_keeps_the_short_notification(self):
+        dialog, _ = self.run_start("started", binary_exists=True)
+        dialog.ok.assert_not_called()
+        dialog.notification.assert_called_once()
+
+    def test_failed_download_reports_the_error(self):
+        dialog, _ = self.run_start("install_failed", binary_exists=False)
+        dialog.ok.assert_not_called()
+        dialog.notification.assert_called_once()

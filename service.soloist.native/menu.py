@@ -197,6 +197,11 @@ def _start(addon):
             return
 
     result = _request_service("start", allow_download=allow_download)
+    if allow_download and result == "started":
+        # After a download the user waited; a short toast is easy to miss.
+        dialog.ok(addon.getLocalizedString(32000),
+                  addon.getLocalizedString(32069).format(device_name))
+        return
     message_id = RESULT_STRINGS.get(result)
     if message_id is None:
         message_id = 32030 if result == "request_timeout" else 32026

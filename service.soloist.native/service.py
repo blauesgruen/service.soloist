@@ -2020,6 +2020,7 @@ def _handle_command(command, addon, data_path, process, window, audio, websocket
         progress=_download_progress(window, request_id),
     )
     window.clearProperty(PROGRESS_PROPERTY)
+    _safe_log("Soloist-Start über Add-on-Menü: {}".format(code), load_api_key(data_path))
     if code in ("started", "already_running"):
         if code == "started":
             player_state["paused_stream_detached"] = False
