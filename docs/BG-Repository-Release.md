@@ -381,3 +381,7 @@ Ohne Stopp-Rückfrage veröffentlicht (Nutzerfreigabe vom 23.11.2026). BG-Commit
 ### Veröffentlichung 0.3.83 – 24. November 2026
 
 Ohne Stopp-Rückfrage veröffentlicht (Nutzerfreigabe vom 23.11.2026). BG-Commit 5e6ddc8. Index vor dem Commit geprüft. ZIP 2822996 Bytes, 20 Dateien, SHA256 6245e89c5d9504ed8251f407b49e436bc71b11420d34f3232606b98c0290a16e. Quellcommit 4be8bee: libatomic aus Debian 13 für Systeme ohne libatomic (LibreELEC 64 Bit). 0.3.82-ZIP/Prüfsumme entfernt. Kodi-Pages-Feed bytegleich zurückgelesen. 332 Tests bestanden.
+
+### Veröffentlichung 0.3.84 – 24. November 2026
+
+Ohne Stopp-Rückfrage veröffentlicht (Nutzerfreigabe vom 23.11.2026). BG-Commit 034b09b. Index vor dem Commit geprüft. ZIP 2823167 Bytes, 20 Dateien, SHA256 bbc83040062befd6645bcbea0ffbf955d4a2b42c7fd164bb0be243d7b51f8823. Quellcommit ef8eb70: libatomic beim Start für vorhandenes Soloist nachladen. 0.3.83-ZIP/Prüfsumme entfernt. Kodi-Pages-Feed bytegleich zurückgelesen. 334 Tests bestanden.
