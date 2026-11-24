@@ -373,3 +373,7 @@ Ohne Stopp-Rückfrage veröffentlicht (Nutzerfreigabe vom 23.11.2026). BG-Commit
 ### Veröffentlichung 0.3.81 – 24. November 2026
 
 Ohne Stopp-Rückfrage veröffentlicht (Nutzerfreigabe vom 23.11.2026). BG-Commit 7c127ec. Index vor dem Commit geprüft. ZIP 2820156 Bytes, 20 Dateien, SHA256 30cd8485a3b4dd3c8b766e0c8e48a02ebac0c3edbad46a7ba2c2739637f6fe28. Quellcommit d202280: Bestätigungsfenster nach Download und Start, Menüstart im Log. 0.3.80-ZIP/Prüfsumme entfernt. Kodi-Pages-Feed bytegleich zurückgelesen. 318 Tests bestanden.
+
+### Veröffentlichung 0.3.82 – 24. November 2026
+
+Ohne Stopp-Rückfrage veröffentlicht (Nutzerfreigabe vom 23.11.2026). BG-Commit 2648bcc. Index vor dem Commit geprüft. ZIP 2820848 Bytes, 20 Dateien, SHA256 fbf7764f0a5ffa9009ae0be00eecfde3c4c1d73f44247ced9471f81c2c004685. Quellcommit 3e5dff0: PulseAudio-Prüfung vor Download und Start mit klaren Meldungen. 0.3.81-ZIP/Prüfsumme entfernt. Kodi-Pages-Feed bytegleich zurückgelesen. 325 Tests bestanden.
