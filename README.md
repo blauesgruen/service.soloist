@@ -22,6 +22,7 @@ Technisch betreibt das Add-on Spotifys offizielles Programm **Soloist** und reic
 ## Voraussetzungen
 
 - CoreELEC 22 auf einem Odroid N2+ (Kodi 22). Das ist das getestete System.
+- LibreELEC 13 auf einem Odroid C2 (Kodi 22, 64 Bit) wurde ebenfalls erfolgreich getestet.
 - Andere Linux-Systeme mit Kodi 22 sind möglich, aber ungetestet. Das Add-on lädt automatisch das passende Soloist-Paket (ARM 64 Bit, ARM 32 Bit oder x86-64). Das System braucht glibc ab 2.38, die Bibliothek `libatomic` und PulseAudio. LibreELEC liefert `libatomic` auf 64-Bit-Geräten (Raspberry Pi 4/5, Odroid C2, x86-PCs) nicht mit; das Add-on lädt die Bibliothek dann selbst aus dem offiziellen Debian-Paket (feste Prüfsumme) und nutzt sie nur für Soloist. Details: [docs/Plan_Weitere_Plattformen.md](docs/Plan_Weitere_Plattformen.md).
 - Das Kodi-Add-on **inputstream.ffmpegdirect** (wird bei der Installation als Abhängigkeit geholt).
 - Ein **Soloist-API-Schlüssel** von Spotify: <https://developer.spotify.com/dashboard/soloist>. Zum Erstellen ist ein Spotify-Premium-Konto nötig.
