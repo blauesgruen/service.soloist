@@ -389,3 +389,5 @@ Ohne Stopp-Rückfrage veröffentlicht (Nutzerfreigabe vom 23.11.2026). BG-Commit
 ### Veröffentlichung 0.3.85 – 24. November 2026
 
 Nach ausdrücklicher Freigabe („Ja“) veröffentlicht. BG-Commit bcf32a5. Index vor dem Commit geprüft. ZIP 2823597 Bytes, 20 Dateien, SHA256 d13708da3fecb7102bb283e92d46a7830689a36f08ccbf16d38d4ec3bf7b8a3b. Quellcommit d010cb9: Beschreibung mit Voraussetzungen, Zusammenfassung, `<news>`; keine Codeänderung. 0.3.84-ZIP/Prüfsumme entfernt. Kodi-Pages-Feed bytegleich zurückgelesen. 334 Tests bestanden.
+
+Nachtrag 0.3.85: Der Feed-Index enthielt noch Zusammenfassung und Beschreibung von 0.3.84, weil das Veröffentlichungsskript nur Version, Größe und Pfad ersetzte (seit wann die Metadaten zurückhingen, ist nicht geprüft). BG-Commit 1344768 übernimmt den vollständigen Metadatenblock aus der addon.xml von 0.3.85 (inkl. `<news>`), Größe und Pfad unverändert; Feed bytegleich zurückgelesen. **Ab jetzt:** Bei jeder Veröffentlichung den ganzen `<addon id="service.soloist.native">`-Block aus der addon.xml der neuen Version in den Index übernehmen und nur `<size>`/`<path>` ergänzen.
