@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <addon id="service.soloist.native"
        name="Soloist for Spotify"
-       version="0.3.84"
+       version="0.3.85"
        provider-name="blauesgruen">
   <requires>
     <import addon="xbmc.python" version="3.0.0" />
@@ -15,11 +15,19 @@
     <provides>audio</provides>
   </extension>
   <extension point="xbmc.addon.metadata">
-    <summary lang="de_DE">Spotify Connect für Kodi mit dem offiziellen Spotify Soloist (CoreELEC 22)</summary>
-    <summary lang="en_GB">Spotify Connect for Kodi using the official Spotify Soloist (CoreELEC 22)</summary>
-    <description lang="de_DE">Macht Kodi zum Spotify-Connect-Gerät: in der Spotify-App auswählen, die Wiedergabe läuft über Kodi. Verwaltet den offiziellen Spotify-Soloist-Prozess und übergibt dessen Wiedergabe mit Titel-/Interpretmetadaten an Kodi. Die Bedienung über die Spotify-App funktioniert am besten; Steuerung in Kodi (Playlist, Vor/Zurück) ist möglich, reagiert aber langsamer und mit Einschränkungen. Die aktuelle Integration ist noch nicht auf dem Zielgerät abgenommen; keine Supportfreigabe.</description>
-    <description lang="en_GB">Turns Kodi into a Spotify Connect device: pick it in the Spotify app and playback runs through Kodi. Manages the official Spotify Soloist process and passes playback with title and artist metadata to Kodi. Control works best from the Spotify app; control in Kodi (playlist, next/previous) is possible but slower and limited. This integration has not yet passed target-device acceptance; not a support release.</description>
+    <summary lang="de_DE">Spotify Connect für Kodi mit dem offiziellen Spotify Soloist (CoreELEC, LibreELEC, Linux)</summary>
+    <summary lang="en_GB">Spotify Connect for Kodi using the official Spotify Soloist (CoreELEC, LibreELEC, Linux)</summary>
+    <description lang="de_DE">Macht Kodi zum Spotify-Connect-Gerät: in der Spotify-App auswählen, die Wiedergabe läuft über Kodi mit Titel, Interpret, Album und Cover. Lädt das offizielle Spotify-Soloist-Programm passend zum System (ARM 64 Bit, ARM 32 Bit, x86-64) und hält es automatisch aktuell; fehlt die Bibliothek libatomic (z. B. LibreELEC 64 Bit), wird sie ebenfalls geladen. Voraussetzungen: Linux mit Kodi 22, PulseAudio und ein Soloist-API-Schlüssel von Spotify. Getestet auf CoreELEC 22 (Odroid N2+) und LibreELEC 13 (Odroid C2). Die Bedienung über die Spotify-App funktioniert am besten; Steuerung in Kodi (Playlist, Vor/Zurück) ist möglich, reagiert aber langsamer und mit Einschränkungen. Entwicklungsstand, keine Supportfreigabe.</description>
+    <description lang="en_GB">Turns Kodi into a Spotify Connect device: pick it in the Spotify app and playback runs through Kodi with title, artist, album and cover. Downloads the official Spotify Soloist program for the system (ARM 64-bit, ARM 32-bit, x86-64) and keeps it current; if the libatomic library is missing (e.g. 64-bit LibreELEC), it is downloaded too. Requires Linux with Kodi 22, PulseAudio and a Soloist API key from Spotify. Tested on CoreELEC 22 (Odroid N2+) and LibreELEC 13 (Odroid C2). Control works best from the Spotify app; control in Kodi (playlist, next/previous) is possible but slower and limited. Development version, not a support release.</description>
     <platform>linux</platform>
+    <news>v0.3.85: Beschreibung aktualisiert (getestet auf CoreELEC 22 und LibreELEC 13).
+v0.3.84: libatomic wird für ein vorhandenes Soloist beim Start nachgeladen.
+v0.3.83: LibreELEC 64 Bit: fehlende Bibliothek libatomic wird aus Debian geladen.
+v0.3.82: PulseAudio wird vor Download und Start geprüft, mit klaren Meldungen.
+v0.3.81: Bestätigungsfenster nach Download und Start.
+v0.3.80: Fortschrittsfenster beim Laden von Soloist.
+v0.3.79: Soloist wird vor Ablauf der 90 Tage automatisch aktualisiert.
+v0.3.78: Passendes Soloist-Paket je System (ARM64, ARM32, x86-64).</news>
     <license>GPL-2.0-only</license>
     <source>https://github.com/blauesgruen/service.soloist</source>
     <assets>

@@ -2,6 +2,7 @@
 
 ## Aktueller Stand
 
+- 0.3.85: Nur Metadaten/Doku: addon.xml (Zusammenfassung und Beschreibung für CoreELEC/LibreELEC/Linux, getestete Geräte, `<news>` mit 0.3.78–0.3.85), neues `CHANGELOG.md`, README (Status, Voraussetzungen, Einrichtung, Fehlersuche), Plattform-Plan. Keine Codeänderung.
 - 24.11.2026: Nutzer bestätigt 0.3.84 auf LibreELEC 13 (Odroid C2, Kodi 22.0 RC2, 64 Bit): Soloist läuft stabil mit dem vom Add-on geladenen libatomic.
 - 0.3.84: Nutzerfrage: Wird libatomic bei bereits installiertem Add-on nachinstalliert? Bis 0.3.83 nur beim Soloist-Download; ein vorhandenes Soloist ohne libatomic wäre ohne verständliche Meldung gescheitert. Neu: Beim Start prüft die Versionsabfrage des installierten Soloist auf fehlendes libatomic, lädt es nach (wie 0.3.83) und startet dann; schlägt das fehl, Meldung #32064 ohne Startversuch. Tests: 334 bestanden.
 - 0.3.83: Nutzertest LibreELEC 13 (Odroid C2, Kodi 22.0 RC2): „libatomic fehlt“; Erwartung des Nutzers: Add-on lädt sie. Neu: Fehlt `libatomic.so.1` beim Prüfen von Soloist, lädt das Add-on Debian 13 `libatomic1` 14.2.0-19 (feste SHA256 für Paket und Bibliothek, deb.debian.org mit Ersatz snapshot.debian.org), entpackt mit lzma oder `xzcat`/`xz -dc`/`busybox xzcat`, legt sie unter `soloist/lib/` ab und startet Soloist mit `LD_LIBRARY_PATH` nur für Soloist. Schlägt das fehl: Meldung #32064 (Text angepasst). Ende-zu-Ende simuliert (echter Download, Soloist 1.4.0 arm64 per qemu). Tests: 332 bestanden.

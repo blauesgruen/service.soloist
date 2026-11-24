@@ -4,7 +4,7 @@ Kodi-Add-on `service.soloist.native`. Macht Kodi zu einem Spotify-Connect-Gerät
 
 Technisch betreibt das Add-on Spotifys offizielles Programm **Soloist** und reicht dessen Ton an Kodis Player weiter.
 
-> **Status:** Entwicklungsstand, keine Supportfreigabe. Geprüft wird ausschließlich auf **Odroid N2+ mit CoreELEC 22 (Kodi 22, AArch64)**. Andere Geräte und Systeme sind nicht getestet.
+> **Status:** Entwicklungsstand, keine Supportfreigabe. Getestet auf **CoreELEC 22 (Odroid N2+)** und **LibreELEC 13 (Odroid C2, 64 Bit)**, jeweils mit Kodi 22. Andere Linux-Systeme sind möglich, aber ungetestet. Windows und Android werden nicht unterstützt – dort gibt es die offizielle Spotify-App.
 
 ## Inhalt
 
@@ -21,8 +21,7 @@ Technisch betreibt das Add-on Spotifys offizielles Programm **Soloist** und reic
 
 ## Voraussetzungen
 
-- CoreELEC 22 auf einem Odroid N2+ (Kodi 22). Das ist das getestete System.
-- LibreELEC 13 auf einem Odroid C2 (Kodi 22, 64 Bit) wurde ebenfalls erfolgreich getestet.
+- Linux mit **Kodi 22**. Getestet: CoreELEC 22 (Odroid N2+), LibreELEC 13 (Odroid C2, 64 Bit).
 - Andere Linux-Systeme mit Kodi 22 sind möglich, aber ungetestet. Das Add-on lädt automatisch das passende Soloist-Paket (ARM 64 Bit, ARM 32 Bit oder x86-64). Das System braucht glibc ab 2.38, die Bibliothek `libatomic` und PulseAudio. LibreELEC liefert `libatomic` auf 64-Bit-Geräten (Raspberry Pi 4/5, Odroid C2, x86-PCs) nicht mit; das Add-on lädt die Bibliothek dann selbst aus dem offiziellen Debian-Paket (feste Prüfsumme) und nutzt sie nur für Soloist. Details: [docs/Plan_Weitere_Plattformen.md](docs/Plan_Weitere_Plattformen.md).
 - Das Kodi-Add-on **inputstream.ffmpegdirect** (wird bei der Installation als Abhängigkeit geholt).
 - Ein **Soloist-API-Schlüssel** von Spotify: <https://developer.spotify.com/dashboard/soloist>. Zum Erstellen ist ein Spotify-Premium-Konto nötig.
@@ -43,7 +42,8 @@ Das Add-on-Menü öffnen (*Add-ons → Soloist for Spotify* oder Einstellungen �
 
 1. API-Schlüssel eingeben (wird im Add-on-Profil mit Dateirechten nur für Kodi gespeichert, nie protokolliert).
 2. Gerätenamen festlegen, unter dem Kodi in Spotify erscheint (Standard: „Kodi Soloist“).
-3. Beim ersten Start fragt das Add-on, ob es das offizielle Soloist-Programm direkt von Spotify laden darf.
+3. Beim ersten Start fragt das Add-on, ob es das offizielle Soloist-Programm direkt von Spotify laden darf. Es prüft vorher, ob PulseAudio nutzbar ist, wählt das passende Paket für das System und zeigt den Download mit Fortschrittsfenster. Fehlt die Bibliothek `libatomic`, lädt es sie mit.
+4. Ein Fenster bestätigt, dass Soloist läuft, und nennt das Gerät, das in der Spotify-App zu wählen ist.
 
 Danach startet Soloist bei jedem Kodi-Start automatisch.
 
@@ -186,6 +186,10 @@ Das Add-on aktualisiert die Einträge bei Titelwechseln und lädt ein geöffnete
 ## Fehlersuche
 
 - **Projektstatus** im Add-on-Menü zeigt, ob Soloist läuft und die Steuerverbindung steht.
+- **„PulseAudio fehlt / läuft nicht / hat kein Ausgabegerät“:** Soloist braucht PulseAudio (oder PipeWire mit PulseAudio-Unterstützung). Auf CoreELEC und LibreELEC ist es immer vorhanden; auf anderen Systemen nachinstallieren bzw. starten.
+- **„Spotify bietet Soloist für dieses System nicht an“:** Es gibt Soloist nur für Linux auf ARM 64 Bit, ARM 32 Bit und x86-64.
+- **„libatomic fehlt und konnte nicht geladen werden“:** Internetverbindung prüfen und Soloist erneut starten; das Add-on lädt die Bibliothek dann nach.
+- **Soloist neu laden:** Den Ordner `soloist/bin` im Add-on-Datenordner (`userdata/addon_data/service.soloist.native/`) löschen und *Soloist starten / einrichten* wählen.
 - **Kein Ton / Kodi startet nicht:** In Spotify das Gerät „Kodi Soloist“ erneut wählen. Läuft in Kodi gerade Radio oder ein Film, übernimmt Soloist nicht automatisch – erst stoppen.
 - **Für Fehlerberichte:** *Soloist-Audiodiagnose* einschalten, Soloist neu starten, Fehler nachstellen und das Kodi-Log (`/storage/.kodi/temp/kodi.log`) beilegen. Einträge beginnen mit `[service.soloist.native]`.
 
@@ -201,13 +205,14 @@ Das Add-on aktualisiert die Einträge bei Titelwechseln und lädt ein geöffnete
 |---|---|
 | `service.soloist.native/` | Das Kodi-Add-on |
 | `tests/` | Unit- und Strukturtests mit Kodi-Stubs (`cd tests && python3 -m unittest discover -p 'test_*.py'`) |
-| `docs/` | Technische Analysen, Skin-Doku, Release-Ablauf |
+| `CHANGELOG.md` | Änderungen je Version für Nutzer |
+| `docs/` | Technische Analysen, Skin-Doku, Plattform-Plan, Release-Ablauf |
 | `ziel.md`, `Etappenplan.md`, `CODING_RULES.md` | Projektauftrag, Etappen, Regeln |
 | `ETAPPENSTATUS.md` | Laufender Arbeitsstand und Versionshistorie |
 | `build/` | Lokale ZIP-Pakete (nicht versioniert) |
 
 - Veröffentlicht wird im [BG-Repository](https://github.com/blauesgruen/BG-Repository) (Piers-Feed). Ablauf und Versionsliste: [docs/BG-Repository-Release.md](docs/BG-Repository-Release.md).
-- Änderungen an einzelnen Versionen stehen in `ETAPPENSTATUS.md` und `docs/BG-Repository-Release.md`, nicht in dieser README.
+- Änderungen je Version: [CHANGELOG.md](CHANGELOG.md); technische Einzelheiten in `ETAPPENSTATUS.md` und `docs/BG-Repository-Release.md`.
 - Commits und Pushes nur auf ausdrückliche Anweisung des Projektverantwortlichen.
 
 ## Lizenz

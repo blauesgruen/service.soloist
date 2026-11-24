@@ -50,6 +50,7 @@ Beleg libatomic: In `packages/lang/gcc/package.mk` aktiviert LibreELEC libatomic
 
 Entscheidung 23.11.2026: Weg 1 (LibreELEC baut libatomic). Plan, Simulation und Patch: `docs/libreelec/Plan_libatomic_LibreELEC.md`.
 Stand 24.11.2026: LibreELEC lehnt ab (siehe #11902); dauerhafte Lösung liegt bei Spotify (spotify/soloist#16). Bis dahin lädt das Add-on ab 0.3.83 libatomic selbst (Weg 2, siehe docs/libreelec/Plan_libatomic_LibreELEC.md).
+Am Gerät bestätigt 24.11.2026: LibreELEC 13 auf Odroid C2 (64 Bit) läuft mit 0.3.84 stabil.
 
 - **CoreELEC 22:** Alles erfüllt. Die automatische Paketauswahl ändert dort nichts.
 - **LibreELEC 13 auf 32-Bit-ARM (RPi2, H3, R40):** Nach der Quellenlage erfüllt, mit dem Paket `arm32`. Ungetestet, und die Leistung alter Geräte ist fraglich.

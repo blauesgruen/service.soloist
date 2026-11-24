@@ -1,0 +1,58 @@
+# Änderungen
+
+Für Nutzer wichtige Änderungen von **Soloist for Spotify** (`service.soloist.native`). Technische Einzelheiten und Testprotokolle stehen in `ETAPPENSTATUS.md` und `docs/BG-Repository-Release.md`.
+
+## 0.3.85 – 24. November 2026
+
+- Beschreibung, Zusammenfassung und Änderungsliste im Add-on aktualisiert: getestet auf CoreELEC 22 und LibreELEC 13.
+
+## 0.3.84 – 24. November 2026
+
+- Fehlt `libatomic` bei einem schon installierten Soloist, lädt das Add-on die Bibliothek beim Start nach.
+
+## 0.3.83 – 24. November 2026
+
+- **LibreELEC 64 Bit** (z. B. Odroid C2, Raspberry Pi 4/5, x86-PCs): Fehlt die Systembibliothek `libatomic`, lädt das Add-on sie aus dem offiziellen Debian-Paket (feste Prüfsumme) und nutzt sie nur für Soloist. Getestet auf LibreELEC 13 (Odroid C2).
+
+## 0.3.82 – 24. November 2026
+
+- PulseAudio wird vor Download und Start geprüft. Fehlt es, läuft es nicht oder gibt es kein Ausgabegerät, erscheint eine klare Meldung statt eines Downloads mit späterem Fehler.
+
+## 0.3.81 – 24. November 2026
+
+- Nach Download und Start erscheint ein Bestätigungsfenster mit dem Gerätenamen, der in der Spotify-App zu wählen ist.
+
+## 0.3.80 – 24. November 2026
+
+- Fortschrittsfenster beim Herunterladen von Soloist (Prozent, MB, danach Prüfung).
+
+## 0.3.79 – 23. November 2026
+
+- Soloist wird automatisch aktuell gehalten. Spotify begrenzt jede Version auf 90 Tage. Das Add-on lädt ab 30 Tage vor Ablauf im Hintergrund nach und startet Soloist neu, sobald nichts über Kodi läuft. Eine abgelaufene Version wird sofort ersetzt.
+
+## 0.3.78 – 23. November 2026
+
+- Das passende Soloist-Paket wird je System geladen: ARM 64 Bit, ARM 32 Bit oder x86-64. Entscheidend sind die Programme des Systems, nicht der Kernel.
+- Klare Meldungen für nicht unterstützte Systeme und fehlende Bibliotheken.
+
+## 0.3.72 – 0.3.77 – 23. November 2026
+
+- Die geöffnete Playlist aktualisiert sich selbst: bei Titelwechsel, beim Wechsel zu einem anderen Spotify-Gerät (Liste wird geleert) und beim Zurückwechseln (Liste wird gefüllt).
+- Fehlende Einträge werden in einem Durchgang eingefügt, das Fenster lädt nur einmal neu; kein mehrfaches Flackern der Cover.
+
+## 0.3.63 – 0.3.71 – 23. November 2026
+
+- Playlist zeigt den vorherigen, den aktuellen und bis zu 10 kommende Titel.
+- Titel in der Playlist auswählen springt dorthin, auch bei gestopptem Kodi; übersprungene Titel verschwinden wie in Spotify.
+- „Zurück“ in Kodi geht immer zum vorherigen Titel.
+- Einträge zeigen Interpret und Titel getrennt (`ListItem.Artist`, `ListItem.Title`), ohne Flackern.
+- Menü verschlankt, Texte überarbeitet.
+
+## 0.3.61 – 0.3.62 – 22. November 2026
+
+- Songzeit für Skins: `Window(Home).Property(Soloist.Time/Duration/Remaining/Progress/…)`, siehe README.
+- Neuer Name „Soloist for Spotify“.
+
+## Frühere Versionen
+
+Aufbau von Soloist-Start, Audioweg (PulseAudio → RTP → Kodi), Metadaten, Cover und Steuerung. Einzelheiten in `ETAPPENSTATUS.md`.
