@@ -103,6 +103,8 @@ Nur mit zusätzlichem Aufwand möglich: `inputstream.ffmpegdirect` 21.x als Abh�
 
 ## Stufe 2: Windows (Kodi 22, x86-64)
 
+**Entscheidung 24.11.2026:** Windows und Android werden nicht verfolgt. Dort gibt es die offizielle Spotify-App. Ziel sind nur Linux-Systeme (CoreELEC, LibreELEC, andere Linux-Distributionen mit Kodi). Der folgende Abschnitt bleibt nur als Hintergrund stehen.
+
 Großer Abstand. Das Grundprinzip gilt dort nicht: Soloist spielt in einen virtuellen PulseAudio-Ausgang, und Kodi holt den Ton über RTP und TCP ab. Windows hat kein PulseAudio, und das Windows-Soloist gibt über WASAPI direkt auf ein Windows-Ausgabegerät aus.
 
 ### Mögliche Wege
