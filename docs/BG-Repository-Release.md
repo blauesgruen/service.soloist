@@ -369,3 +369,7 @@ Ohne Stopp-Rückfrage veröffentlicht (Nutzerfreigabe vom 23.11.2026). BG-Commit
 ### Veröffentlichung 0.3.80 – 24. November 2026
 
 Ohne Stopp-Rückfrage veröffentlicht (Nutzerfreigabe vom 23.11.2026). BG-Commit 8a26be1. Index vor dem Commit geprüft. ZIP 2819941 Bytes, 20 Dateien, SHA256 7ad6074f8d0f45b6a26cdbd88b74c1f1c9130e2e499978cc217d93cb78c9ac0e. Quellcommit 633aed1: Fortschrittsdialog beim Soloist-Download. 0.3.79-ZIP/Prüfsumme entfernt. Kodi-Pages-Feed bytegleich zurückgelesen. 315 Tests bestanden.
+
+### Veröffentlichung 0.3.81 – 24. November 2026
+
+Ohne Stopp-Rückfrage veröffentlicht (Nutzerfreigabe vom 23.11.2026). BG-Commit 7c127ec. Index vor dem Commit geprüft. ZIP 2820156 Bytes, 20 Dateien, SHA256 30cd8485a3b4dd3c8b766e0c8e48a02ebac0c3edbad46a7ba2c2739637f6fe28. Quellcommit d202280: Bestätigungsfenster nach Download und Start, Menüstart im Log. 0.3.80-ZIP/Prüfsumme entfernt. Kodi-Pages-Feed bytegleich zurückgelesen. 318 Tests bestanden.
