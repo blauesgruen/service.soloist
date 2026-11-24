@@ -1569,6 +1569,10 @@ class PlatformSelectionTests(unittest.TestCase):
                                 platform="x86_64",
                                 runner=lambda *a, **k: SimpleNamespace(returncode=0, stdout=""))
 
+    @staticmethod
+    def offline(*args, **kwargs):
+        raise OSError("offline")
+
     def test_missing_libatomic_is_reported_by_name(self):
         from runtime import MissingLibraryError
         archive = make_archive(binary=make_elf(62, 2))
@@ -1579,6 +1583,7 @@ class PlatformSelectionTests(unittest.TestCase):
             with self.assertRaises(MissingLibraryError) as raised:
                 install_soloist(data_dir, opener=lambda *a, **k: FakeResponse(archive),
                                 platform="x86_64",
-                                runner=lambda *a, **k: SimpleNamespace(returncode=127, stdout=output))
+                                runner=lambda *a, **k: SimpleNamespace(returncode=127, stdout=output),
+                                library_opener=self.offline)
             self.assertEqual("libatomic.so.1", raised.exception.library)
             self.assertFalse(os.path.exists(os.path.join(data_dir, "soloist", "bin", "soloist")))

@@ -226,8 +226,8 @@ msgid "Spotify offers no Soloist build for this system (supported: Linux ARM64, 
 msgstr "Spotify bietet Soloist für dieses System nicht an (unterstützt: Linux ARM64, ARM 32 Bit, x86-64)."
 
 msgctxt "#32064"
-msgid "This system lacks the libatomic library. LibreELEC does not ship it for this device yet."
-msgstr "Diesem System fehlt die Bibliothek libatomic. LibreELEC liefert sie für dieses Gerät noch nicht mit."
+msgid "This system lacks the libatomic library and it could not be downloaded. Check the internet connection."
+msgstr "Diesem System fehlt die Bibliothek libatomic, und sie konnte nicht geladen werden. Bitte Internetverbindung prüfen."
 
 msgctxt "#32065"
 msgid "Soloist has expired and is being updated."

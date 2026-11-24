@@ -7,6 +7,8 @@ import subprocess
 import threading
 import time
 
+from runtime import soloist_environment
+
 
 class SoloistProcess:
     def __init__(self, binary_path, data_dir, cache_dir, logger, popen_factory=None):
@@ -77,7 +79,9 @@ class SoloistProcess:
             self._output_stats = self._empty_output_stats()
         self.api_key = api_key
         self.verbose_logging = True
-        environment = os.environ.copy()
+        # Our own libatomic (LibreELEC 64-bit) lives in <soloist>/lib.
+        environment = soloist_environment(
+            os.path.dirname(os.path.dirname(self.binary_path)), os.environ)
         if audio_sink:
             environment["PULSE_SINK"] = audio_sink
         try:

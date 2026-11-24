@@ -1,6 +1,8 @@
 """Download and validate the official Spotify Soloist Linux build for this system."""
 
 import datetime
+import hashlib
+import io
 import os
 import re
 import ssl
@@ -29,6 +31,26 @@ DEFAULT_PLATFORM = "arm64"
 SOLOIST_LIFETIME_DAYS = 90
 REFRESH_BEFORE_DAYS = 30
 EXPIRED_EXIT_CODE = 10
+
+# Soloist links libatomic.so.1, which LibreELEC ships only for 32-bit ARM
+# (spotify/soloist#16). When it is missing, the official Debian 13 package is
+# downloaded with pinned checksums and used for Soloist only (LD_LIBRARY_PATH).
+LIBATOMIC_VERSION = "14.2.0-19"
+LIBATOMIC_PACKAGES = {
+    "arm64": {"deb_arch": "arm64", "triplet": "aarch64-linux-gnu",
+              "snapshot_sha1": "1c253948664b91d1351b0fe793a8528d75369561",
+              "deb_sha256": "7ccff90234484bf21ae5ecb79d25b6a84b2f4038f65dd139085b2e3a937cd8dc",
+              "lib_sha256": "6465c95aef505776652e9caf582d54c67b8e6314ae5a26973bd188b8f5d56c8e"},
+    "x86_64": {"deb_arch": "amd64", "triplet": "x86_64-linux-gnu",
+               "snapshot_sha1": "a478fbcba038f4a18db43b9771ee01a7da5ab23c",
+               "deb_sha256": "212b399aae2f7299203d261a57e49372e09565a9a5ea971905f94a3960366c05",
+               "lib_sha256": "9558489f171274c220104894258f483055853ed8a23d4ff754c850ce55765aa2"},
+    "arm32": {"deb_arch": "armhf", "triplet": "arm-linux-gnueabihf",
+              "snapshot_sha1": "3bc4903bbbfba4cb703a393a7c31524ec4580391",
+              "deb_sha256": "e4a4dc17913ded43f2a8571f9c8c214d05534632fc5a41705d6b39acd8d5f4a4",
+              "lib_sha256": "d40c6c4be043726abd201f64fdf1e74ee1d73c5f3aac22303948abb7b0d5499f"},
+}
+MAX_LIBATOMIC_DEB_BYTES = 1024 * 1024
 DOWNLOAD_URL = DOWNLOAD_BASE.format(DEFAULT_PLATFORM)
 MAX_ARCHIVE_BYTES = 100 * 1024 * 1024
 MAX_BINARY_BYTES = 128 * 1024 * 1024
@@ -225,11 +247,121 @@ def _extract_binary(archive_path, candidate_path):
         ) from error
 
 
-def _check_version(binary_path, runner=None, platform=DEFAULT_PLATFORM):
+def library_dir(soloist_root):
+    return os.path.join(soloist_root, "lib")
+
+
+def soloist_environment(soloist_root, base=None):
+    """Environment for Soloist: add our own library folder if it holds libraries."""
+    environment = dict(os.environ if base is None else base)
+    directory = library_dir(soloist_root)
+    if os.path.isdir(directory) and os.listdir(directory):
+        current = environment.get("LD_LIBRARY_PATH")
+        environment["LD_LIBRARY_PATH"] = directory + (":" + current if current else "")
+    return environment
+
+
+def _xz_decompress(data, runner=None):
+    """Decompress xz data; Kodi's Python on (Core|Libre)ELEC lacks lzma, busybox has xzcat."""
+    try:
+        import lzma
+        return lzma.decompress(data)
+    except ImportError:
+        pass
+    run = runner or subprocess.run
+    for command in (["xzcat"], ["xz", "-dc"], ["busybox", "xzcat"]):
+        try:
+            result = run(command, input=data, stdout=subprocess.PIPE,
+                         stderr=subprocess.DEVNULL, timeout=30, check=False)
+        except (OSError, subprocess.TimeoutExpired):
+            continue
+        if result.returncode == 0 and result.stdout:
+            return result.stdout
+    raise SoloistRuntimeError("Kein xz-Entpacker für libatomic gefunden")
+
+
+def _ar_member(data, prefix):
+    if data[:8] != b"!<arch>\n":
+        raise SoloistRuntimeError("libatomic-Paket hat ein ungültiges Format")
+    offset = 8
+    while offset + 60 <= len(data):
+        header = data[offset:offset + 60]
+        name = header[:16].decode("ascii", "replace").strip().rstrip("/")
+        size = int(header[48:58].decode("ascii").strip() or 0)
+        body = data[offset + 60:offset + 60 + size]
+        if name.startswith(prefix):
+            return name, body
+        offset += 60 + size + (size & 1)
+    raise SoloistRuntimeError("libatomic-Paket enthält keine Daten")
+
+
+def _fetch_libatomic_deb(spec, opener=None):
+    open_url = opener or urllib.request.urlopen
+    name = "libatomic1_{}_{}.deb".format(LIBATOMIC_VERSION, spec["deb_arch"])
+    urls = ("https://deb.debian.org/debian/pool/main/g/gcc-14/" + name,
+            "https://snapshot.debian.org/file/" + spec["snapshot_sha1"])
+    for url in urls:
+        request = urllib.request.Request(url, headers={"User-Agent": "Kodi-Soloist-Native"})
+        try:
+            response = open_url(request, timeout=DOWNLOAD_TIMEOUT_SECONDS,
+                                context=ssl.create_default_context())
+            with response:
+                if urlparse(response.geturl()).scheme.lower() != "https":
+                    continue
+                data = response.read(MAX_LIBATOMIC_DEB_BYTES + 1)
+        except Exception:
+            continue
+        if len(data) <= MAX_LIBATOMIC_DEB_BYTES and \
+                hashlib.sha256(data).hexdigest() == spec["deb_sha256"]:
+            return data
+    raise SoloistRuntimeError("libatomic konnte nicht von Debian geladen werden")
+
+
+def install_libatomic(soloist_root, platform, opener=None, runner=None):
+    """Install the pinned Debian libatomic.so.1 into Soloist's own library folder."""
+    spec = LIBATOMIC_PACKAGES.get(platform)
+    if spec is None:
+        raise MissingLibraryError("libatomic.so.1")
+    deb = _fetch_libatomic_deb(spec, opener)
+    name, payload = _ar_member(deb, "data.tar")
+    if name.endswith(".xz"):
+        payload = _xz_decompress(payload, runner)
+    elif not name.endswith(".gz"):
+        raise SoloistRuntimeError("libatomic-Paket hat ein unbekanntes Format")
+    wanted = "./usr/lib/{}/libatomic.so.1.2.0".format(spec["triplet"])
+    try:
+        with tarfile.open(fileobj=io.BytesIO(payload)) as archive:
+            member = archive.getmember(wanted)
+            if not member.isfile():
+                raise SoloistRuntimeError("libatomic-Paket enthält keine Bibliothek")
+            library = archive.extractfile(member).read()
+    except (KeyError, tarfile.TarError, OSError) as error:
+        raise SoloistRuntimeError("libatomic-Paket ist beschädigt") from error
+    if hashlib.sha256(library).hexdigest() != spec["lib_sha256"]:
+        raise SoloistRuntimeError("libatomic hat eine unerwartete Prüfsumme")
+    directory = library_dir(soloist_root)
+    os.makedirs(directory, mode=0o700, exist_ok=True)
+    descriptor, temporary = tempfile.mkstemp(prefix=".libatomic-", dir=directory)
+    try:
+        with os.fdopen(descriptor, "wb") as handle:
+            handle.write(library)
+        os.chmod(temporary, 0o644)
+        os.replace(temporary, os.path.join(directory, "libatomic.so.1"))
+    except OSError:
+        try:
+            os.unlink(temporary)
+        except OSError:
+            pass
+        raise
+    return os.path.join(directory, "libatomic.so.1")
+
+
+def _check_version(binary_path, runner=None, platform=DEFAULT_PLATFORM, environment=None):
     run = runner or subprocess.run
     try:
         result = run(
             [binary_path, "--version"],
+            env=environment,
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
             text=True,
@@ -250,7 +382,8 @@ def _check_version(binary_path, runner=None, platform=DEFAULT_PLATFORM):
     return output.strip()
 
 
-def install_soloist(data_dir, opener=None, runner=None, platform=None, progress=None):
+def install_soloist(data_dir, opener=None, runner=None, platform=None, progress=None,
+                    library_opener=None):
     """Download, validate, and atomically install Soloist under add-on data."""
     platform = platform or detect_platform()
     root = os.path.join(data_dir, "soloist")
@@ -277,7 +410,22 @@ def install_soloist(data_dir, opener=None, runner=None, platform=None, progress=
             progress("verify", 0, 0)
         _extract_binary(archive_path, candidate_path)
         _validate_elf(candidate_path, platform)
-        version = _check_version(candidate_path, runner=runner, platform=platform)
+        try:
+            version = _check_version(candidate_path, runner=runner, platform=platform,
+                                     environment=soloist_environment(root))
+        except MissingLibraryError as error:
+            if error.library != "libatomic.so.1":
+                raise
+            if progress is not None:
+                progress("library", 0, 0)
+            try:
+                install_libatomic(root, platform, opener=library_opener, runner=runner)
+            except MissingLibraryError:
+                raise
+            except (SoloistRuntimeError, OSError) as library_error:
+                raise MissingLibraryError("libatomic.so.1") from library_error
+            version = _check_version(candidate_path, runner=runner, platform=platform,
+                                     environment=soloist_environment(root))
         os.replace(candidate_path, final_path)
         return final_path, version
     except SoloistRuntimeError:
@@ -325,4 +473,6 @@ def refresh_state(version_text, today=None):
 
 def installed_version(binary_path, platform=DEFAULT_PLATFORM, runner=None):
     """`soloist --version` of the installed binary (raises SoloistRuntimeError)."""
-    return _check_version(binary_path, runner=runner, platform=platform)
+    root = os.path.dirname(os.path.dirname(binary_path))
+    return _check_version(binary_path, runner=runner, platform=platform,
+                          environment=soloist_environment(root))
