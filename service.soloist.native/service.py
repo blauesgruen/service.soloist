@@ -21,6 +21,7 @@ from runtime import SoloistRuntimeError
 from runtime import MissingLibraryError, UnsupportedPlatformError
 from runtime import binary_matches_platform, detect_platform
 from runtime import EXPIRED_EXIT_CODE, expiry_date, installed_version
+from runtime import install_libatomic
 from soloist_update import SoloistUpdater
 from audio import kodi_music_item, music_item_revision
 from audio import playback_snapshot
@@ -1813,7 +1814,9 @@ def _start_soloist(addon, data_path, process, audio, websocket, allow_download=F
         if updater is not None:
             updater.note_installed(version, platform)
     elif updater is not None and not process.is_running():
-        _check_soloist_lifetime(data_path, binary_path, platform, api_key, updater)
+        problem = _check_soloist_lifetime(data_path, binary_path, platform, api_key, updater)
+        if problem:
+            return problem
 
     if process.is_running():
         return "already_running"
@@ -1862,9 +1865,22 @@ def _check_soloist_lifetime(data_path, binary_path, platform, api_key, updater):
     """Log the build's expiry; replace an expired build now, a due one in background."""
     try:
         version = installed_version(binary_path, platform)
+    except MissingLibraryError as error:
+        # E.g. an installation from before 0.3.83 on 64-bit LibreELEC.
+        if error.library != "libatomic.so.1":
+            _safe_log("Soloist nicht startbar: {}".format(error), api_key, xbmc.LOGERROR)
+            return "library_missing"
+        try:
+            install_libatomic(os.path.dirname(os.path.dirname(binary_path)), platform)
+            version = installed_version(binary_path, platform)
+        except SoloistRuntimeError as repair_error:
+            _safe_log("libatomic konnte nicht nachgeladen werden: {}".format(repair_error),
+                      api_key, xbmc.LOGERROR)
+            return "library_missing"
+        _safe_log("libatomic für Soloist nachgeladen.", api_key)
     except SoloistRuntimeError as error:
         _safe_log("Soloist-Version nicht lesbar: {}".format(error), api_key, xbmc.LOGWARNING)
-        return
+        return None
     updater.note_installed(version, platform)
     state = updater.state()
     _safe_log("Soloist {}; läuft ab am {} ({}).".format(

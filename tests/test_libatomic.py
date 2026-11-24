@@ -127,3 +127,52 @@ class LibatomicTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ExistingInstallTests(unittest.TestCase):
+    """Soloist installed before 0.3.83 on 64-bit LibreELEC gets libatomic at start."""
+
+    def setUp(self):
+        import service
+        from soloist_update import SoloistUpdater
+        self.service = service
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.data = tmp.name
+        self.binary = os.path.join(self.data, "soloist", "bin", "soloist")
+        os.makedirs(os.path.dirname(self.binary))
+        with open(self.binary, "wb") as handle:
+            handle.write(make_elf(183, 2))
+        self.updater = SoloistUpdater(self.data, lambda message: None)
+        for patch in (mock.patch.object(service, "load_api_key", return_value="key"),
+                      mock.patch.object(service, "detect_platform", return_value="arm64")):
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def start(self, versions, repair=None):
+        process = mock.Mock()
+        process.is_running.return_value = False
+        process.start.return_value = "start_failed"
+        addon = mock.Mock(**{"getSetting.return_value": "Kodi Soloist"})
+        audio = mock.Mock(**{"availability.return_value": None})
+        with mock.patch.object(self.service, "installed_version", side_effect=versions), \
+                mock.patch.object(self.service, "install_libatomic",
+                                  side_effect=repair) as install:
+            code = self.service._start_soloist(addon, self.data, process, audio, mock.Mock(),
+                                               updater=self.updater)
+        return code, install, process
+
+    def test_missing_libatomic_is_fetched_before_start(self):
+        code, install, process = self.start(
+            [runtime.MissingLibraryError("libatomic.so.1"),
+             "soloist 1.4.0.9 build 1 (20261124) (linux/aarch64)"])
+        install.assert_called_once_with(os.path.join(self.data, "soloist"), "arm64")
+        process.start.assert_called_once()
+        self.assertEqual("start_failed", code)  # from the mocked process, not the library
+
+    def test_failed_fetch_reports_library_missing(self):
+        code, _, process = self.start(
+            [runtime.MissingLibraryError("libatomic.so.1")],
+            repair=runtime.SoloistRuntimeError("offline"))
+        self.assertEqual("library_missing", code)
+        process.start.assert_not_called()
