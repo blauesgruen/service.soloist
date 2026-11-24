@@ -365,3 +365,7 @@ Nach Angabe „Der Dienst auf CoreELEC ist aus“ veröffentlicht. BG-Commit 484
 ### Veröffentlichung 0.3.79 – 23. November 2026
 
 Ohne Stopp-Rückfrage veröffentlicht (Nutzerfreigabe vom 23.11.2026). BG-Commit e181b46. Index vor dem Commit geprüft. ZIP 2818997 Bytes, 20 Dateien (neu: soloist_update.py), SHA256 b3f5a5904b9c5cb277d3afd2d3e0919dfa9a1595694b9bcdda83308a7572e077. Quellcommit 4c0e704: Soloist-Binary automatisch aktualisieren (90-Tage-Grenze, Exit-Code 10). 0.3.78-ZIP/Prüfsumme entfernt. Kodi-Pages-Feed bytegleich zurückgelesen. 311 Tests bestanden.
+
+### Veröffentlichung 0.3.80 – 24. November 2026
+
+Ohne Stopp-Rückfrage veröffentlicht (Nutzerfreigabe vom 23.11.2026). BG-Commit 8a26be1. Index vor dem Commit geprüft. ZIP 2819941 Bytes, 20 Dateien, SHA256 7ad6074f8d0f45b6a26cdbd88b74c1f1c9130e2e499978cc217d93cb78c9ac0e. Quellcommit 633aed1: Fortschrittsdialog beim Soloist-Download. 0.3.79-ZIP/Prüfsumme entfernt. Kodi-Pages-Feed bytegleich zurückgelesen. 315 Tests bestanden.
