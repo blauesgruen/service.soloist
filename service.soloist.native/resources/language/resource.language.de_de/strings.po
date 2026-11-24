@@ -236,3 +236,11 @@ msgstr "Soloist ist abgelaufen und wird aktualisiert."
 msgctxt "#32066"
 msgid "Soloist could not be updated. Check the internet connection and restart Soloist."
 msgstr "Soloist konnte nicht aktualisiert werden. Bitte Internetverbindung prüfen und Soloist neu starten."
+
+msgctxt "#32067"
+msgid "Downloading Soloist from Spotify …"
+msgstr "Soloist wird von Spotify geladen …"
+
+msgctxt "#32068"
+msgid "Checking Soloist …"
+msgstr "Soloist wird geprüft …"

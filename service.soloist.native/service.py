@@ -36,6 +36,7 @@ from queue_bridge import SoloistQueueBridge
 ADDON_ID = "service.soloist.native"
 COMMAND_PROPERTY = "service.soloist.native.command"
 RESULT_PROPERTY = "service.soloist.native.result"
+PROGRESS_PROPERTY = "service.soloist.native.progress"
 UPDATE_READY_PROPERTY = "service.soloist.native.update_ready"
 # At most one automatic restart per hour after Soloist reports an expired build.
 EXPIRED_RESTART_PAUSE = 3600.0
@@ -1763,7 +1764,7 @@ def _expire_playback_command_confirmations(player_state, now=None):
 
 
 def _start_soloist(addon, data_path, process, audio, websocket, allow_download=False,
-                   updater=None):
+                   updater=None, progress=None):
     """Start Soloist without reporting success before the process exists."""
     api_key = load_api_key(data_path)
     device_name = addon.getSetting("device_name").strip()
@@ -1786,7 +1787,8 @@ def _start_soloist(addon, data_path, process, audio, websocket, allow_download=F
         if not allow_download:
             return "binary_missing"
         try:
-            binary_path, version = install_soloist(data_path, platform=platform)
+            binary_path, version = install_soloist(data_path, platform=platform,
+                                                   progress=progress)
             _safe_log("Spotify Soloist installiert ({}): {}".format(platform, version), api_key)
         except MissingLibraryError as error:
             _safe_log("Soloist-Installation fehlgeschlagen: {}".format(error),
@@ -1942,6 +1944,22 @@ def _service_soloist_update(addon, data_path, process, audio, websocket, player_
     _safe_log("Soloist-Neustart nach Aktualisierung: {}".format(code), process.api_key)
 
 
+def _download_progress(window, request_id):
+    """Publish download progress for the menu's progress dialog (whole percent)."""
+    last = {}
+
+    def report(stage, done, total):
+        percent = min(100, done * 100 // total) if total > 0 else 0
+        state = (stage, percent, done // (1024 * 1024))
+        if state == last.get("state"):
+            return
+        last["state"] = state
+        window.setProperty(PROGRESS_PROPERTY, json.dumps({
+            "request_id": request_id, "stage": stage, "percent": percent,
+            "done": done, "total": total}))
+    return report
+
+
 def _handle_command(command, addon, data_path, process, window, audio, websocket, player_state):
     request_id = command.get("request_id")
     action = command.get("action")
@@ -1999,7 +2017,9 @@ def _handle_command(command, addon, data_path, process, window, audio, websocket
         websocket,
         allow_download=bool(command.get("allow_download")),
         updater=player_state.get("soloist_updater"),
+        progress=_download_progress(window, request_id),
     )
+    window.clearProperty(PROGRESS_PROPERTY)
     if code in ("started", "already_running"):
         if code == "started":
             player_state["paused_stream_detached"] = False

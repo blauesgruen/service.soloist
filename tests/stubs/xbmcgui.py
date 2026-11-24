@@ -129,3 +129,25 @@ def getCurrentWindowId():
 
 def getCurrentWindowDialogId():
     return current_dialog_id
+
+
+class DialogProgress:
+    instances = []
+
+    def __init__(self):
+        self.updates = []
+        self.created = None
+        self.closed = False
+        DialogProgress.instances.append(self)
+
+    def create(self, heading, message=""):
+        self.created = (heading, message)
+
+    def update(self, percent, message=""):
+        self.updates.append((percent, message))
+
+    def iscanceled(self):
+        return False
+
+    def close(self):
+        self.closed = True

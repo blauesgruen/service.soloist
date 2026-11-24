@@ -15,6 +15,7 @@ from credentials import delete_api_key, load_api_key, save_api_key
 ADDON_ID = "service.soloist.native"
 COMMAND_PROPERTY = "service.soloist.native.command"
 RESULT_PROPERTY = "service.soloist.native.result"
+PROGRESS_PROPERTY = "service.soloist.native.progress"
 UPDATE_READY_PROPERTY = "service.soloist.native.update_ready"
 WINDOW_ID = 10000
 REQUEST_TIMEOUT_SECONDS = 90
@@ -53,9 +54,57 @@ def _request_service(action, allow_download=False, timeout=REQUEST_TIMEOUT_SECON
         "request_id": request_id,
     }
     window.setProperty(COMMAND_PROPERTY, json.dumps(payload))
+    progress = _DownloadProgress(window, request_id) if allow_download else None
+    try:
+        return _wait_for_result(window, monitor, request_id, timeout, progress)
+    finally:
+        if progress is not None:
+            progress.close()
+
+
+class _DownloadProgress:
+    """Progress dialog while the service downloads Soloist from Spotify."""
+
+    def __init__(self, window, request_id):
+        self.window = window
+        self.request_id = request_id
+        self.dialog = None
+
+    def update(self):
+        raw = self.window.getProperty(PROGRESS_PROPERTY)
+        if not raw:
+            return
+        try:
+            state = json.loads(raw)
+        except ValueError:
+            return
+        if state.get("request_id") != self.request_id:
+            return
+        addon = xbmcaddon.Addon()
+        if self.dialog is None:
+            self.dialog = xbmcgui.DialogProgress()
+            self.dialog.create(addon.getLocalizedString(32000), addon.getLocalizedString(32067))
+        if state.get("stage") == "verify":
+            self.dialog.update(100, addon.getLocalizedString(32068))
+            return
+        done_mb = state.get("done", 0) / 1048576.0
+        total_mb = state.get("total", 0) / 1048576.0
+        detail = ("{:.1f} / {:.1f} MB".format(done_mb, total_mb) if total_mb
+                  else "{:.1f} MB".format(done_mb))
+        self.dialog.update(int(state.get("percent", 0)),
+                           "{}\n{}".format(addon.getLocalizedString(32067), detail))
+
+    def close(self):
+        if self.dialog is not None:
+            self.dialog.close()
+
+
+def _wait_for_result(window, monitor, request_id, timeout, progress):
     for _ in range(int(timeout / 0.25)):
         if monitor.waitForAbort(0.25):
             return "invalid_command"
+        if progress is not None:
+            progress.update()
         raw_result = window.getProperty(RESULT_PROPERTY)
         if not raw_result:
             continue

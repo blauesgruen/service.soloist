@@ -107,7 +107,7 @@ def _validate_aarch64_elf(binary_path):
     _validate_elf(binary_path, "arm64")
 
 
-def _download_archive(archive_path, opener=None, platform=DEFAULT_PLATFORM):
+def _download_archive(archive_path, opener=None, platform=DEFAULT_PLATFORM, progress=None):
     open_url = opener or urllib.request.urlopen
     request = urllib.request.Request(
         DOWNLOAD_BASE.format(platform),
@@ -131,11 +131,17 @@ def _download_archive(archive_path, opener=None, platform=DEFAULT_PLATFORM):
                 raise SoloistRuntimeError(
                     "Der Download endete außerhalb der offiziellen Spotify-Quelle"
                 )
+            try:
+                expected = int(response.headers.get("Content-Length") or 0)
+            except (AttributeError, TypeError, ValueError):
+                expected = 0
             while True:
-                chunk = response.read(1024 * 1024)
+                chunk = response.read(256 * 1024)
                 if not chunk:
                     break
                 total += len(chunk)
+                if progress is not None:
+                    progress("download", total, expected)
                 if total > MAX_ARCHIVE_BYTES:
                     raise SoloistRuntimeError(
                         "Das Spotify-Archiv überschreitet die Größenbegrenzung"
@@ -244,7 +250,7 @@ def _check_version(binary_path, runner=None, platform=DEFAULT_PLATFORM):
     return output.strip()
 
 
-def install_soloist(data_dir, opener=None, runner=None, platform=None):
+def install_soloist(data_dir, opener=None, runner=None, platform=None, progress=None):
     """Download, validate, and atomically install Soloist under add-on data."""
     platform = platform or detect_platform()
     root = os.path.join(data_dir, "soloist")
@@ -266,7 +272,9 @@ def install_soloist(data_dir, opener=None, runner=None, platform=None):
             prefix=".soloist-", dir=binary_dir
         )
         os.close(candidate_descriptor)
-        _download_archive(archive_path, opener=opener, platform=platform)
+        _download_archive(archive_path, opener=opener, platform=platform, progress=progress)
+        if progress is not None:
+            progress("verify", 0, 0)
         _extract_binary(archive_path, candidate_path)
         _validate_elf(candidate_path, platform)
         version = _check_version(candidate_path, runner=runner, platform=platform)
