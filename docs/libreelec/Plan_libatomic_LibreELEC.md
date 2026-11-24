@@ -4,6 +4,8 @@ Stand 23. November 2026. Entscheidung des Nutzers: „ok, weg 1. plane und simul
 
 ## Status
 
+24.11.2026: **Abgelehnt, PR geschlossen.** Maintainer heitbaum verwies auf #11902 (Oktober 2026, gleicher Vorschlag wegen Soloist, bei der Recherche übersehen). Begründung dort: kein libatomic auf aarch64/x86_64 für ein einzelnes Closed-Source-Programm (zweiter gcc-Bau nötig). Soloist braucht libatomic nur wegen zu großer `std::atomic`-Strukturen (Audio-Streamer, Lautstärke-Normalisierung); das muss Spotify beheben (statisch linken oder Strukturen ändern). PR #12074 mit Dank geschlossen; Spotify-Issue spotify/soloist#16 mit 👍 und Kommentar unterstützt (1.4.0 braucht libatomic weiterhin). Das Add-on bleibt unverändert: Es meldet fehlendes libatomic und übernimmt eine korrigierte Soloist-Version automatisch (ab 0.3.79). Weg 2 nur auf ausdrücklichen Wunsch.
+
 23.11.2026: Pull Request eingereicht: https://github.com/LibreELEC/LibreELEC.tv/pull/12074 (Branch `gcc-libatomic-aarch64-x86_64` im Fork `blauesgruen/LibreELEC.tv`, Commit `d646d83a`, Basis `master` `b0e66050`). Das Add-on wählt ab 0.3.78 das passende Paket und meldet fehlendes libatomic.
 
 ## Ziel

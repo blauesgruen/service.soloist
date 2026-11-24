@@ -49,6 +49,7 @@ Beleg libatomic: In `packages/lang/gcc/package.mk` aktiviert LibreELEC libatomic
 ### Folgerung
 
 Entscheidung 23.11.2026: Weg 1 (LibreELEC baut libatomic). Plan, Simulation und Patch: `docs/libreelec/Plan_libatomic_LibreELEC.md`.
+Stand 24.11.2026: LibreELEC lehnt ab (siehe #11902); Lösung liegt bei Spotify (spotify/soloist#16). LibreELEC 64 Bit bleibt bis dahin nicht unterstützt.
 
 - **CoreELEC 22:** Alles erfüllt. Die automatische Paketauswahl ändert dort nichts.
 - **LibreELEC 13 auf 32-Bit-ARM (RPi2, H3, R40):** Nach der Quellenlage erfüllt, mit dem Paket `arm32`. Ungetestet, und die Leistung alter Geräte ist fraglich.
