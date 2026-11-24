@@ -377,3 +377,7 @@ Ohne Stopp-Rückfrage veröffentlicht (Nutzerfreigabe vom 23.11.2026). BG-Commit
 ### Veröffentlichung 0.3.82 – 24. November 2026
 
 Ohne Stopp-Rückfrage veröffentlicht (Nutzerfreigabe vom 23.11.2026). BG-Commit 2648bcc. Index vor dem Commit geprüft. ZIP 2820848 Bytes, 20 Dateien, SHA256 fbf7764f0a5ffa9009ae0be00eecfde3c4c1d73f44247ced9471f81c2c004685. Quellcommit 3e5dff0: PulseAudio-Prüfung vor Download und Start mit klaren Meldungen. 0.3.81-ZIP/Prüfsumme entfernt. Kodi-Pages-Feed bytegleich zurückgelesen. 325 Tests bestanden.
+
+### Veröffentlichung 0.3.83 – 24. November 2026
+
+Ohne Stopp-Rückfrage veröffentlicht (Nutzerfreigabe vom 23.11.2026). BG-Commit 5e6ddc8. Index vor dem Commit geprüft. ZIP 2822996 Bytes, 20 Dateien, SHA256 6245e89c5d9504ed8251f407b49e436bc71b11420d34f3232606b98c0290a16e. Quellcommit 4be8bee: libatomic aus Debian 13 für Systeme ohne libatomic (LibreELEC 64 Bit). 0.3.82-ZIP/Prüfsumme entfernt. Kodi-Pages-Feed bytegleich zurückgelesen. 332 Tests bestanden.
