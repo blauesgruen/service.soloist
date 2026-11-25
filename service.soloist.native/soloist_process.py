@@ -164,6 +164,14 @@ class SoloistProcess:
                     # Spotify loudness normalization per track (0.3.88).
                     "gaincalculator",
                     "normalization:",
+                    # Source quality per track (0.3.90 diagnosis): codec,
+                    # sample format, bitrate of what Spotify delivers.
+                    "codec:",
+                    "sample format:",
+                    "bitrate:",
+                    "file average bitrate",
+                    "bitrate_nominal",
+                    "bitrate downshift",
                 )
                 if is_error or (
                     verbose_logging

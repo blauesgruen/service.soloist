@@ -2,6 +2,10 @@
 
 Für Nutzer wichtige Änderungen von **Soloist for Spotify** (`service.soloist.native`). Technische Einzelheiten und Testprotokolle stehen in `ETAPPENSTATUS.md` und `docs/BG-Repository-Release.md`.
 
+## 0.3.90 – 25. November 2026
+
+- Diagnose: Soloists Angaben zur Quelle je Titel (Codec, Sample-Format, Bitrate) erscheinen im Kodi-Log. Grundlage für eine spätere Qualitätsanzeige im Skin.
+
 ## 0.3.89 – 25. November 2026
 
 - **Lautstärke-Kopplung entfernt** (aus 0.3.86–0.3.88): Der Ausgleich lief Soloists eigener Lautstärkeregelung hinterher; nach jeder Änderung in der App war es kurz zu laut (Übersteuern, Rauschen) oder zu leise, bis nach einigen Sekunden der richtige Pegel kam. Die Lautstärke regelt wieder Soloist selbst, wie bis 0.3.85. Die Übertragungsverstärkung wird beim Start auf neutral gesetzt, damit kein alter Wert von PulseAudio wiederhergestellt wird.
