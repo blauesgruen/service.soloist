@@ -25,7 +25,10 @@ except ImportError:
 from urllib.parse import urlsplit
 
 
-RATE = 48000
+# Spotify delivers 44.1 kHz; keeping it end to end avoids a PulseAudio
+# resampling step (was 48 kHz until 0.3.86). module-rtp-send carries any
+# rate with 16-bit L16, Kodi passes 44.1 kHz on with "best match" output.
+RATE = 44100
 CHANNELS = 2
 SINK_NAME = "soloist_native"
 TCP_SAMPLE_BYTES = 2

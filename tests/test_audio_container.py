@@ -7,7 +7,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "service.soloist.native"))
 
-from audio import MATROSKA_HEADER, _ebml_element, _pcm_cluster
+from audio import MATROSKA_HEADER, RATE, _ebml_element, _pcm_cluster
 
 
 def read_element(data, offset=0):
@@ -59,7 +59,7 @@ class MatroskaPcmTests(unittest.TestCase):
         self.assertEqual(2, int.from_bytes(track[0x83], "big"))
         self.assertEqual(b"A_PCM/INT/LIT", track[0x86])
         audio = children(track[0xE1])
-        self.assertEqual(48000.0, struct.unpack(">d", audio[0xB5])[0])
+        self.assertEqual(float(RATE), struct.unpack(">d", audio[0xB5])[0])
         self.assertEqual(2, int.from_bytes(audio[0x9F], "big"))
         self.assertEqual(16, int.from_bytes(audio[0x6264], "big"))
 
@@ -76,13 +76,13 @@ class MatroskaPcmTests(unittest.TestCase):
 
     def test_pcm_bytes_and_channel_order_survive_timestamped_blocks(self):
         payload = struct.pack("<4h", -32768, 32767, 0, -1) * 160
-        for frames_sent in (0, 320, 1280, 48000 * 60 * 60 * 12 + 320):
+        for frames_sent in (0, 320, 1280, RATE * 60 * 60 * 12 + 320):
             encoded = _pcm_cluster(payload, frames_sent)
             element_id, cluster, end = read_element(encoded)
             self.assertEqual(0x1F43B675, element_id)
             self.assertEqual(len(encoded), end)
             cluster = children(cluster)
-            self.assertEqual(frames_sent * 1000000 // 48000,
+            self.assertEqual(frames_sent * 1000000 // RATE,
                              int.from_bytes(cluster[0xE7], "big"))
             group = children(cluster[0xA0])
             self.assertNotIn(0xFB, group)  # no dependency on a prior block
@@ -95,10 +95,10 @@ class MatroskaPcmTests(unittest.TestCase):
         for frames in (320, 960, 320, 960, 320):
             _, cluster, _ = read_element(_pcm_cluster(b"\x00" * (frames * 4), frames_sent))
             timestamp = int.from_bytes(children(cluster)[0xE7], "big")
-            self.assertLessEqual(timestamp, frames_sent * 1000000 / 48000)
-            self.assertLess(frames_sent * 1000000 / 48000 - timestamp, 1)
+            self.assertLessEqual(timestamp, frames_sent * 1000000 / RATE)
+            self.assertLess(frames_sent * 1000000 / RATE - timestamp, 1)
             duration = int.from_bytes(children(children(cluster)[0xA0])[0x9B], "big")
-            self.assertEqual((frames_sent + frames) * 1000000 // 48000,
+            self.assertEqual((frames_sent + frames) * 1000000 // RATE,
                              timestamp + duration)
             frames_sent += frames
 
@@ -110,3 +110,11 @@ class MatroskaPcmTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+
+
+class SampleRateTests(unittest.TestCase):
+    def test_audio_path_runs_at_spotifys_44_1_khz(self):
+        # Null sink, RTP sender and the Matroska header (checked above) take RATE.
+        self.assertEqual(44100, RATE)

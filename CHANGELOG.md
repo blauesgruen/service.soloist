@@ -4,6 +4,7 @@ Für Nutzer wichtige Änderungen von **Soloist for Spotify** (`service.soloist.n
 
 ## 0.3.86 – 25. November 2026
 
+- **Abtastrate:** Der Audioweg läuft jetzt mit 44,1 kHz wie die Musik bei Spotify. Vorher rechnete PulseAudio jeden Titel auf 48 kHz um. Mit Kodis Ausgabe „Beste Übereinstimmung“ geht der Ton in 44,1 kHz an Verstärker oder Fernseher.
 - **Lautstärke:** Der Regler in der Spotify-App stellt jetzt Kodis Lautstärke ein; Soloist selbst spielt immer mit voller Lautstärke. Vorher senkte Soloist den Ton digital ab, bevor er auf 16 Bit übertragen wurde (bei 40 % etwa −23 dB), das kostete Auflösung. Änderungen in Kodi erscheinen am App-Regler. Endet die Spotify-Wiedergabe auf diesem Gerät, stellt das Add-on Kodis vorherige Lautstärke wieder her. Abschaltbar in den Einstellungen.
 
 ## 0.3.85 – 24. November 2026

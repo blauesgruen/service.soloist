@@ -1207,7 +1207,7 @@ class AudioPathTests(unittest.TestCase):
         self.assertEqual("Latest", state["pending_info_tag"].music_info_tag.values["title"])
 
     def test_matroska_queue_and_silence_keep_their_audio_duration(self):
-        self.assertEqual(192000, TCP_BYTES_PER_SECOND)
+        self.assertEqual(44100 * 2 * 2, TCP_BYTES_PER_SECOND)  # 44.1 kHz, stereo, 16 bit
         self.assertEqual(TCP_BYTES_PER_SECOND // 2, TCP_QUEUE_LIMIT)
         self.assertEqual(TCP_BYTES_PER_SECOND // 50, len(TCP_SILENCE_CHUNK))
         self.assertFalse(any(TCP_SILENCE_CHUNK))
