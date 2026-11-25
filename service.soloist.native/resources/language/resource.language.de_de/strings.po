@@ -261,10 +261,3 @@ msgctxt "#32072"
 msgid "PulseAudio has no audio output device."
 msgstr "PulseAudio hat kein Ausgabegerät."
 
-msgctxt "#32073"
-msgid "Spotify volume controls Kodi volume"
-msgstr "Spotify-Lautstärke regelt Kodi-Lautstärke"
-
-msgctxt "#32074"
-msgid "The volume slider in the Spotify app sets Kodi's volume; Soloist itself always plays at full level for best quality. Changes in Kodi are shown in the app. Kodi's previous volume is restored when Spotify stops playing on this device."
-msgstr "Der Lautstärkeregler der Spotify-App stellt Kodis Lautstärke ein; Soloist selbst spielt für beste Qualität immer mit voller Lautstärke. Änderungen in Kodi erscheinen in der App. Wenn Spotify nicht mehr auf diesem Gerät spielt, stellt das Add-on Kodis vorherige Lautstärke wieder her."

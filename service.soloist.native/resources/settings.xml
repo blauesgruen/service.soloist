@@ -18,14 +18,6 @@
           <default>true</default>
           <control type="toggle" />
         </setting>
-        <setting id="volume_via_kodi"
-                 type="boolean"
-                 label="32073"
-                 help="32074">
-          <level>0</level>
-          <default>true</default>
-          <control type="toggle" />
-        </setting>
         <setting id="audio_diagnostics"
                  type="boolean"
                  label="32052"

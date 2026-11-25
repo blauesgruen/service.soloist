@@ -55,7 +55,6 @@ Danach startet Soloist bei jedem Kodi-Start automatisch.
 |---|---|
 | Spotify-Connect-Gerätename | Name des Geräts in der Spotify-App. |
 | Meldungen bei Statusänderungen | Kurze Kodi-Hinweise, wenn Soloist startet, die Verbindung verliert oder Kodi einen Songstart nicht übernehmen kann. |
-| Spotify-Lautstärke regelt Kodi-Lautstärke | Standardmäßig an. Der Spotify-Regler stellt Kodis Lautstärke ein, Soloist spielt immer mit voller Lautstärke (bessere Qualität). Kodis vorherige Lautstärke wird wiederhergestellt, wenn Spotify nicht mehr auf diesem Gerät spielt. |
 | Soloist-Audiodiagnose | Ausführliches Protokoll für die Fehlersuche. Standardmäßig aus. |
 
 ## Bedienung

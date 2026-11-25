@@ -2,6 +2,13 @@
 
 Für Nutzer wichtige Änderungen von **Soloist for Spotify** (`service.soloist.native`). Technische Einzelheiten und Testprotokolle stehen in `ETAPPENSTATUS.md` und `docs/BG-Repository-Release.md`.
 
+## 0.3.89 – 25. November 2026
+
+- **Lautstärke-Kopplung entfernt** (aus 0.3.86–0.3.88): Der Ausgleich lief Soloists eigener Lautstärkeregelung hinterher; nach jeder Änderung in der App war es kurz zu laut (Übersteuern, Rauschen) oder zu leise, bis nach einigen Sekunden der richtige Pegel kam. Die Lautstärke regelt wieder Soloist selbst, wie bis 0.3.85. Die Übertragungsverstärkung wird beim Start auf neutral gesetzt, damit kein alter Wert von PulseAudio wiederhergestellt wird.
+- Änderungen in den Add-on-Einstellungen (z. B. Audiodiagnose) wirken jetzt sofort, ohne Neustart.
+- Spotifys Lautstärke-Normalisierung lässt sich für Soloist nicht abschalten (weder in der App noch über eine lokale Einstellung); daher keine Option dafür.
+- Bleibt: 44,1 kHz ohne Umrechnung, Mischung in 32-Bit-Gleitkomma.
+
 ## 0.3.88 – 25. November 2026
 
 - Sicherheit beim Lautstärke-Ausgleich: PulseAudio stellt nach einem Neustart die zuletzt genutzte Verstärkung wieder her. Das Add-on setzt sie direkt nach dem Einrichten neutral (100 %), so dass es nie lauter als vorgesehen wird, und gleicht danach durchgehend aus, solange Soloist läuft. Ist „Spotify-Lautstärke regelt Kodi-Lautstärke“ aus, bleibt die Verstärkung neutral.

@@ -1199,11 +1199,10 @@ class PulseRtpAudio:
                         "Der vorherige PulseAudio-Standardausgang ist nicht mehr vorhanden"
                     )
             self._restore_moved_inputs()
-            # module-stream-restore brings back the RTP stream's last gain
-            # (e.g. +40 dB from a very low app volume). Start neutral; the
-            # volume sync sets the matching gain once Soloist's stream exists.
+            # module-stream-restore may bring back an old RTP gain from
+            # 0.3.86-0.3.88 (up to +40 dB). Always start at unity.
             try:
-                self.compensate_stream_volume(neutral=True)
+                self.reset_rtp_gain()
             except (AudioSetupError, ValueError):
                 self.logger("RTP-Verstärkung konnte nicht neutral gesetzt werden.")
         except Exception:
@@ -1219,32 +1218,17 @@ class PulseRtpAudio:
         )
         return self.playback_url
 
-    def compensate_stream_volume(self, neutral=False):
-        """Undo Soloist's volume before the 16-bit RTP conversion.
+    def reset_rtp_gain(self):
+        """Set the RTP sender's recording stream to unity gain.
 
-        Soloist applies the Spotify app volume to its PulseAudio stream and
-        follows changes made to it, so the stream is left alone. The capture
-        sink mixes in float (lossless); the RTP sender's recording stream
-        gets the inverse gain, so 16 bits carry the full level. Kodi applies
-        the app volume instead. Returns the gain set (raw PA volume) or None.
+        0.3.86-0.3.88 changed this gain to undo Soloist's volume (removed in
+        0.3.89, it lagged Soloist). module-stream-restore would bring such
+        an old gain back, possibly far too loud, so it is reset at setup.
         """
         if not self.module_ids:
             return None
         outputs = json.loads(self._pactl("--format=json", "list", "source-outputs"))
-        if neutral:
-            return self._set_rtp_gain(outputs, PA_VOLUME_NORM)
-        sinks = json.loads(self._pactl("--format=json", "list", "sinks"))
-        inputs = json.loads(self._pactl("--format=json", "list", "sink-inputs"))
-        sink = next((item for item in sinks if item.get("name") == self.sink_name), None)
-        if sink is None:
-            return None
-        values = [channel.get("value") for item in inputs if item.get("sink") == sink.get("index")
-                  for channel in (item.get("volume") or {}).values() if isinstance(channel, dict)]
-        values = [value for value in values if isinstance(value, int) and value > 0]
-        if not values:
-            return None
-        attenuation = max(values)
-        return self._set_rtp_gain(outputs, PA_VOLUME_NORM * PA_VOLUME_NORM // attenuation)
+        return self._set_rtp_gain(outputs, PA_VOLUME_NORM)
 
     def _set_rtp_gain(self, outputs, gain):
         # The RTP sender is the second module we load (after the null sink).
