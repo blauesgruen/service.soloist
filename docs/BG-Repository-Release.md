@@ -399,3 +399,7 @@ Nach ausdrücklicher Freigabe („Ja“) veröffentlicht. BG-Commit f3c719e. Gan
 ### Veröffentlichung 0.3.87 – 25. November 2026
 
 Nach ausdrücklicher Freigabe („Lege die ZIP ins Repo“) veröffentlicht. BG-Commit 7d6b43f. Ganzer Metadatenblock aus addon.xml übernommen, Index vor dem Commit geprüft. ZIP 2827001 Bytes, 21 Dateien, SHA256 f9b3c7bd91dcb471945c6f8eb4ebc2ec22f7b0d29a24c1b58ac4e8e6ed22c1bc. Quellcommit 96dca4e: Soloist-Lautstärke wird vor der 16-Bit-Wandlung ausgeglichen statt zurückgesetzt (Float-Sink, inverse Verstärkung am RTP-Aufnahmestrom). 0.3.86-ZIP/Prüfsumme entfernt. Kodi-Pages-Feed bytegleich zurückgelesen. 348 Tests bestanden.
+
+### Veröffentlichung 0.3.88 – 25. November 2026
+
+Nach ausdrücklicher Freigabe („Ja“) veröffentlicht. BG-Commit 19e5ebe. Ganzer Metadatenblock aus addon.xml übernommen, Index vor dem Commit geprüft. ZIP 2827481 Bytes, 21 Dateien, SHA256 4189e1609bbd857c286ded945df1d1b5c00541b7042a37905a5559c37b911d87. Quellcommit f6297da: RTP-Verstärkung startet neutral, Ausgleich läuft durchgehend bzw. neutral bei abgeschalteter Option; Soloists Normalisierungszeilen im Log. 0.3.87-ZIP/Prüfsumme entfernt. Kodi-Pages-Feed bytegleich zurückgelesen. 352 Tests bestanden.
