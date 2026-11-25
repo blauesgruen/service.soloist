@@ -1199,6 +1199,13 @@ class PulseRtpAudio:
                         "Der vorherige PulseAudio-Standardausgang ist nicht mehr vorhanden"
                     )
             self._restore_moved_inputs()
+            # module-stream-restore brings back the RTP stream's last gain
+            # (e.g. +40 dB from a very low app volume). Start neutral; the
+            # volume sync sets the matching gain once Soloist's stream exists.
+            try:
+                self.compensate_stream_volume(neutral=True)
+            except (AudioSetupError, ValueError):
+                self.logger("RTP-Verstärkung konnte nicht neutral gesetzt werden.")
         except Exception:
             self.cleanup()
             raise
@@ -1212,7 +1219,7 @@ class PulseRtpAudio:
         )
         return self.playback_url
 
-    def compensate_stream_volume(self):
+    def compensate_stream_volume(self, neutral=False):
         """Undo Soloist's volume before the 16-bit RTP conversion.
 
         Soloist applies the Spotify app volume to its PulseAudio stream and
@@ -1223,9 +1230,11 @@ class PulseRtpAudio:
         """
         if not self.module_ids:
             return None
+        outputs = json.loads(self._pactl("--format=json", "list", "source-outputs"))
+        if neutral:
+            return self._set_rtp_gain(outputs, PA_VOLUME_NORM)
         sinks = json.loads(self._pactl("--format=json", "list", "sinks"))
         inputs = json.loads(self._pactl("--format=json", "list", "sink-inputs"))
-        outputs = json.loads(self._pactl("--format=json", "list", "source-outputs"))
         sink = next((item for item in sinks if item.get("name") == self.sink_name), None)
         if sink is None:
             return None
@@ -1235,7 +1244,9 @@ class PulseRtpAudio:
         if not values:
             return None
         attenuation = max(values)
-        gain = PA_VOLUME_NORM * PA_VOLUME_NORM // attenuation
+        return self._set_rtp_gain(outputs, PA_VOLUME_NORM * PA_VOLUME_NORM // attenuation)
+
+    def _set_rtp_gain(self, outputs, gain):
         # The RTP sender is the second module we load (after the null sink).
         rtp_module = str(self.module_ids[-1])
         for item in outputs:

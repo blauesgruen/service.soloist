@@ -27,6 +27,7 @@ class Harness:
         self.kodi_sets = []
         self.sent = []
         self.resets = 0
+        self.neutral_resets = 0
         self.clock = Clock()
         self.enabled = enabled
         self.sync = VolumeSync(lambda: self.kodi, self.set_kodi, self.sent.append,
@@ -36,8 +37,11 @@ class Harness:
         self.kodi = value
         self.kodi_sets.append(value)
 
-    def reset(self):
-        self.resets += 1
+    def reset(self, neutral=False):
+        if neutral:
+            self.neutral_resets += 1
+        else:
+            self.resets += 1
 
 
 class VolumeSyncTests(unittest.TestCase):
@@ -172,3 +176,45 @@ class FollowUpTests(unittest.TestCase):
         h.clock.now += 1
         h.sync.tick(active=True)
         self.assertEqual([], h.sent)
+
+
+class SafetyTests(unittest.TestCase):
+    def test_gain_follows_soloist_even_when_kodi_does_not_play_it(self):
+        h = Harness()
+        h.sync.tick(active=False, running=True)
+        self.assertEqual(1, h.resets)
+        self.assertEqual([], h.kodi_sets)
+
+    def test_disabled_holds_gain_neutral_once(self):
+        h = Harness(enabled=False)
+        for _ in range(3):
+            h.sync.tick(active=True, running=True)
+        self.assertEqual((0, 1), (h.resets, h.neutral_resets))
+        h.enabled = True
+        h.sync.tick(active=True, running=True)
+        h.enabled = False
+        h.sync.tick(active=True, running=True)
+        self.assertEqual(2, h.neutral_resets)
+
+    def test_nothing_while_soloist_stopped(self):
+        h = Harness()
+        h.sync.tick(active=False, running=False)
+        self.assertEqual((0, 0), (h.resets, h.neutral_resets))
+
+
+class NeutralGainTests(unittest.TestCase):
+    def test_neutral_sets_rtp_stream_to_unity(self):
+        calls = []
+        outputs = [{"index": 4, "owner_module": "22",
+                    "volume": {"front-left": {"value": 1500000}}}]
+
+        def runner(arguments, **kwargs):
+            calls.append(arguments[1:])
+            if arguments[-1] == "source-outputs":
+                return SimpleNamespace(returncode=0, stdout=json.dumps(outputs))
+            return SimpleNamespace(returncode=0, stdout="")
+        audio = PulseRtpAudio(tempfile.mkdtemp(), lambda m: None, runner=runner)
+        audio.module_ids = ["21", "22"]
+        self.assertEqual(65536, audio.compensate_stream_volume(neutral=True))
+        self.assertIn(["set-source-output-volume", "4", "65536"], calls)
+        self.assertFalse(any(c[-1] in ("sinks", "sink-inputs") for c in calls))

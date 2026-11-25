@@ -2731,8 +2731,9 @@ def run_service():
                     _notify(addon, 32044, xbmcgui.NOTIFICATION_ERROR)
             _service_soloist_update(addon, data_path, process, audio, websocket, player_state)
             try:
+                running = process.is_running()
                 player_state["volume_sync"].tick(
-                    process.is_running() and _soloist_audible_source(player_state))
+                    running and _soloist_audible_source(player_state), running=running)
             except (RuntimeError, ValueError, TypeError, AudioSetupError) as error:
                 _safe_log("Lautstärke-Abgleich übersprungen ({}).".format(type(error).__name__),
                           level=xbmc.LOGDEBUG)

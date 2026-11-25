@@ -41,6 +41,7 @@ class VolumeSync:
         self.expected_kodi_volume = None
         self.last_stream_check = None
         self.last_kodi_check = None
+        self.neutral = False
 
     @property
     def engaged(self):
@@ -60,9 +61,23 @@ class VolumeSync:
             # check again shortly instead of after the normal interval.
             self.last_stream_check = self.clock() - STREAM_CHECK_SECONDS + FOLLOW_UP_SECONDS
 
-    def tick(self, active):
-        """Called from the service loop; keeps stream, Kodi and Soloist in step."""
-        if not self.enabled() or not active:
+    def tick(self, active, running=True):
+        """Called from the service loop; keeps stream, Kodi and Soloist in step.
+
+        The compensating gain must always match Soloist's stream while
+        Soloist runs (PulseAudio restores old gains on its own); with the
+        feature off it is held neutral so Soloist's volume works as before.
+        """
+        if not self.enabled():
+            self._release()
+            if running and not self.neutral:
+                self._reset_stream(force=True, neutral=True)
+                self.neutral = True
+            return
+        self.neutral = False
+        if running:
+            self._reset_stream()
+        if not active:
             self._release()
             return
         if not self.engaged and self.soloist_volume is not None:
@@ -70,7 +85,6 @@ class VolumeSync:
             self._apply_to_kodi(self.soloist_volume)
         if not self.engaged:
             return
-        self._reset_stream()
         now = self.clock()
         if self.last_kodi_check is not None and now - self.last_kodi_check < KODI_CHECK_SECONDS:
             return
@@ -97,14 +111,17 @@ class VolumeSync:
             self.expected_kodi_volume = volume
             self.set_kodi_volume(volume)
 
-    def _reset_stream(self, force=False):
+    def _reset_stream(self, force=False, neutral=False):
         now = self.clock()
         if (not force and self.last_stream_check is not None
                 and now - self.last_stream_check < STREAM_CHECK_SECONDS):
             return
         self.last_stream_check = now
         try:
-            self.reset_stream_volume()
+            if neutral:
+                self.reset_stream_volume(neutral=True)
+            else:
+                self.reset_stream_volume()
         except Exception as error:  # diagnostics only; playback continues
             self.logger("Soloist-Stream-Lautstärke nicht zurückgesetzt ({}).".format(
                 type(error).__name__))
