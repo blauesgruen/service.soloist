@@ -407,3 +407,7 @@ Nach ausdrücklicher Freigabe („Ja“) veröffentlicht. BG-Commit 19e5ebe. Gan
 ### Veröffentlichung 0.3.89 – 25. November 2026
 
 Nach ausdrücklicher Freigabe („Ja, danach direkt ins Repo“) veröffentlicht. BG-Commit 0a4adda. Ganzer Metadatenblock aus addon.xml übernommen, Index vor dem Commit geprüft. ZIP aus den versionierten Dateien gebaut (volume_sync.py entfernt), 2824948 Bytes, 20 Dateien, SHA256 1b840ccee980d552a84555de52568568f09af11cacbbe51503a18d4a9d9b414d. Quellcommit 9446f09: Lautstärke-Kopplung entfernt, RTP-Verstärkung beim Setup neutral, Einstellungen live. 0.3.88-ZIP/Prüfsumme entfernt. Kodi-Pages-Feed bytegleich zurückgelesen. 340 Tests bestanden.
+
+### Veröffentlichung 0.3.90 – 25. November 2026
+
+Nach ausdrücklicher Freigabe („lege die zip ins repo“) veröffentlicht. BG-Commit 3b33295. Ganzer Metadatenblock aus addon.xml übernommen, Index vor dem Commit geprüft. ZIP 2825085 Bytes, 20 Dateien, SHA256 1486cc73391a42e55a4004de0166f182ae61a9dfd2857d38e160b5c48437189a. Quellcommit 5b8605e: Diagnose der Quellqualität (Codec, Sample-Format, Bitrate) im Log. 0.3.89-ZIP/Prüfsumme entfernt. Kodi-Pages-Feed bytegleich zurückgelesen. 340 Tests bestanden.
