@@ -2614,7 +2614,7 @@ def run_service():
     player_state["volume_sync"] = VolumeSync(
         _kodi_volume, _set_kodi_volume,
         lambda volume: websocket.send_command("set_volume", volume=int(volume)),
-        audio.reset_stream_volume,
+        audio.compensate_stream_volume,
         enabled=lambda: addon.getSettingBool("volume_via_kodi"),
         logger=lambda message: _safe_log(message, process.api_key))
     _safe_log("Kodi-Service gestartet; Soloist-Autostart wartet kurz.")

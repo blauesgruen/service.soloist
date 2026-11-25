@@ -29,6 +29,7 @@ from urllib.parse import urlsplit
 # resampling step (was 48 kHz until 0.3.86). module-rtp-send carries any
 # rate with 16-bit L16, Kodi passes 44.1 kHz on with "best match" output.
 RATE = 44100
+PA_VOLUME_NORM = 65536
 CHANNELS = 2
 SINK_NAME = "soloist_native"
 TCP_SAMPLE_BYTES = 2
@@ -1166,7 +1167,9 @@ class PulseRtpAudio:
             self._load_module(
                 "module-null-sink",
                 "sink_name={}".format(self.sink_name),
-                "format=s16le",
+                # Float keeps Soloist's volume attenuation lossless; the RTP
+                # sender compensates it before converting to 16 bit.
+                "format=float32le",
                 "rate={}".format(RATE),
                 "channels={}".format(CHANNELS),
                 "sink_properties=device.description=Soloist_Capture_INTERNAL",
@@ -1209,27 +1212,43 @@ class PulseRtpAudio:
         )
         return self.playback_url
 
-    def reset_stream_volume(self):
-        """Set every stream on our capture sink to 100 % (Soloist's app volume).
+    def compensate_stream_volume(self):
+        """Undo Soloist's volume before the 16-bit RTP conversion.
 
-        Returns the number of streams changed. Only our own sink is touched.
+        Soloist applies the Spotify app volume to its PulseAudio stream and
+        follows changes made to it, so the stream is left alone. The capture
+        sink mixes in float (lossless); the RTP sender's recording stream
+        gets the inverse gain, so 16 bits carry the full level. Kodi applies
+        the app volume instead. Returns the gain set (raw PA volume) or None.
         """
         if not self.module_ids:
-            return 0
+            return None
         sinks = json.loads(self._pactl("--format=json", "list", "sinks"))
         inputs = json.loads(self._pactl("--format=json", "list", "sink-inputs"))
-        ours = {sink.get("index") for sink in sinks if sink.get("name") == self.sink_name}
-        changed = 0
-        for item in inputs:
-            if item.get("sink") not in ours or item.get("index") is None:
+        outputs = json.loads(self._pactl("--format=json", "list", "source-outputs"))
+        sink = next((item for item in sinks if item.get("name") == self.sink_name), None)
+        if sink is None:
+            return None
+        values = [channel.get("value") for item in inputs if item.get("sink") == sink.get("index")
+                  for channel in (item.get("volume") or {}).values() if isinstance(channel, dict)]
+        values = [value for value in values if isinstance(value, int) and value > 0]
+        if not values:
+            return None
+        attenuation = max(values)
+        gain = PA_VOLUME_NORM * PA_VOLUME_NORM // attenuation
+        # The RTP sender is the second module we load (after the null sink).
+        rtp_module = str(self.module_ids[-1])
+        for item in outputs:
+            if str(item.get("owner_module")) != rtp_module:
                 continue
-            channels = (item.get("volume") or {}).values()
-            if channels and all(str(channel.get("value_percent", "")).strip() == "100%"
-                                for channel in channels if isinstance(channel, dict)):
-                continue
-            self._pactl("set-sink-input-volume", str(item.get("index")), "100%")
-            changed += 1
-        return changed
+            current = [channel.get("value") for channel in (item.get("volume") or {}).values()
+                       if isinstance(channel, dict)]
+            if current and all(isinstance(value, int) and abs(value - gain) <= gain // 100
+                               for value in current):
+                return gain
+            self._pactl("set-source-output-volume", str(item.get("index")), str(gain))
+            return gain
+        return None
 
     def _sink_input_routes(self):
         try:

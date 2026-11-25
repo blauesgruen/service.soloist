@@ -103,36 +103,72 @@ class VolumeSyncTests(unittest.TestCase):
         self.assertEqual([], h.kodi_sets)
 
 
-class StreamResetTests(unittest.TestCase):
-    def test_only_streams_on_our_sink_below_full_are_reset(self):
-        calls = []
-        sinks = [{"index": 0, "name": "alsa_output"}, {"index": 7, "name": None}]
-        inputs = [
-            {"index": 1, "sink": 7, "volume": {"front-left": {"value_percent": "41%"},
-                                               "front-right": {"value_percent": "41%"}}},
-            {"index": 2, "sink": 7, "volume": {"front-left": {"value_percent": "100%"}}},
-            {"index": 3, "sink": 0, "volume": {"front-left": {"value_percent": "20%"}}},
+class StreamCompensationTests(unittest.TestCase):
+    def make(self, stream_value, rtp_value=65536):
+        self.calls = []
+        audio = PulseRtpAudio(tempfile.mkdtemp(), lambda m: None, runner=self.runner)
+        audio.module_ids = ["21", "22"]  # null sink, rtp sender
+        self.sinks = [{"index": 0, "name": "alsa_output"},
+                      {"index": 7, "name": audio.sink_name}]
+        self.inputs = [
+            {"index": 1, "sink": 7, "volume": {"front-left": {"value": stream_value},
+                                               "front-right": {"value": stream_value}}},
+            {"index": 3, "sink": 0, "volume": {"front-left": {"value": 1000}}},
         ]
+        self.outputs = [
+            {"index": 4, "owner_module": "22", "volume": {"front-left": {"value": rtp_value},
+                                                          "front-right": {"value": rtp_value}}},
+            {"index": 5, "owner_module": "9", "volume": {"mono": {"value": 65536}}},
+        ]
+        return audio
 
-        def runner(arguments, **kwargs):
-            calls.append(arguments[1:])
-            if arguments[-1] == "sinks":
-                return SimpleNamespace(returncode=0, stdout=json.dumps(sinks))
-            if arguments[-1] == "sink-inputs":
-                return SimpleNamespace(returncode=0, stdout=json.dumps(inputs))
-            return SimpleNamespace(returncode=0, stdout="")
-        audio = PulseRtpAudio(tempfile.mkdtemp(), lambda m: None, runner=runner)
-        sinks[1]["name"] = audio.sink_name
-        audio.module_ids = ["5"]
-        self.assertEqual(1, audio.reset_stream_volume())
-        self.assertIn(["set-sink-input-volume", "1", "100%"], calls)
-        self.assertNotIn(["set-sink-input-volume", "3", "100%"], calls)
+    def runner(self, arguments, **kwargs):
+        self.calls.append(arguments[1:])
+        data = {"sinks": self.sinks, "sink-inputs": self.inputs,
+                "source-outputs": self.outputs}.get(arguments[-1])
+        return SimpleNamespace(returncode=0, stdout=json.dumps(data) if data is not None else "")
+
+    def test_inverse_gain_on_rtp_stream_soloist_stream_untouched(self):
+        audio = self.make(26629)  # app ~41 %, -23.47 dB
+        gain = audio.compensate_stream_volume()
+        self.assertEqual(65536 * 65536 // 26629, gain)
+        self.assertIn(["set-source-output-volume", "4", str(gain)], self.calls)
+        self.assertFalse(any(c[0] == "set-sink-input-volume" for c in self.calls))
+        self.assertFalse(any(c[:2] == ["set-source-output-volume", "5"] for c in self.calls))
+
+    def test_full_volume_needs_no_change(self):
+        audio = self.make(65536, rtp_value=65536)
+        self.assertEqual(65536, audio.compensate_stream_volume())
+        self.assertFalse(any(c[0].startswith("set-") for c in self.calls))
+
+    def test_muted_or_missing_stream_leaves_gain(self):
+        audio = self.make(0)
+        self.assertIsNone(audio.compensate_stream_volume())
+        self.assertFalse(any(c[0].startswith("set-") for c in self.calls))
 
     def test_nothing_before_setup(self):
         audio = PulseRtpAudio(tempfile.mkdtemp(), lambda m: None,
                               runner=lambda *a, **k: self.fail("pactl called"))
-        self.assertEqual(0, audio.reset_stream_volume())
+        self.assertIsNone(audio.compensate_stream_volume())
 
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class FollowUpTests(unittest.TestCase):
+    def test_compensation_rechecked_shortly_after_app_change(self):
+        h = Harness()
+        h.sync.on_soloist_volume(45, active=True)
+        self.assertEqual(1, h.resets)
+        h.clock.now += 0.35
+        h.sync.tick(active=True)
+        self.assertEqual(2, h.resets)
+
+    def test_kodi_rounding_does_not_echo(self):
+        h = Harness()
+        h.sync.on_soloist_volume(45, active=True)
+        h.kodi = 44
+        h.clock.now += 1
+        h.sync.tick(active=True)
+        self.assertEqual([], h.sent)

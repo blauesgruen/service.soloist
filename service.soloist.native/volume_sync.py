@@ -1,18 +1,21 @@
 """Spotify volume slider drives Kodi's volume instead of attenuating Soloist.
 
 Soloist applies the Spotify app volume as the PulseAudio volume of its own
-stream (measured: app ~40 % -> stream 41 % / -23.5 dB). That attenuation
-happens before the 16-bit capture, so it costs resolution. Instead the
-stream is kept at 100 %, the app value is applied to Kodi's volume (float
-pipeline, 24-bit output) and Kodi volume changes are reported back to
-Soloist so the app slider follows. Kodi's previous volume is restored when
-Soloist stops being the active source.
+stream (measured: app ~40 % -> stream 41 % / -23.5 dB) and adopts changes
+made to that stream (resetting it to 100 % made the app jump to 100, 0.3.86).
+So the stream is left alone: the capture sink mixes in float and the RTP
+sender gets the inverse gain before the 16-bit conversion
+(`compensate_stream_volume`). The app value is applied to Kodi's volume
+(float pipeline, 24-bit output) and Kodi volume changes are reported back
+to Soloist so the app slider follows. Kodi's previous volume is restored
+when Soloist stops being the active source.
 """
 
 import time
 
 STREAM_CHECK_SECONDS = 2.0
 KODI_CHECK_SECONDS = 0.5
+FOLLOW_UP_SECONDS = 0.3
 
 
 def _volume(value):
@@ -53,6 +56,9 @@ class VolumeSync:
             self._engage()
             self._apply_to_kodi(volume)
             self._reset_stream(force=True)
+            # Soloist may update its PulseAudio stream just after the event:
+            # check again shortly instead of after the normal interval.
+            self.last_stream_check = self.clock() - STREAM_CHECK_SECONDS + FOLLOW_UP_SECONDS
 
     def tick(self, active):
         """Called from the service loop; keeps stream, Kodi and Soloist in step."""
@@ -70,7 +76,8 @@ class VolumeSync:
             return
         self.last_kodi_check = now
         current = _volume(self.get_kodi_volume())
-        if current is None or current == self.expected_kodi_volume:
+        if current is None or (self.expected_kodi_volume is not None
+                               and abs(current - self.expected_kodi_volume) <= 1):
             return
         # Changed in Kodi (remote, skin): let the Spotify slider follow.
         self.expected_kodi_volume = current
