@@ -35,6 +35,7 @@ MAX_RESOLVE_WAIT = RESOLVE_TIMEOUT + (MAX_JUMP_STEPS - 1) * JUMP_STEP_SECONDS
 FAST_LOOP_SECONDS = 0.05
 SLOW_LOOP_SECONDS = 0.25
 MAX_PAYLOAD_BYTES = 262144
+SLOW_POLL_LOG_SECONDS = 60.0
 PLAYLIST_WINDOW_ID = 10500
 PLAYLIST_WINDOW_CONDITIONS = (
     "Window.IsActive(10500)", "Window.IsVisible(10500)",
@@ -337,10 +338,28 @@ class SoloistQueueBridge:
         try:
             return self.window.getProperty(REQUEST_PROPERTY)
         finally:
-            elapsed_ms = (time.monotonic() - started) * 1000
+            now = time.monotonic()
+            elapsed_ms = (now - started) * 1000
             if elapsed_ms >= 100:
-                self.log("Native Queue: langsame Fenster-Anforderungsabfrage: {:.1f}ms.".format(
-                    elapsed_ms))
+                self._note_slow_request_poll(now, elapsed_ms)
+
+    def _note_slow_request_poll(self, now, elapsed_ms):
+        """Summarise slow Window polls at most once a minute (busy Kodi GUI lock).
+
+        One line per poll flooded the diagnostic log on slow skins/devices.
+        """
+        slow = getattr(self, "_slow_polls", None)
+        if slow is None:
+            slow = self._slow_polls = {"count": 0, "max_ms": 0.0, "since": None, "logged": None}
+        slow["count"] += 1
+        slow["max_ms"] = max(slow["max_ms"], elapsed_ms)
+        if slow["since"] is None:
+            slow["since"] = now
+        if slow["logged"] is not None and now - slow["logged"] < SLOW_POLL_LOG_SECONDS:
+            return
+        self.log("Native Queue: {} langsame Fenster-Anforderungsabfrage(n) seit {:.0f}s, "
+                 "längste {:.1f}ms.".format(slow["count"], now - slow["since"], slow["max_ms"]))
+        slow.update(count=0, max_ms=0.0, since=None, logged=now)
 
     def _rpc(self, method, **params):
         started = time.monotonic()

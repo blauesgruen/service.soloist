@@ -2,6 +2,10 @@
 
 Für Nutzer wichtige Änderungen von **Soloist for Spotify** (`service.soloist.native`). Technische Einzelheiten und Testprotokolle stehen in `ETAPPENSTATUS.md` und `docs/BG-Repository-Release.md`.
 
+## 0.3.92 – 25. November 2026
+
+- Diagnose: Die Meldung „langsame Fenster-Anforderungsabfrage“ erscheint bei eingeschalteter Audiodiagnose nur noch gebündelt, höchstens einmal pro Minute mit Anzahl und längster Dauer, statt bei jeder Abfrage.
+
 ## 0.3.91 – 25. November 2026
 
 - **24 Bit:** Der Ton geht jetzt in 24 Bit an Kodi (PCM 24 Bit / 44,1 kHz). Das Add-on nimmt seinen virtuellen Ausgang direkt mit `parec` auf statt über RTP, das in PulseAudio nur 16 Bit kann. Spotify Lossless in 24 Bit kommt damit vollständig an; Soloists Lautstärkeregler kostet keine Auflösung mehr. Fehlt `parec` oder startet es nicht, nutzt das Add-on den bisherigen 16-Bit-Weg. Bricht `parec` ab, startet der Audioprozess es neu.
