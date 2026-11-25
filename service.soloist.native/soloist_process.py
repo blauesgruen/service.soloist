@@ -161,6 +161,9 @@ class SoloistProcess:
                     "next_transition:",
                     "open prepared track",
                     "written eos to driver",
+                    # Spotify loudness normalization per track (0.3.88).
+                    "gaincalculator",
+                    "normalization:",
                 )
                 if is_error or (
                     verbose_logging

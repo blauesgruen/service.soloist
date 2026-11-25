@@ -5,6 +5,7 @@ Für Nutzer wichtige Änderungen von **Soloist for Spotify** (`service.soloist.n
 ## 0.3.88 – 25. November 2026
 
 - Sicherheit beim Lautstärke-Ausgleich: PulseAudio stellt nach einem Neustart die zuletzt genutzte Verstärkung wieder her. Das Add-on setzt sie direkt nach dem Einrichten neutral (100 %), so dass es nie lauter als vorgesehen wird, und gleicht danach durchgehend aus, solange Soloist läuft. Ist „Spotify-Lautstärke regelt Kodi-Lautstärke“ aus, bleibt die Verstärkung neutral.
+- Diagnose: Spotifys Lautstärke-Normalisierung je Titel (Lautheit, True Peak) erscheint im Kodi-Log.
 - Hinweis: PulseAudio merkt sich auch Soloists Lautstärke. Kodi startet deshalb mit dem zuletzt in Spotify eingestellten Wert.
 
 ## 0.3.87 – 25. November 2026
