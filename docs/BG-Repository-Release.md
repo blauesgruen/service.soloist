@@ -403,3 +403,7 @@ Nach ausdrücklicher Freigabe („Lege die ZIP ins Repo“) veröffentlicht. BG-
 ### Veröffentlichung 0.3.88 – 25. November 2026
 
 Nach ausdrücklicher Freigabe („Ja“) veröffentlicht. BG-Commit 19e5ebe. Ganzer Metadatenblock aus addon.xml übernommen, Index vor dem Commit geprüft. ZIP 2827481 Bytes, 21 Dateien, SHA256 4189e1609bbd857c286ded945df1d1b5c00541b7042a37905a5559c37b911d87. Quellcommit f6297da: RTP-Verstärkung startet neutral, Ausgleich läuft durchgehend bzw. neutral bei abgeschalteter Option; Soloists Normalisierungszeilen im Log. 0.3.87-ZIP/Prüfsumme entfernt. Kodi-Pages-Feed bytegleich zurückgelesen. 352 Tests bestanden.
+
+### Veröffentlichung 0.3.89 – 25. November 2026
+
+Nach ausdrücklicher Freigabe („Ja, danach direkt ins Repo“) veröffentlicht. BG-Commit 0a4adda. Ganzer Metadatenblock aus addon.xml übernommen, Index vor dem Commit geprüft. ZIP aus den versionierten Dateien gebaut (volume_sync.py entfernt), 2824948 Bytes, 20 Dateien, SHA256 1b840ccee980d552a84555de52568568f09af11cacbbe51503a18d4a9d9b414d. Quellcommit 9446f09: Lautstärke-Kopplung entfernt, RTP-Verstärkung beim Setup neutral, Einstellungen live. 0.3.88-ZIP/Prüfsumme entfernt. Kodi-Pages-Feed bytegleich zurückgelesen. 340 Tests bestanden.
