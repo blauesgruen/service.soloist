@@ -395,3 +395,7 @@ Nachtrag 0.3.85: Der Feed-Index enthielt noch Zusammenfassung und Beschreibung v
 ### Veröffentlichung 0.3.86 – 25. November 2026
 
 Nach ausdrücklicher Freigabe („Ja“) veröffentlicht. BG-Commit f3c719e. Ganzer Metadatenblock aus addon.xml übernommen (neues Verfahren), Index vor dem Commit geprüft. ZIP 2826377 Bytes, 21 Dateien (neu: volume_sync.py), SHA256 2c8bef3ec0784c8bdda4e3869b0ea8b0385a643dc7f3a8a40c3644a0e9846f4c. Quellcommit b52f0ba: Audioweg 44,1 kHz, Spotify-Lautstärke steuert Kodi, Soloist-Stream 100 %. 0.3.85-ZIP/Prüfsumme entfernt. Kodi-Pages-Feed bytegleich zurückgelesen. 344 Tests bestanden.
+
+### Veröffentlichung 0.3.87 – 25. November 2026
+
+Nach ausdrücklicher Freigabe („Lege die ZIP ins Repo“) veröffentlicht. BG-Commit 7d6b43f. Ganzer Metadatenblock aus addon.xml übernommen, Index vor dem Commit geprüft. ZIP 2827001 Bytes, 21 Dateien, SHA256 f9b3c7bd91dcb471945c6f8eb4ebc2ec22f7b0d29a24c1b58ac4e8e6ed22c1bc. Quellcommit 96dca4e: Soloist-Lautstärke wird vor der 16-Bit-Wandlung ausgeglichen statt zurückgesetzt (Float-Sink, inverse Verstärkung am RTP-Aufnahmestrom). 0.3.86-ZIP/Prüfsumme entfernt. Kodi-Pages-Feed bytegleich zurückgelesen. 348 Tests bestanden.
