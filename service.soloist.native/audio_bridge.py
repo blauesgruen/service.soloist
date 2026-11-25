@@ -9,7 +9,7 @@ import threading
 import time
 from urllib.parse import urlsplit
 
-from audio import AudioSetupError, PulseRtpAudio
+from audio import AudioSetupError, PAREC_SAMPLE_BYTES, PulseRtpAudio
 
 
 MAX_RECORD = 65536
@@ -27,7 +27,7 @@ def _system_python():
 class AudioBridgeProcess:
     """Bounded control IPC only; all audio bytes stay inside the worker."""
 
-    def __init__(self, port, logger):
+    def __init__(self, port, logger, parec_source=None):
         self.logger = logger
         self.port = port
         self.url = None
@@ -43,8 +43,9 @@ class AudioBridgeProcess:
         self.interpreter = executable
         try:
             self.process = subprocess.Popen(
-                [executable, "-I", "-B", "-u", str(Path(__file__).with_name("audio_worker.py")),
-                 "--rtp-port", str(port)],
+                [executable, "-I", "-B", "-u", str(Path(__file__).with_name("audio_worker.py"))]
+                + (["--parec-source", parec_source] if parec_source
+                   else ["--rtp-port", str(port)]),
                 stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                 start_new_session=True,
             )
@@ -225,7 +226,12 @@ class ProcessPulseRtpAudio(PulseRtpAudio):
         with self._rtp_lock:
             self._rtp_stats = dict(self._initial_stats)
             self._rtp_reported = dict(self._initial_stats)
-        self._bridge = AudioBridgeProcess(self.port, self.logger)
+        if self.transport == "parec":
+            self.sample_bytes = PAREC_SAMPLE_BYTES
+            self.parec_source = "{}.monitor".format(self.sink_name)
+            self._bridge = AudioBridgeProcess(None, self.logger, self.parec_source)
+        else:
+            self._bridge = AudioBridgeProcess(self.port, self.logger)
         self.playback_url = self._bridge.url
         self.logger("Isolierter Python-Audioprozess bereit: PID={} Interpreter={}; "
                     "kein Kodi-Import, kein Audio über Steuer-IPC.".format(

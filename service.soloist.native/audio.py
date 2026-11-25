@@ -7,6 +7,7 @@ import collections
 import errno
 import os
 import random
+import shutil
 import re
 import select
 import socket
@@ -33,6 +34,11 @@ PA_VOLUME_NORM = 65536
 CHANNELS = 2
 SINK_NAME = "soloist_native"
 TCP_SAMPLE_BYTES = 2
+# 0.3.91: the monitor is recorded with parec in 24 bit (Spotify Lossless up
+# to 24 bit / 44.1 kHz). module-rtp-send in PulseAudio 17 only carries 16 bit
+# and stays as fallback when parec is missing or does not start.
+PAREC_SAMPLE_BYTES = 3
+PAREC_READ_BYTES = 4092  # 682 stereo frames of 3-byte samples
 TCP_BYTES_PER_SECOND = RATE * CHANNELS * TCP_SAMPLE_BYTES
 TCP_QUEUE_LIMIT = TCP_BYTES_PER_SECOND // 2
 TCP_SILENCE_INTERVAL = 0.02
@@ -45,6 +51,8 @@ TCP_DIAGNOSTIC_HEALTHY_INTERVAL = 60.0
 TCP_DIAGNOSTIC_ANOMALY_INTERVAL = 30.0
 TCP_DIAGNOSTIC_MIN_PACKET_RATE = 120.0  # RTP sends ~150 packets/s
 TCP_DIAGNOSTIC_MAX_PACKET_AGE_MS = 500
+# parec delivers its 20 ms fragments in larger reads (~50/s at 24 bit).
+PAREC_DIAGNOSTIC_MIN_READ_RATE = 20.0
 AUDIO_MIME_TYPE = "audio/x-matroska"
 
 
@@ -94,33 +102,37 @@ def _ebml_uint(element_id, value):
 
 # An unknown-length Segment is valid for a live stream. No duration, index,
 # seeking or track-relative Spotify clock is advertised. Only one PCM track.
-MATROSKA_HEADER = (
-    _ebml_element(0x1A45DFA3,
-        _ebml_uint(0x4286, 1) + _ebml_uint(0x42F7, 1)
-        + _ebml_uint(0x42F2, 4) + _ebml_uint(0x42F3, 8)
-        + _ebml_element(0x4282, b"matroska")
-        + _ebml_uint(0x4287, 4) + _ebml_uint(0x4285, 2))
-    + bytes.fromhex("1853806701ffffffffffffff")
-    + _ebml_element(0x1549A966,
-        _ebml_uint(0x2AD7B1, 1000)  # timestamp unit: one microsecond
-        + _ebml_element(0x4D80, b"Soloist")
-        + _ebml_element(0x5741, b"Soloist"))
-    + _ebml_element(0x1654AE6B, _ebml_element(0xAE,
-        _ebml_uint(0xD7, 1) + _ebml_uint(0x73C5, 1)
-        + _ebml_uint(0x83, 2) + _ebml_uint(0x9C, 0)
-        + _ebml_element(0x86, b"A_PCM/INT/LIT")
-        + _ebml_element(0xE1,
-            _ebml_element(0xB5, struct.pack(">d", RATE))
-            + _ebml_uint(0x9F, CHANNELS) + _ebml_uint(0x6264, 16))))
-)
+def matroska_header(bits=16):
+        return (
+        _ebml_element(0x1A45DFA3,
+            _ebml_uint(0x4286, 1) + _ebml_uint(0x42F7, 1)
+            + _ebml_uint(0x42F2, 4) + _ebml_uint(0x42F3, 8)
+            + _ebml_element(0x4282, b"matroska")
+            + _ebml_uint(0x4287, 4) + _ebml_uint(0x4285, 2))
+        + bytes.fromhex("1853806701ffffffffffffff")
+        + _ebml_element(0x1549A966,
+            _ebml_uint(0x2AD7B1, 1000)  # timestamp unit: one microsecond
+            + _ebml_element(0x4D80, b"Soloist")
+            + _ebml_element(0x5741, b"Soloist"))
+        + _ebml_element(0x1654AE6B, _ebml_element(0xAE,
+            _ebml_uint(0xD7, 1) + _ebml_uint(0x73C5, 1)
+            + _ebml_uint(0x83, 2) + _ebml_uint(0x9C, 0)
+            + _ebml_element(0x86, b"A_PCM/INT/LIT")
+            + _ebml_element(0xE1,
+                _ebml_element(0xB5, struct.pack(">d", RATE))
+                + _ebml_uint(0x9F, CHANNELS) + _ebml_uint(0x6264, bits))))
+    )
 
 
-def _pcm_cluster(payload, frames_sent):
+MATROSKA_HEADER = matroska_header(16)
+
+
+def _pcm_cluster(payload, frames_sent, sample_bytes=TCP_SAMPLE_BYTES):
     """Timestamp unchanged PCM by sample count, without cumulative rounding."""
-    if not payload or len(payload) % (CHANNELS * TCP_SAMPLE_BYTES):
+    if not payload or len(payload) % (CHANNELS * sample_bytes):
         raise ValueError("PCM-Block enthält keine vollständigen Stereo-Frames")
     timestamp_us = frames_sent * 1000000 // RATE
-    next_frames = frames_sent + len(payload) // (CHANNELS * TCP_SAMPLE_BYTES)
+    next_frames = frames_sent + len(payload) // (CHANNELS * sample_bytes)
     duration_us = next_frames * 1000000 // RATE - timestamp_us
     # One finite cluster per block: signed relative timestamp stays zero and
     # cannot overflow during long sessions. Every PCM block is independently
@@ -132,10 +144,11 @@ def _pcm_cluster(payload, frames_sent):
 
 
 
-def _tcp_flow_anomaly(previous, current, elapsed, silence_bytes):
+def _tcp_flow_anomaly(previous, current, elapsed, silence_bytes,
+                      min_packet_rate=TCP_DIAGNOSTIC_MIN_PACKET_RATE):
     """Name what deviates from healthy RTP->TCP flow since the last check."""
     reasons = []
-    if elapsed > 0 and (current["received"] - previous["received"]) / elapsed < TCP_DIAGNOSTIC_MIN_PACKET_RATE:
+    if elapsed > 0 and (current["received"] - previous["received"]) / elapsed < min_packet_rate:
         reasons.append("RTP-Paketrate={:.0f}/s".format(
             (current["received"] - previous["received"]) / elapsed))
     age = current["packet_age_ms"]
@@ -174,6 +187,12 @@ class AudioSetupError(Exception):
 
 
 class PulseRtpAudio:
+    # Class defaults keep partially constructed test objects working.
+    transport = "rtp"
+    sample_bytes = TCP_SAMPLE_BYTES
+    _parec = None
+    _parec_thread = None
+
     def __init__(self, data_dir, logger, runner=None):
         self.data_dir = data_dir
         self.logger = logger
@@ -185,6 +204,12 @@ class PulseRtpAudio:
             random.randrange(100000, 1000000),
         )
         self.port = None
+        # "rtp" (16 bit, module-rtp-send) or "parec" (24 bit, monitor recording).
+        self.transport = "rtp"
+        self.sample_bytes = TCP_SAMPLE_BYTES
+        self.parec_source = None
+        self._parec = None
+        self._parec_thread = None
         self.tcp_server = None
         self.tcp_thread = None
         self.playback_url = None
@@ -385,9 +410,142 @@ class PulseRtpAudio:
         )
         self._rtp_thread.start()
 
+    @property
+    def bytes_per_second(self):
+        return RATE * CHANNELS * self.sample_bytes
+
+    @property
+    def silence_chunk(self):
+        # 20 ms of digital silence in the active sample format.
+        return b"\x00" * (self.bytes_per_second // 50)
+
+    def _start_parec_relay(self, source):
+        """Record the monitor in 24 bit and queue it unchanged (little-endian)."""
+        self.parec_source = source
+        self._spawn_parec()
+        self._rtp_stop.clear()
+        self._parec_thread = threading.Thread(
+            target=self._parec_relay_loop,
+            name="soloist-parec-to-tcp-bridge", daemon=True)
+        self._parec_thread.start()
+        self.logger("24-Bit-Aufnahme gestartet: parec {} s24le {} Hz.".format(source, RATE))
+
+    def _spawn_parec(self):
+        source = self.parec_source
+        command = [
+            "parec", "--device={}".format(source), "--format=s24le",
+            "--rate={}".format(RATE), "--channels={}".format(CHANNELS), "--raw",
+            "--latency-msec=20", "--volume=65536",
+            "--client-name=Soloist for Spotify", "--stream-name=Soloist 24-bit capture",
+        ]
+        try:
+            self._parec = subprocess.Popen(command, stdin=subprocess.DEVNULL,
+                                           stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                                           close_fds=True)
+        except OSError as error:
+            raise AudioSetupError("parec konnte nicht starten") from error
+
+    def _parec_relay_loop(self):
+        frame_bytes = CHANNELS * PAREC_SAMPLE_BYTES
+        remainder = b""
+        restarts = []
+        while not self._rtp_stop.is_set():
+            process = self._parec
+            if process is None:
+                break
+            try:
+                chunk = os.read(process.stdout.fileno(), PAREC_READ_BYTES)
+            except (OSError, ValueError):
+                chunk = b""
+            if not chunk:
+                if self._rtp_stop.is_set():
+                    break
+                try:
+                    process.wait(timeout=1.0)
+                except subprocess.TimeoutExpired:
+                    process.kill()
+                with self._rtp_lock:
+                    self._rtp_stats["forward_errors"] += 1
+                now = time.monotonic()
+                restarts = [at for at in restarts if now - at < 60.0] + [now]
+                if len(restarts) > 5:
+                    self.logger("parec-Aufnahme fällt wiederholt aus; Neustart aufgegeben.")
+                    break
+                self.logger("parec-Aufnahme beendet (Exit-Code {}); Neustart.".format(
+                    process.returncode))
+                remainder = b""
+                time.sleep(0.5)
+                try:
+                    if process.stdout is not None:
+                        process.stdout.close()
+                    self._spawn_parec()
+                except AudioSetupError:
+                    self.logger("parec konnte nicht neu gestartet werden.")
+                    break
+                continue
+            data = remainder + chunk
+            usable = len(data) - len(data) % frame_bytes
+            remainder = data[usable:]
+            payload = data[:usable]
+            if not payload:
+                continue
+            now = time.monotonic()
+            with self._rtp_lock:
+                stats = self._rtp_stats
+                stats["received"] += 1
+                stats["bytes_received"] += len(payload)
+                previous = stats.get("last_packet_at")
+                stats["last_packet_at"] = now
+                if previous is not None:
+                    stats["max_receive_gap_ms"] = max(
+                        stats["max_receive_gap_ms"], int((now - previous) * 1000))
+                if any(payload):
+                    stats["pcm_nonzero_packets"] += 1
+                    stats["last_nonzero_pcm_at"] = now
+                    stats["zero_pcm_since"] = None
+                else:
+                    stats["pcm_zero_packets"] += 1
+                    if stats["zero_pcm_since"] is None:
+                        stats["zero_pcm_since"] = now
+            self._queue_pcm(payload)
+
+    def _stop_parec(self):
+        process, self._parec = self._parec, None
+        if process is not None:
+            try:
+                process.terminate()
+                process.wait(timeout=1.0)
+            except (OSError, subprocess.TimeoutExpired):
+                try:
+                    process.kill()
+                except OSError:
+                    pass
+            if process.stdout is not None:
+                process.stdout.close()
+        if self._parec_thread is not None and self._parec_thread.is_alive():
+            self._parec_thread.join(timeout=1.0)
+        self._parec_thread = None
+
+    @staticmethod
+    def parec_usable(runner=None):
+        """parec exists and runs (it is part of PulseAudio's client tools)."""
+        if shutil.which("parec") is None:
+            return False
+        run = runner or subprocess.run
+        try:
+            result = run(["parec", "--version"], stdout=subprocess.DEVNULL,
+                         stderr=subprocess.DEVNULL, timeout=5, check=False)
+        except (OSError, subprocess.TimeoutExpired):
+            return False
+        return result.returncode == 0
+
     def _start_transport(self):
         self._start_tcp_server()
-        self._start_rtp_relay()
+        if self.transport == "parec":
+            self.sample_bytes = PAREC_SAMPLE_BYTES
+            self._start_parec_relay("{}.monitor".format(self.sink_name))
+        else:
+            self._start_rtp_relay()
 
     def _stop_transport(self):
         self._tcp_stop.set()
@@ -403,6 +561,7 @@ class PulseRtpAudio:
             self.tcp_thread.join(timeout=1.0)
         self.tcp_thread = None
         self._rtp_stop.set()
+        self._stop_parec()
         if self._rtp_receiver is not None:
             try:
                 self._rtp_receiver.close()
@@ -559,14 +718,16 @@ class PulseRtpAudio:
         )
         send_started = None
         try:
-            if not self._send_pcm(connection, MATROSKA_HEADER, client_state):
+            header = matroska_header(self.sample_bytes * 8)
+            if not self._send_pcm(connection, header, client_state):
                 return
-            container_bytes_sent = len(MATROSKA_HEADER)
+            container_bytes_sent = len(header)
             self.logger(
                 "TCP-PCM-Leser id={} Matroska-Kopf gesendet: {}Hz {} Kanäle "
-                "16bit PCM little-endian, {}B/s; explizite Sample-Zeitstempel "
+                "{}bit PCM little-endian, {}B/s; explizite Sample-Zeitstempel "
                 "in Mikrosekunden, erster PTS=0.".format(
-                    request_id, RATE, CHANNELS, TCP_BYTES_PER_SECOND
+                    request_id, RATE, CHANNELS, self.sample_bytes * 8,
+                    self.bytes_per_second
                 )
             )
             while not self._tcp_stop.is_set():
@@ -589,10 +750,10 @@ class PulseRtpAudio:
                     client_state["pending_bytes"] = len(pending)
                 if pending:
                     send_started = time.monotonic()
-                    cluster = _pcm_cluster(bytes(pending), stream_frames)
+                    cluster = _pcm_cluster(bytes(pending), stream_frames, self.sample_bytes)
                     if not self._send_pcm(connection, cluster, client_state):
                         break
-                    stream_frames += len(pending) // (CHANNELS * TCP_SAMPLE_BYTES)
+                    stream_frames += len(pending) // (CHANNELS * self.sample_bytes)
                     container_bytes_sent += len(cluster) - len(pending)
                     send_ms = (time.monotonic() - send_started) * 1000
                     send_started = None
@@ -619,24 +780,23 @@ class PulseRtpAudio:
                         )
                 elif time.monotonic() - last_silence_at >= TCP_SILENCE_INTERVAL:
                     send_started = time.monotonic()
-                    cluster = _pcm_cluster(TCP_SILENCE_CHUNK, stream_frames)
+                    silence = self.silence_chunk
+                    cluster = _pcm_cluster(silence, stream_frames, self.sample_bytes)
                     if not self._send_pcm(connection, cluster, client_state):
                         break
-                    stream_frames += len(TCP_SILENCE_CHUNK) // (CHANNELS * TCP_SAMPLE_BYTES)
-                    container_bytes_sent += len(cluster) - len(TCP_SILENCE_CHUNK)
+                    stream_frames += len(silence) // (CHANNELS * self.sample_bytes)
+                    container_bytes_sent += len(cluster) - len(silence)
                     send_ms = (time.monotonic() - send_started) * 1000
                     send_started = None
                     with self._tcp_condition:
                         client_state["last_send_at"] = time.monotonic()
-                        client_state["silence_sent"] += len(TCP_SILENCE_CHUNK)
+                        client_state["silence_sent"] += len(silence)
                         client_state["max_send_ms"] = max(
                             client_state["max_send_ms"], send_ms
                         )
                     with self._rtp_lock:
-                        self._rtp_stats["tcp_bytes_sent"] += len(
-                            TCP_SILENCE_CHUNK
-                        )
-                    silence_bytes_sent += len(TCP_SILENCE_CHUNK)
+                        self._rtp_stats["tcp_bytes_sent"] += len(silence)
+                    silence_bytes_sent += len(silence)
                     last_silence_at = time.monotonic()
                     if first_body_ms is None:
                         first_body_ms = int((last_silence_at - started_at) * 1000)
@@ -651,6 +811,8 @@ class PulseRtpAudio:
                     anomaly = _tcp_flow_anomaly(
                         last_diagnostic_stats, current, now - last_diagnostic_at,
                         silence_bytes_sent - last_check_silence,
+                        (PAREC_DIAGNOSTIC_MIN_READ_RATE if self.transport == "parec"
+                         else TCP_DIAGNOSTIC_MIN_PACKET_RATE),
                     )
                     last_diagnostic_at = now
                     last_diagnostic_stats = current
@@ -799,7 +961,7 @@ class PulseRtpAudio:
                     int(max(0.0, now - state.get("started_at", now)) * 1000),
                     state["bytes"], state.get("pending_bytes", 0),
                     "unbekannt" if tcp_bytes is None else tcp_bytes,
-                    sent, int(sent * 1000 / TCP_BYTES_PER_SECOND),
+                    sent, int(sent * 1000 / self.bytes_per_second),
                     state.get("silence_sent", 0), state.get("max_send_ms", 0.0),
                     ("nie" if state.get("last_send_at") is None else
                      int(max(0.0, now - state["last_send_at"]) * 1000)),
@@ -852,7 +1014,7 @@ class PulseRtpAudio:
                 )
                 if is_gap_fill:
                     client_state["gap_fill_queued"] = client_state.get("gap_fill_queued", 0) + len(payload)
-                while client_state["bytes"] > TCP_QUEUE_LIMIT and client_queue:
+                while client_state["bytes"] > self.bytes_per_second // 2 and client_queue:
                     discarded = client_queue.popleft()
                     client_state["bytes"] -= len(discarded)
                     client_state["dropped_bytes"] += len(discarded)
@@ -1161,9 +1323,11 @@ class PulseRtpAudio:
             raise AudioSetupError("PulseAudio meldet keinen aktiven Standard-Sink")
         self.original_inputs = self._sink_input_routes()
         self._cleanup_stale_owned_sinks()
-        self.port = self._free_rtp_port()
+        self.transport = "parec" if self.parec_usable(self.runner) else "rtp"
+        self.port = self._free_rtp_port() if self.transport == "rtp" else None
         try:
-            self._start_transport()
+            if self.transport == "rtp":
+                self._start_transport()
             self._load_module(
                 "module-null-sink",
                 "sink_name={}".format(self.sink_name),
@@ -1174,20 +1338,24 @@ class PulseRtpAudio:
                 "channels={}".format(CHANNELS),
                 "sink_properties=device.description=Soloist_Capture_INTERNAL",
             )
-            self._load_module(
-                "module-rtp-send",
-                "source={}.monitor".format(self.sink_name),
-                "destination_ip=127.0.0.1",
-                "port={}".format(self.port),
-                "format=s16be",
-                "rate={}".format(RATE),
-                "channels={}".format(CHANNELS),
-                "ttl=1",
-                # A monitor source otherwise permits automatic suspension.
-                # Keep this owned capture path alive across renderer gaps;
-                # confirmed Spotify pause gates/closes TCP independently.
-                "inhibit_auto_suspend=always",
-            )
+            if self.transport == "parec":
+                # The monitor exists now; parec keeps it (and the sink) awake.
+                self._start_transport()
+            else:
+                self._load_module(
+                    "module-rtp-send",
+                    "source={}.monitor".format(self.sink_name),
+                    "destination_ip=127.0.0.1",
+                    "port={}".format(self.port),
+                    "format=s16be",
+                    "rate={}".format(RATE),
+                    "channels={}".format(CHANNELS),
+                    "ttl=1",
+                    # A monitor source otherwise permits automatic suspension.
+                    # Keep this owned capture path alive across renderer gaps;
+                    # confirmed Spotify pause gates/closes TCP independently.
+                    "inhibit_auto_suspend=always",
+                )
             # module-switch-on-connect can change the default when the new
             # null sink appears. Restore only the value observed before setup.
             current_sink = self._pactl("get-default-sink")
@@ -1202,20 +1370,22 @@ class PulseRtpAudio:
             # module-stream-restore may bring back an old RTP gain from
             # 0.3.86-0.3.88 (up to +40 dB). Always start at unity.
             try:
-                self.reset_rtp_gain()
+                if self.transport == "rtp":
+                    self.reset_rtp_gain()
             except (AudioSetupError, ValueError):
                 self.logger("RTP-Verstärkung konnte nicht neutral gesetzt werden.")
         except Exception:
             self.cleanup()
             raise
-        self.logger(
-            "PulseAudio-RTP zu lokalem direktem TCP-Matroska-PCM für Kodi eingerichtet "
-            "({} Hz, UDP-Eingang Port {}, Quelle {}).".format(
-                RATE,
-                self.port,
-                self.playback_url,
-            )
-        )
+        if self.transport == "parec":
+            self.logger(
+                "PulseAudio-Monitor per parec (24 Bit) zu lokalem TCP-Matroska-PCM für "
+                "Kodi eingerichtet ({} Hz, Quelle {}).".format(RATE, self.playback_url))
+        else:
+            self.logger(
+                "PulseAudio-RTP (16 Bit) zu lokalem direktem TCP-Matroska-PCM für Kodi "
+                "eingerichtet ({} Hz, UDP-Eingang Port {}, Quelle {}).".format(
+                    RATE, self.port, self.playback_url))
         return self.playback_url
 
     def reset_rtp_gain(self):
@@ -1515,11 +1685,12 @@ class PulseRtpAudio:
             ),
         )
         return "PulseAudio-Sinkzustand={} Eingänge={} pausierte_Eingänge={} " \
-            "RTP-Sendemodul=geladen RTP-Eingangsport={} {}".format(
+            "{} {}".format(
                 sink.get("state", "unbekannt"),
                 len(routed_inputs),
                 corked_inputs,
-                self.port,
+                ("Aufnahme=parec 24bit" if self.transport == "parec"
+                 else "RTP-Sendemodul=geladen RTP-Eingangsport={}".format(self.port)),
                 rtp,
             )
 

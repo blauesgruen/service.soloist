@@ -2,6 +2,11 @@
 
 Für Nutzer wichtige Änderungen von **Soloist for Spotify** (`service.soloist.native`). Technische Einzelheiten und Testprotokolle stehen in `ETAPPENSTATUS.md` und `docs/BG-Repository-Release.md`.
 
+## 0.3.91 – 25. November 2026
+
+- **24 Bit:** Der Ton geht jetzt in 24 Bit an Kodi (PCM 24 Bit / 44,1 kHz). Das Add-on nimmt seinen virtuellen Ausgang direkt mit `parec` auf statt über RTP, das in PulseAudio nur 16 Bit kann. Spotify Lossless in 24 Bit kommt damit vollständig an; Soloists Lautstärkeregler kostet keine Auflösung mehr. Fehlt `parec` oder startet es nicht, nutzt das Add-on den bisherigen 16-Bit-Weg. Bricht `parec` ab, startet der Audioprozess es neu.
+- **Quellqualität für Skins:** `Soloist.Quality` (z. B. „FLAC · 24 Bit · 44,1 kHz“) sowie `Soloist.Codec`, `.BitDepth`, `.SampleRate`, `.Bitrate`, `.Lossless`, `.OutputBitDepth`, gelesen aus Soloists eigener Ausgabe. Siehe README.
+
 ## 0.3.90 – 25. November 2026
 
 - Diagnose: Soloists Angaben zur Quelle je Titel (Codec, Sample-Format, Bitrate) erscheinen im Kodi-Log. Grundlage für eine spätere Qualitätsanzeige im Skin.

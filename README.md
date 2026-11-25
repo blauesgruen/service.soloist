@@ -162,6 +162,31 @@ Restzeit: `$INFO[Window(Home).Property(Soloist.Remaining),-]`
 
 Hintergründe (warum `Player.Time` nicht passt, Quellcodebelege) stehen in [docs/Skin_Zeitanzeige.md](docs/Skin_Zeitanzeige.md).
 
+### Quellqualität: `Soloist.Quality` und Co.
+
+Kodis eigene Werte (`MusicPlayer.Codec`, `…BitsPerSample`, `…BitRate`) zeigen bei Soloist nur das Transportformat zwischen Add-on und Kodi (seit 0.3.91 immer PCM 24 Bit / 44,1 kHz). Was Spotify tatsächlich liefert, stellt das Add-on als eigene Properties bereit, solange Soloist spielt:
+
+| Property | Beispiel | Hinweis |
+|---|---|---|
+| `Soloist.Quality` | `FLAC · 24 Bit · 44,1 kHz` | fertige Zeile; bei verlustbehaftet z. B. `Ogg Vorbis · 320 kbit/s · 44,1 kHz` |
+| `Soloist.Codec` | `FLAC`, `Ogg Vorbis` | |
+| `Soloist.BitDepth` | `24`, `16` | nur bei Lossless; aus Spotifys Qualitätsstufe abgeleitet |
+| `Soloist.SampleRate` | `44,1 kHz` | |
+| `Soloist.Bitrate` | `1498 kbit/s` | gemessener Durchschnitt der Datei, sonst Nennwert |
+| `Soloist.Lossless` | `true` | leer bei verlustbehaftet |
+| `Soloist.OutputBitDepth` | `24` | was bei Kodi ankommt (16 beim Rückfallweg ohne `parec`) |
+
+Wird weniger Bittiefe wiedergegeben als geliefert, steht das in `Soloist.Quality` dabei, z. B. `(16 Bit wiedergegeben)`. Die Angaben wechseln mit dem Titel; bis Soloist die Daten eines neuen Titels meldet, bleibt kurz der vorherige Wert stehen.
+
+```xml
+<control type="label">
+    <label>$INFO[Window(Home).Property(Soloist.Quality)]</label>
+    <visible>!String.IsEmpty(Window(Home).Property(Soloist.Quality))</visible>
+</control>
+<!-- Kodis eigene Codec-Anzeige nur ohne Soloist -->
+<visible>String.IsEmpty(Window(Home).Property(Soloist.Active))</visible>
+```
+
 ### Playlist (Fenster `musicplaylist`, ID 10500)
 
 Die Soloist-Titel stehen in Kodis normaler Musik-Playlist und lassen sich mit `ActivateWindow(musicplaylist)` öffnen. Jeder Eintrag trägt vollständige Musik-Infos:

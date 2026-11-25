@@ -23,6 +23,7 @@ from runtime import binary_matches_platform, detect_platform
 from runtime import EXPIRED_EXIT_CODE, expiry_date, installed_version
 from runtime import install_libatomic
 from soloist_update import SoloistUpdater
+from source_quality import QUALITY_PROPERTY_NAMES, SourceQuality, quality_properties
 from audio import kodi_music_item, music_item_revision
 from audio import playback_snapshot
 from audio import estimated_position_ms as _estimated_soloist_position_ms
@@ -295,6 +296,35 @@ def _publish_time_properties(window, player_state):
                                      bool(player_state.get("owned")))
     published = player_state.setdefault("time_properties", {})
     for name in TIME_PROPERTY_NAMES:
+        value = values.get(name, "")
+        if published.get(name, "") == value:
+            continue
+        if value:
+            window.setProperty(TIME_PROPERTY_PREFIX + name, value)
+        else:
+            window.clearProperty(TIME_PROPERTY_PREFIX + name)
+        published[name] = value
+
+
+def _kodi_language_is_german():
+    try:
+        return xbmc.getLanguage(xbmc.ISO_639_1) == "de"
+    except (AttributeError, RuntimeError):
+        return True
+
+
+def _publish_quality_properties(window, player_state, output_bits):
+    """Source quality of the current track for skins (Soloist.Quality etc.).
+
+    Shown only while Soloist is the active Kodi source, like the song clock.
+    """
+    quality = player_state.get("source_quality")
+    values = {}
+    if quality is not None and player_state.get("owned"):
+        values = quality_properties(quality.values(), output_bits,
+                                    german=_kodi_language_is_german())
+    published = player_state.setdefault("quality_properties", {})
+    for name in QUALITY_PROPERTY_NAMES:
         value = values.get(name, "")
         if published.get(name, "") == value:
             continue
@@ -1899,6 +1929,15 @@ def _check_soloist_lifetime(data_path, binary_path, platform, api_key, updater):
             _safe_log("Soloist-Aktualisierung im Hintergrund gestartet.", api_key)
 
 
+def _log_soloist_output(message, process, source_quality):
+    """Log a forwarded Soloist line and read the track's source quality from it."""
+    try:
+        source_quality.feed(message)
+    except (ValueError, TypeError):
+        pass
+    _safe_log(message, process.api_key)
+
+
 class _LiveAddon:
     """Kodi returns a long-lived Addon object's settings as of its creation.
 
@@ -2275,6 +2314,8 @@ def _handle_playback_event(
         )
     player_state["playback"] = playback_snapshot(event, player_state["playback"])
     state = player_state["playback"]
+    if event.get("type") == "track_changed" and player_state.get("source_quality") is not None:
+        player_state["source_quality"].on_track_changed()
     _mark_buffering_state_snapshot(event, state, player_state, time.monotonic())
     queue_bridge = player_state.get("queue_bridge")
     if queue_bridge and queue_bridge.handle_event(event):
@@ -2539,11 +2580,12 @@ def run_service():
         return
 
     soloist_root = os.path.join(data_path, "soloist")
+    source_quality = SourceQuality()
     process = SoloistProcess(
         os.path.join(soloist_root, "bin", "soloist"),
         os.path.join(soloist_root, "data"),
         os.path.join(soloist_root, "cache"),
-        lambda message: _safe_log(message, process.api_key),
+        lambda message: _log_soloist_output(message, process, source_quality),
     )
     websocket = SoloistWebSocket(
         os.path.join(soloist_root, "data"),
@@ -2611,6 +2653,7 @@ def run_service():
         notify_unavailable=lambda: _notify(addon, 32062),
     )
     player_state["queue_bridge"] = queue_bridge
+    player_state["source_quality"] = source_quality
     player_state["soloist_updater"] = SoloistUpdater(
         data_path, lambda message: _safe_log(message, process.api_key))
     _safe_log("Kodi-Service gestartet; Soloist-Autostart wartet kurz.")
@@ -2657,6 +2700,8 @@ def run_service():
         while not monitor.waitForAbort(queue_bridge.loop_interval()):
             try:
                 _publish_time_properties(window, player_state)
+                _publish_quality_properties(window, player_state,
+                                            getattr(audio, "sample_bytes", 2) * 8)
             except (RuntimeError, ValueError, TypeError) as error:
                 _safe_log("Soloist-Zeitanzeige nicht aktualisiert ({}).".format(
                     type(error).__name__), level=xbmc.LOGDEBUG)
@@ -2940,7 +2985,7 @@ def run_service():
                     shutdown_api_key,
                     xbmc.LOGERROR,
                 )
-        for name in TIME_PROPERTY_NAMES:
+        for name in TIME_PROPERTY_NAMES + QUALITY_PROPERTY_NAMES:
             window.clearProperty(TIME_PROPERTY_PREFIX + name)
         _safe_log("Kodi-Shutdown erkannt")
 

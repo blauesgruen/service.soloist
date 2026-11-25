@@ -149,7 +149,8 @@ def _run_commands(owner, rtp_port):
                     return
         now = time.monotonic()
         if now >= next_snapshot_at:
-            if not owner._rtp_thread.is_alive() or not owner.tcp_thread.is_alive():
+            relay = owner._parec_thread if owner.transport == "parec" else owner._rtp_thread
+            if relay is None or not relay.is_alive() or not owner.tcp_thread.is_alive():
                 _stderr_logger("Audioprozess: Empfangs- oder TCP-Serverthread ist beendet.")
                 raise RuntimeError("audio_thread_stopped")
             _write_record(_snapshot(owner))
@@ -157,6 +158,12 @@ def _run_commands(owner, rtp_port):
 
 
 def _parse_port(argv):
+    if len(argv) == 3 and argv[1] == "--parec-source":
+        source = argv[2]
+        if not source or len(source) > 200 or not all(
+                char.isalnum() or char in "._-" for char in source):
+            raise ValueError("invalid_parec_source")
+        return source
     if len(argv) != 3 or argv[1] != "--rtp-port":
         raise ValueError("invalid_arguments")
     try:
@@ -172,18 +179,26 @@ def main(argv=None):
     owner = None
     _make_stderr_nonblocking()
     try:
-        rtp_port = _parse_port(sys.argv if argv is None else argv)
+        target = _parse_port(sys.argv if argv is None else argv)
         # -I deliberately removes script/CWD paths; restore only this trusted
         # add-on directory so the existing pure-stdlib relay can be imported.
         script_dir = os.path.dirname(os.path.realpath(__file__))
         sys.path.insert(0, script_dir)
-        from audio import PulseRtpAudio
+        from audio import PAREC_SAMPLE_BYTES, PulseRtpAudio
 
         owner = PulseRtpAudio("", _stderr_logger)
-        owner.port = rtp_port
-        owner._start_tcp_server()
-        owner._start_rtp_relay()
-        _run_commands(owner, rtp_port)
+        if isinstance(target, str):
+            # 24-bit path: record the add-on's monitor with parec.
+            owner.transport = "parec"
+            owner.sample_bytes = PAREC_SAMPLE_BYTES
+            owner._start_tcp_server()
+            owner._start_parec_relay(target)
+            _run_commands(owner, None)
+        else:
+            owner.port = target
+            owner._start_tcp_server()
+            owner._start_rtp_relay()
+            _run_commands(owner, target)
         return 0
     except Exception as error:
         _stderr_logger("Audioprozess beendet ({})".format(type(error).__name__))
