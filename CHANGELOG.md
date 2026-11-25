@@ -2,6 +2,10 @@
 
 Für Nutzer wichtige Änderungen von **Soloist for Spotify** (`service.soloist.native`). Technische Einzelheiten und Testprotokolle stehen in `ETAPPENSTATUS.md` und `docs/BG-Repository-Release.md`.
 
+## 0.3.86 – 25. November 2026
+
+- **Lautstärke:** Der Regler in der Spotify-App stellt jetzt Kodis Lautstärke ein; Soloist selbst spielt immer mit voller Lautstärke. Vorher senkte Soloist den Ton digital ab, bevor er auf 16 Bit übertragen wurde (bei 40 % etwa −23 dB), das kostete Auflösung. Änderungen in Kodi erscheinen am App-Regler. Endet die Spotify-Wiedergabe auf diesem Gerät, stellt das Add-on Kodis vorherige Lautstärke wieder her. Abschaltbar in den Einstellungen.
+
 ## 0.3.85 – 24. November 2026
 
 - Add-on-Beschreibung nennt die Voraussetzungen als kurze Liste; getestet auf CoreELEC 22 und LibreELEC 13.

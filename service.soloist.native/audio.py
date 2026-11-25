@@ -1206,6 +1206,28 @@ class PulseRtpAudio:
         )
         return self.playback_url
 
+    def reset_stream_volume(self):
+        """Set every stream on our capture sink to 100 % (Soloist's app volume).
+
+        Returns the number of streams changed. Only our own sink is touched.
+        """
+        if not self.module_ids:
+            return 0
+        sinks = json.loads(self._pactl("--format=json", "list", "sinks"))
+        inputs = json.loads(self._pactl("--format=json", "list", "sink-inputs"))
+        ours = {sink.get("index") for sink in sinks if sink.get("name") == self.sink_name}
+        changed = 0
+        for item in inputs:
+            if item.get("sink") not in ours or item.get("index") is None:
+                continue
+            channels = (item.get("volume") or {}).values()
+            if channels and all(str(channel.get("value_percent", "")).strip() == "100%"
+                                for channel in channels if isinstance(channel, dict)):
+                continue
+            self._pactl("set-sink-input-volume", str(item.get("index")), "100%")
+            changed += 1
+        return changed
+
     def _sink_input_routes(self):
         try:
             sinks = json.loads(self._pactl("--format=json", "list", "sinks"))

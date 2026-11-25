@@ -23,6 +23,7 @@ from runtime import binary_matches_platform, detect_platform
 from runtime import EXPIRED_EXIT_CODE, expiry_date, installed_version
 from runtime import install_libatomic
 from soloist_update import SoloistUpdater
+from volume_sync import VolumeSync
 from audio import kodi_music_item, music_item_revision
 from audio import playback_snapshot
 from audio import estimated_position_ms as _estimated_soloist_position_ms
@@ -1899,6 +1900,33 @@ def _check_soloist_lifetime(data_path, binary_path, platform, api_key, updater):
             _safe_log("Soloist-Aktualisierung im Hintergrund gestartet.", api_key)
 
 
+def _soloist_audible_source(player_state):
+    """Soloist plays on this device and Kodi is not playing other media."""
+    playback = player_state.get("playback") or {}
+    if playback.get("is_active") is not True:
+        return False
+    player = player_state.get("player")
+    try:
+        other = bool(player is not None and player.isPlaying()
+                     and player.getPlayingFile() != player_state.get("playback_url"))
+    except RuntimeError:
+        other = False
+    return not other
+
+
+def _kodi_volume():
+    reply = json.loads(xbmc.executeJSONRPC(json.dumps({
+        "jsonrpc": "2.0", "id": 1, "method": "Application.GetProperties",
+        "params": {"properties": ["volume"]}})))
+    return (reply.get("result") or {}).get("volume")
+
+
+def _set_kodi_volume(volume):
+    xbmc.executeJSONRPC(json.dumps({
+        "jsonrpc": "2.0", "id": 1, "method": "Application.SetVolume",
+        "params": {"volume": int(volume)}}))
+
+
 def _shutdown_soloist(process, websocket, audio, player_state, reason="Soloist-Stopp"):
     """Stop Soloist and reset playback state (menu stop and update restart)."""
     audio.close_tcp_clients(reason)
@@ -2242,6 +2270,9 @@ def _handle_playback_event(
         )
     player_state["playback"] = playback_snapshot(event, player_state["playback"])
     state = player_state["playback"]
+    volume_sync = player_state.get("volume_sync")
+    if volume_sync is not None and event.get("type") in ("playback_state", "volume_changed"):
+        volume_sync.on_soloist_volume(state.get("volume"), _soloist_audible_source(player_state))
     _mark_buffering_state_snapshot(event, state, player_state, time.monotonic())
     queue_bridge = player_state.get("queue_bridge")
     if queue_bridge and queue_bridge.handle_event(event):
@@ -2580,6 +2611,12 @@ def run_service():
     player_state["queue_bridge"] = queue_bridge
     player_state["soloist_updater"] = SoloistUpdater(
         data_path, lambda message: _safe_log(message, process.api_key))
+    player_state["volume_sync"] = VolumeSync(
+        _kodi_volume, _set_kodi_volume,
+        lambda volume: websocket.send_command("set_volume", volume=int(volume)),
+        audio.reset_stream_volume,
+        enabled=lambda: addon.getSettingBool("volume_via_kodi"),
+        logger=lambda message: _safe_log(message, process.api_key))
     _safe_log("Kodi-Service gestartet; Soloist-Autostart wartet kurz.")
 
     try:
@@ -2693,6 +2730,12 @@ def run_service():
                 else:
                     _notify(addon, 32044, xbmcgui.NOTIFICATION_ERROR)
             _service_soloist_update(addon, data_path, process, audio, websocket, player_state)
+            try:
+                player_state["volume_sync"].tick(
+                    process.is_running() and _soloist_audible_source(player_state))
+            except (RuntimeError, ValueError, TypeError, AudioSetupError) as error:
+                _safe_log("Lautstärke-Abgleich übersprungen ({}).".format(type(error).__name__),
+                          level=xbmc.LOGDEBUG)
             connected = process.is_running() and websocket.is_connected()
             was_connected = player_state.get("connection_was_ready", False)
             if connected and not was_connected:

@@ -260,3 +260,11 @@ msgstr "PulseAudio is not running. Soloist cannot start without it."
 msgctxt "#32072"
 msgid "PulseAudio has no audio output device."
 msgstr "PulseAudio has no audio output device."
+
+msgctxt "#32073"
+msgid "Spotify volume controls Kodi volume"
+msgstr "Spotify volume controls Kodi volume"
+
+msgctxt "#32074"
+msgid "The volume slider in the Spotify app sets Kodi's volume; Soloist itself always plays at full level for best quality. Changes in Kodi are shown in the app. Kodi's previous volume is restored when Spotify stops playing on this device."
+msgstr "The volume slider in the Spotify app sets Kodi's volume; Soloist itself always plays at full level for best quality. Changes in Kodi are shown in the app. Kodi's previous volume is restored when Spotify stops playing on this device."
