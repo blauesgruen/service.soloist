@@ -411,3 +411,7 @@ Nach ausdrücklicher Freigabe („Ja, danach direkt ins Repo“) veröffentlicht
 ### Veröffentlichung 0.3.90 – 25. November 2026
 
 Nach ausdrücklicher Freigabe („lege die zip ins repo“) veröffentlicht. BG-Commit 3b33295. Ganzer Metadatenblock aus addon.xml übernommen, Index vor dem Commit geprüft. ZIP 2825085 Bytes, 20 Dateien, SHA256 1486cc73391a42e55a4004de0166f182ae61a9dfd2857d38e160b5c48437189a. Quellcommit 5b8605e: Diagnose der Quellqualität (Codec, Sample-Format, Bitrate) im Log. 0.3.89-ZIP/Prüfsumme entfernt. Kodi-Pages-Feed bytegleich zurückgelesen. 340 Tests bestanden.
+
+### Veröffentlichung 0.3.91 – 25. November 2026
+
+Nach ausdrücklicher Freigabe („ja, leg es ins repo“) veröffentlicht, nachdem der Nutzer dieselbe ZIP manuell auf dem N2+ getestet hatte (24 Bit per parec, pcm_s24le in Kodi, Quell-Labels in Metis). BG-Commit a38d315. Ganzer Metadatenblock aus addon.xml übernommen, Index vor dem Commit geprüft. ZIP 2829793 Bytes, 21 Dateien (neu: source_quality.py), SHA256 4088ef632840c9c92cf4b2da4e0e6284caa56ad5d31c1c3aa1d7dbd81cbd5f60 (identisch mit der getesteten Datei). Quellcommit d17151d. 0.3.90-ZIP/Prüfsumme entfernt. Kodi-Pages-Feed bytegleich zurückgelesen. 358 Tests bestanden.
