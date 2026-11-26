@@ -41,7 +41,10 @@ PAREC_SAMPLE_BYTES = 3
 PAREC_READ_BYTES = 4092  # 682 stereo frames of 3-byte samples
 TCP_BYTES_PER_SECOND = RATE * CHANNELS * TCP_SAMPLE_BYTES
 TCP_QUEUE_LIMIT = TCP_BYTES_PER_SECOND // 2
-TCP_SILENCE_INTERVAL = 0.02
+# Silence only keeps Kodi's demuxer alive when the source really stalls.
+# 20 ms filled normal parec read jitter (up to 24 ms on an Odroid C2):
+# ~0.8 s of inserted silence per 2 minutes, audible gaps (0.3.92).
+TCP_SILENCE_INTERVAL = 0.25
 TCP_SILENCE_CHUNK = b"\x00" * (TCP_BYTES_PER_SECOND // 50)
 TCP_WRITE_POLL_SECONDS = 0.1
 TCP_DIAGNOSTIC_INTERVAL = 5.0

@@ -2040,6 +2040,15 @@ def _service_soloist_update(addon, data_path, process, audio, websocket, player_
     _safe_log("Soloist-Neustart nach Aktualisierung: {}".format(code), process.api_key)
 
 
+def _error_summary(error):
+    """Type, message and code location of an exception for one log line."""
+    frames = traceback.extract_tb(error.__traceback__)
+    where = " bei {}:{} {}()".format(os.path.basename(frames[-1].filename),
+                                     frames[-1].lineno, frames[-1].name) if frames else ""
+    message = str(error).replace("\n", " ")[:200]
+    return "{}{}{}".format(type(error).__name__, " ({})".format(message) if message else "", where)
+
+
 def _download_progress(window, request_id):
     """Publish download progress for the menu's progress dialog (whole percent)."""
     last = {}
@@ -2920,7 +2929,7 @@ def run_service():
             try:
                 queue_bridge.sync()
             except Exception as error:
-                queue_bridge.disable("Kodi-Playlistfehler {}".format(type(error).__name__))
+                queue_bridge.disable("Kodi-Playlistfehler {}".format(_error_summary(error)))
             try:
                 _refresh_library_artwork(audio, player_state, musicbrainz_resolver)
                 _flush_pending_info_tag(player_state)

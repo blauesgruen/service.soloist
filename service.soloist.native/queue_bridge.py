@@ -1264,10 +1264,36 @@ class SoloistQueueBridge:
         self.orphaned_reader = False
 
     def disable(self, reason):
+        # An open Kodi request would otherwise be answered "not playable":
+        # Kodi then skips the row and stops although the live source is fine
+        # (LibreELEC/Odroid C2, 0.3.91). Serve it with the running stream.
+        released = self._serve_open_request_live()
         self.disabled = True
-        self.cancel(reason, notify=True)
+        self.cancel(reason, notify=not released)
         self.mutation = None
-        self.log("Native Queue deaktiviert: {}. Audioweg bleibt unverändert.".format(reason))
+        self.log("Native Queue deaktiviert: {}. Audioweg bleibt unverändert{}.".format(
+            reason, "; offene Kodi-Anfrage mit dem laufenden Stream beantwortet"
+            if released else ""))
+
+    def _serve_open_request_live(self):
+        request = self._read_request()
+        if not request or request["operation"] in self.finished_operations:
+            return False
+        playback = self.state.get("playback") or {}
+        if not (self.websocket.is_connected() and playback.get("is_active") is True
+                and playback.get("status") in ("playing", "buffering")
+                and item_uri(playback.get("item"))):
+            return False
+        try:
+            payload = self._actual_payload()
+        except (ValueError, TypeError, KeyError):
+            return False
+        waiter = self.resolver_waiter
+        if waiter is not None:
+            self._adopt(waiter["path"])
+        self.resolver_waiter = None
+        self._reply(request, payload)
+        return True
 
     def _remove(self, index, expected_path):
         context = self._context()
