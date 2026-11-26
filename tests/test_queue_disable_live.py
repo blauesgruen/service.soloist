@@ -104,3 +104,35 @@ class RejectedEditTests(fixtures.NativeQueueFixture):
             with self.assertRaises(RuntimeError) as other:
                 real_rpc("Player.GetActivePlayers")
         self.assertNotIsInstance(other.exception, PlaylistMoved)
+
+
+class LeftoverRowsTests(fixtures.NativeQueueFixture):
+    """Kodi keeps old own rows after an update; the new session fills anyway."""
+
+    def add_leftover(self, path):
+        import xbmcgui
+        self.playlist.items.insert(0, xbmcgui.ListItem(path=path))
+        self.playlist.position = 1
+
+    def test_leftover_own_row_is_adopted_and_queue_filled(self):
+        from test_native_queue import queue_event
+        self.add_leftover("plugin://service.soloist.native/?queue=" + "b" * 32 + "&session=old")
+        self.bridge.paths = []
+        self.event(queue_event())
+        for _ in range(6):
+            self.apply_posted()
+            self.sync()
+        self.assertTrue(any("verbliebene eigene Playlist-Zeile" in m for m in self.messages))
+        self.assertEqual(3, self.playlist.size())  # previous, current, next
+        self.assertEqual(self.path, self.playlist.items[self.playlist.position].getPath())
+
+    def test_foreign_rows_are_left_alone(self):
+        from test_native_queue import queue_event
+        self.add_leftover("/storage/music/song.flac")
+        self.bridge.paths = []
+        self.event(queue_event())
+        for _ in range(4):
+            self.apply_posted()
+            self.sync()
+        self.assertEqual(2, self.playlist.size())
+        self.assertFalse(any("verbliebene eigene" in m for m in self.messages))

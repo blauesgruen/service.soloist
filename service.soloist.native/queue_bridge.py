@@ -416,11 +416,38 @@ class SoloistQueueBridge:
                 or not 0 <= position < len(paths) or len(set(paths)) != len(paths)):
             return None
         if paths != (self.paths or [self.state.get("metadata_item_path")]):
-            return None
+            if not self._adopt_leftover_rows(paths, position):
+                return None
         if require_current and paths[position] != self.state.get("metadata_item_path"):
             return None
         self.last_verified_context = (position, len(paths), time.monotonic())
         return playlist, paths, position
+
+    def _adopt_leftover_rows(self, paths, position):
+        """Take over own rows left in Kodi's playlist by an earlier session.
+
+        After an add-on update or service restart Kodi keeps the old rows;
+        a new session expected only its playing row and then refused to fill
+        the playlist until the user selected a row (LibreELEC/Odroid C2,
+        0.3.92). Only rows of this add-on qualify, and the playing row must
+        be the current stream; the normal sync then trims and retags them.
+        """
+        current = self.state.get("metadata_item_path")
+        if self.paths or not current or paths[position] != current:
+            return False
+        for path in paths:
+            source = urlsplit(path)
+            if source.scheme != "plugin" or source.netloc != "service.soloist.native":
+                return False
+            try:
+                self._slot_token(path)
+            except ValueError:
+                return False
+        self.paths = list(paths)
+        self.dirty = True
+        self.log("Native Queue: {} verbliebene eigene Playlist-Zeile(n) übernommen.".format(
+            len(paths) - 1))
+        return True
 
     def _read_request(self):
         raw = self._request_value()
