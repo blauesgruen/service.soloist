@@ -1014,6 +1014,33 @@ class AudioPathTests(unittest.TestCase):
         unloads = [call[-1] for call in calls if call[1] == "unload-module"]
         self.assertEqual(["11", "10"], unloads)
 
+    def test_dead_soloist_sink_is_removed_even_as_default(self):
+        """After Kodi killed the service its sink stayed PulseAudio's default."""
+        calls = []
+        dead = "soloist_native_748_228495"
+
+        def runner(arguments, **kwargs):
+            calls.append(arguments)
+            command = arguments[1:]
+            if command[:3] == ["--format=json", "list", "sinks"]:
+                output = json.dumps([{"index": 7, "name": dead}])
+            elif command[:3] == ["--format=json", "list", "sink-inputs"]:
+                output = "[]"
+            elif command == ["list", "short", "modules"]:
+                output = "20\tmodule-null-sink\tsink_name={} rate=44100\t".format(dead)
+            elif command == ["get-default-sink"]:
+                output = "auto_null"
+            else:
+                output = ""
+            return SimpleNamespace(returncode=0, stdout=output)
+
+        with tempfile.TemporaryDirectory() as data_dir:
+            audio = PulseRtpAudio(data_dir, lambda message: None, runner=runner)
+            audio.default_sink = dead
+            audio._cleanup_stale_owned_sinks()
+        self.assertIn(["pactl", "unload-module", "20"], calls)
+        self.assertEqual("auto_null", audio.default_sink)
+
     def test_pcm_is_copied_to_each_tcp_client_queue(self):
         audio = PulseRtpAudio.__new__(PulseRtpAudio)
         audio._playback_enabled = True

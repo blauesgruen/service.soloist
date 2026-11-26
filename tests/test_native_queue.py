@@ -52,7 +52,8 @@ class FakePlaylist:
     def add(self, url, listitem=None, index=-1):
         # Model Kodi applying the write later, like the JSON insert before.
         self.posted.append(('Playlist.Insert', {'playlistid': 0, 'position': index,
-                                                'item': {'file': url}, 'listitem': listitem}))
+                                                'item': {'file': url}, 'listitem': listitem,
+                                                'python': True}))
 
     def getposition(self):
         return self.position
@@ -130,7 +131,10 @@ class NativeQueueFixture(unittest.TestCase):
             if method == 'Playlist.Insert':
                 self.playlist.items.insert(position, params.get('listitem')
                                            or xbmcgui.ListItem(path=params['item']['file']))
-                if self.playlist.position >= position:
+                # Real Kodi: xbmc.PlayList.add() changes only the list; the
+                # playlist player's index stays (seen on an Odroid C2). Only
+                # the JSON Playlist.Insert moves the playing index.
+                if self.playlist.position >= position and not params.get('python'):
                     self.playlist.position += 1
             else:
                 self.assertNotEqual(position, self.playlist.position)

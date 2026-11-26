@@ -186,29 +186,31 @@ class AudioBridgeProcess:
                 with self._lock:
                     self._pending.pop(request_id, None)
 
-    def _terminate(self):
+    def _terminate(self, wait=1.0):
         if self.process.poll() is None:
             self.process.terminate()
             try:
-                self.process.wait(timeout=1.0)
+                self.process.wait(timeout=wait)
             except subprocess.TimeoutExpired:
                 self.process.kill()
                 self.process.wait(timeout=1.0)
 
-    def close(self):
+    def close(self, fast=False):
+        """Stop the worker; fast skips the polite shutdown (Kodi's 5 s limit)."""
         self._closing = True
         try:
-            if self.process.poll() is None and self.url is not None and not self.error:
+            if (not fast and self.process.poll() is None and self.url is not None
+                    and not self.error):
                 self.request("shutdown")
                 self.process.wait(timeout=2.0)
         except (AudioSetupError, subprocess.TimeoutExpired):
             pass
         finally:
-            self._terminate()
+            self._terminate(0.5 if fast else 1.0)
             for pipe in (self.process.stdin, self.process.stdout, self.process.stderr):
                 pipe.close()
             for thread in (self._reader, self._logs):
-                thread.join(timeout=1.0)
+                thread.join(timeout=0.2 if fast else 1.0)
 
 
 class ProcessPulseRtpAudio(PulseRtpAudio):
@@ -239,7 +241,7 @@ class ProcessPulseRtpAudio(PulseRtpAudio):
 
     def _stop_transport(self):
         if self._bridge is not None:
-            self._bridge.close()
+            self._bridge.close(fast=self.fast_shutdown)
             self._bridge = None
 
     def check_health(self):

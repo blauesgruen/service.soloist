@@ -2,6 +2,13 @@
 
 Für Nutzer wichtige Änderungen von **Soloist for Spotify** (`service.soloist.native`). Technische Einzelheiten und Testprotokolle stehen in `ETAPPENSTATUS.md` und `docs/BG-Repository-Release.md`.
 
+## 0.3.95 – 26. November 2026
+
+- **Playlist füllt sich jetzt zuverlässig** (am Odroid C2 live geprüft: nach knapp 3 Sekunden 1 vorheriger, der aktuelle und 10 kommende Titel). Ursache: Den vorherigen Titel fügte das Add-on vor dem laufenden mit Kodis Python-Funktion ein; die ändert nur die Liste, Kodis Positionszähler blieb stehen. Kodi meldete dann die falsche Position, und das Add-on rührte die Playlist nicht mehr an. Zeilen vor dem laufenden Titel gehen jetzt über Kodis JSON-Befehl, der den Zähler mitführt.
+- **Kodi friert beim Beenden, Deaktivieren oder Update nicht mehr ein:** Der Dienst rief beim Beenden Kodis Player-Stopp auf, der auf Kodis Hauptablauf wartet – der aber wartete selbst auf das Ende des Dienstes. Kodi schoss den Dienst nach 5 Sekunden ab und blieb teils hängen. Jetzt endet der Dienst in einer halben Sekunde.
+- Nach einem solchen Abbruch blieb ein virtueller PulseAudio-Ausgang des Add-ons liegen, teils als Standardausgang. Er wird beim nächsten Start entfernt.
+- Diagnose: Wartet die Playlist-Pflege länger als 5 Sekunden, steht der Grund im Log.
+
 ## 0.3.94 – 26. November 2026
 
 - **Playlist füllt sich jetzt wirklich sofort:** 0.3.93 reichte auf dem Odroid C2 nicht. Kodi hängt den neuen Soloist-Eintrag hinter die alten Zeilen, meldet aber weiter die Position der alten Zeile; das Add-on erkennt dann seinen laufenden Eintrag nicht. Vor dem Start leert das Add-on deshalb Kodis Musik-Playlist, wenn sie nur eigene Alteinträge enthält und gerade nichts läuft. Fremde Einträge bleiben unangetastet.

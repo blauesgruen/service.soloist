@@ -54,26 +54,26 @@ def artist_track(letter, artist):
 
 
 class InsertedRowTests(fixtures.NativeQueueFixture):
-    def test_inserted_row_already_carries_title_and_label(self):
+    def test_upcoming_rows_are_inserted_tagged_previous_via_json(self):
         self.event({'type': 'queue_changed', 'previous': [entry('A')], 'upcoming': [entry('C')]})
-        for _ in range(3):
+        for _ in range(6):
+            self.apply_posted()
             self.sync()
-            if self.posted:
-                break
-        inserted = [params['listitem'] for method, params in self.posted
-                    if method == 'Playlist.Insert']
-        self.assertTrue(inserted)
-        self.assertTrue(inserted[0].music_info_tag.values.get('title'))
-        self.assertTrue(inserted[0].label)
+        inserts = [params for method, params in self.rpcs if method == 'Playlist.Insert']
+        self.assertTrue(any(params['position'] == 0 for params in inserts))  # previous row
+        tagged = [item for item in self.playlist.items
+                  if item.music_info_tag.values.get('title') == 'Track C']
+        self.assertTrue(tagged and tagged[0].label)
+        self.assertEqual(self.path, self.playlist.items[self.playlist.position].getPath())
 
-    def test_inserted_row_is_not_retagged_after_kodi_applies_it(self):
+    def test_upcoming_row_is_not_retagged_and_previous_tagged_once(self):
         self.event({'type': 'queue_changed', 'previous': [entry('A')], 'upcoming': [entry('C')]})
-        with patch.object(self.bridge, '_tag_slot') as tag:
+        with patch.object(self.bridge, '_tag_slot', wraps=self.bridge._tag_slot) as tag:
             for _ in range(20):
                 self.apply_posted()
                 self.sync()
             retagged = [call.args[2]['uri'] for call in tag.call_args_list]
-        self.assertNotIn(track('A')['uri'], retagged)
+        self.assertEqual(1, retagged.count(track('A')['uri']))
         self.assertNotIn(track('C')['uri'], retagged)
 
     def test_label_matches_kodi_artist_title_format(self):

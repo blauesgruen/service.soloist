@@ -1671,6 +1671,34 @@ def _stop_owned_player(player_state):
     return "stopped"
 
 
+def _release_owned_player_async(player_state):
+    """Stop our playback without waiting for Kodi's main thread.
+
+    xbmc.Player().stop() blocks until Kodi's main loop handles it. When Kodi
+    stops the service (exit, disable, update) that loop waits for the
+    service itself: both wait until Kodi kills the script after 5 s and can
+    hang (Odroid C2, 0.3.94). Closing the TCP clients already ends the
+    stream; a queued, non-blocking stop is only a safety net.
+    """
+    if not player_state.get("owned"):
+        return "not_owned"
+    player_state["owned"] = False
+    player_state["av_ready"] = False
+    player_state["pending_info_tag"] = None
+    player = player_state.get("player")
+    try:
+        ours = (player is not None and player.isPlaying()
+                and player.getPlayingFile() == player_state.get("playback_url"))
+    except RuntimeError:
+        ours = False
+    if ours:
+        if hasattr(player, "suppress_next"):
+            player.suppress_next("stop")
+        xbmc.executebuiltin("PlayerControl(Stop)")
+        return "stop_queued"
+    return "not_playing"
+
+
 def _stop_owned_player_and_wait(player_state, timeout=3.0):
     stop_result = _stop_owned_player(player_state)
     if stop_result == "failed":
@@ -1689,6 +1717,7 @@ def _stop_owned_player_and_wait(player_state, timeout=3.0):
 def _shutdown_step(name, callback, api_key):
     """Run one shutdown action without skipping the remaining cleanup on failure."""
     _safe_log("Kodi-Shutdown: {} beginnt.".format(name), api_key, xbmc.LOGDEBUG)
+    started = time.monotonic()
     try:
         result = callback()
     except Exception as error:
@@ -1701,7 +1730,9 @@ def _shutdown_step(name, callback, api_key):
         )
         return False
     else:
-        _safe_log("Kodi-Shutdown: {} abgeschlossen.".format(name), api_key, xbmc.LOGDEBUG)
+        elapsed = time.monotonic() - started
+        _safe_log("Kodi-Shutdown: {} abgeschlossen ({:.1f}s).".format(name, elapsed), api_key,
+                  xbmc.LOGINFO if elapsed >= 0.5 else xbmc.LOGDEBUG)
         return result is not False
 
 
@@ -2983,6 +3014,8 @@ def run_service():
             window.clearProperty(key + ".ready")
         shutdown_api_key = process.api_key
         update_request_id = player_state.get("update_request_id")
+        # Kodi stopping the service (exit, disable, update) allows only 5 s.
+        audio.fast_shutdown = not update_request_id
         _safe_log("Kodi-Shutdown: PCM-Verbindung wird vor dem Playerstopp getrennt.", shutdown_api_key)
         tcp_clients_closed = _shutdown_step(
             "Kodi-PCM-Verbindungen schließen",
@@ -2994,7 +3027,7 @@ def run_service():
             lambda: (
                 _stop_owned_player_and_wait(player_state)
                 if update_request_id
-                else _stop_owned_player(player_state)
+                else _release_owned_player_async(player_state)
             ),
             shutdown_api_key,
         )

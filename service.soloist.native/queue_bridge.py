@@ -236,6 +236,9 @@ class SoloistQueueBridge:
         self.controls_probe_attempts = 0
         self.actions = deque()
         self.disabled = False
+        self.wait_reason = None
+        self.wait_since = 0.0
+        self.wait_logged = 0.0
         self.orphaned_reader = False
         self.last_poll = 0.0
         self.requested_at = None
@@ -448,6 +451,42 @@ class SoloistQueueBridge:
         self.log("Native Queue: {} verbliebene eigene Playlist-Zeile(n) übernommen.".format(
             len(paths) - 1))
         return True
+
+    @staticmethod
+    def _short_paths(paths):
+        return [path.split("?", 1)[-1][:14] for path in (paths or [])]
+
+    def _playlist_paths_short(self):
+        try:
+            playlist = xbmc.PlayList(xbmc.PLAYLIST_MUSIC)
+            return self._short_paths([playlist[i].getPath() for i in range(playlist.size())])
+        except Exception as error:
+            return type(error).__name__
+
+    def _context_mismatch(self):
+        """Why _context() refused, for the waiting diagnostics only."""
+        try:
+            if self._request_value():
+                return "Anfrage offen"
+            player = self.state["player"]
+            if not self.state.get("owned"):
+                return "nicht eigener Player"
+            if not player.isPlaying():
+                return "Kodi spielt nicht"
+            if player.getPlayingFile() != self.state.get("playback_url"):
+                return "fremde Quelle"
+            players = self._rpc("Player.GetActivePlayers")
+            active = [entry for entry in players if entry.get("type") == "audio"]
+            if len(active) != 1:
+                return "Audioplayer={}".format(len(active))
+            properties = self._rpc("Player.GetProperties", playerid=active[0]["playerid"],
+                                   properties=["playlistid", "position", "shuffled", "repeat"])
+            return "Position={} Kodi={} erwartet={} aktuell={}".format(
+                properties.get("position"), self._playlist_paths_short(),
+                self._short_paths(self.paths or [self.state.get("metadata_item_path")]),
+                self._short_paths([self.state.get("metadata_item_path")]))
+        except Exception as error:
+            return "Prüfung fehlgeschlagen ({})".format(type(error).__name__)
 
     def _read_request(self):
         raw = self._request_value()
@@ -1437,8 +1476,10 @@ class SoloistQueueBridge:
         to be acknowledged row by row (about 0.5 s each, ~5 s for a refill).
         rows are (index, path, target) in ascending index order.
         """
-        if self._context() is None:
+        context = self._context()
+        if context is None:
             raise PlaylistMoved("Playlist ownership changed before insertion")
+        playing = context[2]
         after = list(self.paths)
         for index, path, _ in rows:
             after.insert(index, path)
@@ -1448,13 +1489,24 @@ class SoloistQueueBridge:
         playlist = xbmc.PlayList(xbmc.PLAYLIST_MUSIC)
         try:
             for index, path, target in rows:
-                # A fully tagged ListItem: a bare {"file": path} row appeared
-                # without title/art until a later sync tagged it (flicker).
-                slot = xbmcgui.ListItem(path=path)
-                self._apply_slot_tag(slot, path, target["item"])
-                playlist.add(path, slot, index)
                 token = self._slot_token(path)
-                self.tagged[token] = self.entries[token]["revision"]
+                if index <= playing:
+                    playing += 1  # the playing row moves down by one
+                    # Before the playing row: PlayList.add only changes the
+                    # list, Kodi's playlist player keeps its old index and
+                    # reports the wrong position (Odroid C2: position 0 while
+                    # row 1 plays, the queue never matched again). The JSON
+                    # insert moves that index; the row is tagged once settled.
+                    self._rpc("Playlist.Insert", playlistid=0, position=index,
+                              item={"file": path})
+                    self.tagged.pop(token, None)
+                else:
+                    # A fully tagged ListItem: a bare {"file": path} row appeared
+                    # without title/art until a later sync tagged it (flicker).
+                    slot = xbmcgui.ListItem(path=path)
+                    self._apply_slot_tag(slot, path, target["item"])
+                    playlist.add(path, slot, index)
+                    self.tagged[token] = self.entries[token]["revision"]
                 self.rows_inserted_pending += 1
         except Exception:
             self.mutation = None
@@ -1507,10 +1559,31 @@ class SoloistQueueBridge:
                 upcoming = []
         return previous, upcoming
 
+    def _busy_reason(self):
+        for name, value in (("Steuerung", self.pending), ("Folgeaktionen", self.actions),
+                            ("Sprung", self.jump), ("Resolver", self.resolver_waiter),
+                            ("Leserfrist", self.reader_deadline),
+                            ("Anfrage", self._request_value())):
+            if value:
+                return name
+        if time.monotonic() < self.next_action_at:
+            return "Aktionspause"
+        return None
+
+    def _waiting(self, reason):
+        """Log once when the playlist sync keeps waiting for the same reason."""
+        now = time.monotonic()
+        if reason != self.wait_reason:
+            self.wait_reason, self.wait_since, self.wait_logged = reason, now, 0.0
+        elif now - self.wait_since >= 5.0 and now - self.wait_logged >= 30.0:
+            self.wait_logged = now
+            self.log("Native Queue wartet seit {:.0f}s: {}.".format(now - self.wait_since, reason))
+
     def sync(self):
         """Fill real neighbours only on a stable, idle own reader; never Swap."""
         if self.busy() or self.cached_candidate is not None:
-            return
+            return self._waiting("beschäftigt ({})".format(
+                self._busy_reason() or "Kandidat im Cache"))
         now = time.monotonic()
         if now - self.last_selection_at < 0.75:
             return
@@ -1521,19 +1594,20 @@ class SoloistQueueBridge:
             self.cancel("Verbindung oder Playerbesitz beendet")
             return
         if not self.state.get("av_ready"):
-            return
+            return self._waiting("Kodi-AV-Start unbestätigt")
         self._sync_session_path()
         if not self._settle_mutation():
-            return
+            return self._waiting("Playlist-Änderung unbestätigt (Kodi={}, erwartet={})".format(
+                self._playlist_paths_short(), self._short_paths((self.mutation or {}).get("after"))))
         context = self._context()
         if context is None:
-            return
+            return self._waiting("Kodi-Kontext passt nicht ({})".format(self._context_mismatch()))
         _, paths, position = context
         if not self.paths:
             self.paths = paths
         current = item_uri((self.state.get("playback") or {}).get("item"))
         if not current or self.disabled:
-            return
+            return self._waiting("kein aktueller Titel" if not current else "deaktiviert")
         target = {"uid": current, "uri": current, "item": self.state["playback"]["item"]}
         self._publish_slot(position, self.current_path, "current", target, current)
         if self.queue is None or self.queue_uri != current:
@@ -1542,8 +1616,10 @@ class SoloistQueueBridge:
                 if self.websocket.send_command("get_queue", limit=10):
                     self.requested_at = now
                     self.queue_attempts += 1
-            return
+            return self._waiting("Soloist-Warteschlange fehlt (Versuche={})".format(
+                self.queue_attempts))
         if not self.dirty:
+            self.wait_reason = None
             return
         previous, upcoming = self._targets(current)
         if not previous:

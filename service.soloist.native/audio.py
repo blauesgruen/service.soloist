@@ -196,6 +196,10 @@ class PulseRtpAudio:
     _parec = None
     _parec_thread = None
 
+    # Set when Kodi stops the service: Kodi kills a service that needs more
+    # than 5 s, which can hang Kodi (Odroid C2, 0.3.94). Use short waits.
+    fast_shutdown = False
+
     def __init__(self, data_dir, logger, runner=None):
         self.data_dir = data_dir
         self.logger = logger
@@ -283,7 +287,7 @@ class PulseRtpAudio:
                 stdout=subprocess.PIPE,
                 stderr=subprocess.STDOUT,
                 text=True,
-                timeout=5,
+                timeout=1.5 if self.fast_shutdown else 5,
                 check=False,
             )
         except (OSError, subprocess.TimeoutExpired) as error:
@@ -1270,10 +1274,10 @@ class PulseRtpAudio:
             target = module_targets.get(sink_name)
             if not target or not target["null"]:
                 continue
-            if (
-                str(sink.get("index")) in active_sink_indexes
-                or sink_name == self.default_sink
-            ):
+            # A dead sink of ours can be PulseAudio's default after Kodi killed
+            # the service (no cleanup ran); it then stayed forever (Odroid C2,
+            # 0.3.94). Only streams playing into it keep it.
+            if str(sink.get("index")) in active_sink_indexes:
                 skipped_active += 1
                 continue
             for module_id in target["rtp"] + target["null"]:
@@ -1290,10 +1294,13 @@ class PulseRtpAudio:
             else:
                 removed += 1
 
+        if removed and self.default_sink in stale_names:
+            # The remembered default was one of the removed sinks.
+            self.default_sink = self._pactl("get-default-sink") or "auto_null"
         if removed or skipped_active:
             self.logger(
                 "Alte Soloist-PulseAudio-Sinks: {} entfernt, {} wegen aktiver "
-                "Nutzung/Standardroute belassen.".format(removed, skipped_active)
+                "Nutzung belassen.".format(removed, skipped_active)
             )
 
     def availability(self):
@@ -1740,7 +1747,8 @@ class PulseRtpAudio:
         if recovery_thread is not None and recovery_thread.is_alive():
             # At most four pactl calls can each consume their five-second
             # subprocess timeout, including the fallback resume attempt.
-            recovery_thread.join(timeout=26.0)
+            # Kodi kills a service that needs more than 5 s to stop.
+            recovery_thread.join(timeout=0.5 if self.fast_shutdown else 26.0)
         transport_error = None
         try:
             self._stop_transport()
