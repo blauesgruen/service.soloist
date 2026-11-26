@@ -188,6 +188,11 @@ def registry_data(raw):
     return value
 
 
+
+class PlaylistMoved(RuntimeError):
+    """Kodi's playlist changed under a planned edit; retry on the next sync."""
+
+
 class SoloistQueueBridge:
     """Serialize Soloist controls independently of Kodi's live reader opens.
 
@@ -373,6 +378,10 @@ class SoloistQueueBridge:
                 self.log("Native Queue: langsame Kodi-RPC {}: {:.1f}ms.".format(
                     method, elapsed_ms))
         if not isinstance(response, dict) or "error" in response or "result" not in response:
+            if method.startswith("Playlist."):
+                # Kodi rejects playlist edits while it switches rows (Next on
+                # a slow Odroid C2): transient, retried on the next sync.
+                raise PlaylistMoved("Kodi queue request rejected: " + method)
             raise RuntimeError("Kodi queue request rejected: " + method)
         return response["result"]
 
@@ -1298,11 +1307,11 @@ class SoloistQueueBridge:
     def _remove(self, index, expected_path):
         context = self._context()
         if context is None:
-            raise RuntimeError("Playlist ownership changed before removal")
+            raise PlaylistMoved("Playlist ownership changed before removal")
         playlist = xbmc.PlayList(xbmc.PLAYLIST_MUSIC)
         if (not self._owned_source() or index >= playlist.size()
                 or playlist[index].getPath() != expected_path):
-            raise RuntimeError("Playlist ownership changed")
+            raise PlaylistMoved("Playlist ownership changed")
         self._rpc("Playlist.Remove", playlistid=0, position=index)
         after = list(self.paths)
         after.pop(index)
@@ -1402,7 +1411,7 @@ class SoloistQueueBridge:
         rows are (index, path, target) in ascending index order.
         """
         if self._context() is None:
-            raise RuntimeError("Playlist ownership changed before insertion")
+            raise PlaylistMoved("Playlist ownership changed before insertion")
         after = list(self.paths)
         for index, path, _ in rows:
             after.insert(index, path)

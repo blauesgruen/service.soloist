@@ -32,7 +32,7 @@ from musicbrainz import MusicBrainzResolver
 from library_artwork import LibraryArtworkResolver
 from soloist_process import SoloistProcess
 from soloist_websocket import SoloistWebSocket
-from queue_bridge import SoloistQueueBridge
+from queue_bridge import PlaylistMoved, SoloistQueueBridge
 
 
 ADDON_ID = "service.soloist.native"
@@ -2928,6 +2928,12 @@ def run_service():
                     )
             try:
                 queue_bridge.sync()
+            except PlaylistMoved as error:
+                # Kodi moved during our edit (e.g. Next): transient, try again.
+                queue_bridge.mutation = None
+                queue_bridge.dirty = True
+                queue_bridge.log("Native Queue: Bearbeitung übersprungen, Kodi-Playlist "
+                                 "bewegt sich ({}).".format(_error_summary(error)))
             except Exception as error:
                 queue_bridge.disable("Kodi-Playlistfehler {}".format(_error_summary(error)))
             try:

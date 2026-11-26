@@ -63,3 +63,44 @@ class SummaryTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class NextOnSlowDeviceTests(fixtures.NativeQueueFixture):
+    """Kodi moves to the next row before its resolver request arrives (C2)."""
+
+    def test_sync_waits_while_kodi_sits_on_another_row(self):
+        from unittest import mock
+        self.install_neighbors()
+        self.playlist.position = 2  # Next pressed, request not posted yet (guarded by _context)
+        self.bridge.dirty = True
+        edits = []
+        with mock.patch.object(self.bridge, "_remove", side_effect=lambda *a: edits.append(a)), \
+                mock.patch.object(self.bridge, "_insert", side_effect=lambda *a: edits.append(a)), \
+                mock.patch.object(self.bridge, "_insert_rows", side_effect=lambda *a: edits.append(a)):
+            for _ in range(3):
+                self.sync()
+        self.assertEqual([], edits)
+        self.assertFalse(self.bridge.disabled)
+
+    def test_ownership_race_is_transient_not_fatal(self):
+        from queue_bridge import PlaylistMoved
+        self.install_neighbors()
+        self.state["owned"] = False  # Kodi is switching players
+        with self.assertRaises(PlaylistMoved):
+            self.bridge._remove(0, self.bridge.paths[0])
+        self.assertTrue(issubclass(PlaylistMoved, RuntimeError))
+        self.assertFalse(self.bridge.disabled)
+
+
+class RejectedEditTests(fixtures.NativeQueueFixture):
+    def test_rejected_playlist_edit_is_transient(self):
+        from unittest import mock
+        from queue_bridge import PlaylistMoved, SoloistQueueBridge
+        real_rpc = SoloistQueueBridge._rpc.__get__(self.bridge)  # fixture replaces _rpc
+        with mock.patch("queue_bridge.xbmc.executeJSONRPC",
+                        return_value=json.dumps({"error": {"code": -32602}})):
+            with self.assertRaises(PlaylistMoved):
+                real_rpc("Playlist.Remove", playlistid=0, position=0)
+            with self.assertRaises(RuntimeError) as other:
+                real_rpc("Player.GetActivePlayers")
+        self.assertNotIsInstance(other.exception, PlaylistMoved)

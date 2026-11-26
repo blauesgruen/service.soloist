@@ -5,7 +5,8 @@ Für Nutzer wichtige Änderungen von **Soloist for Spotify** (`service.soloist.n
 ## 0.3.92 – 26. November 2026
 
 - **Keine kleinen Aussetzer mehr bei langsameren Geräten:** Das Add-on schob Stille ein, sobald 20 ms keine Daten von `parec` kamen. Auf einem Odroid C2 (LibreELEC 13) passierte das ständig (rund 0,8 s Stille in 2 Minuten, in Stücken von 20–80 ms). Stille gibt es jetzt nur noch, wenn die Quelle wirklich 250 ms stockt.
-- **Wiedergabe bricht nicht mehr ab, wenn die Playlist-Verwaltung aussteigt:** Bisher bekam Kodi in diesem Moment „nicht abspielbar“, übersprang den Eintrag und stoppte. Jetzt läuft der Stream weiter.
+- **„Weiter“ in Kodi stoppt nicht mehr die Wiedergabe** (LibreELEC, Odroid C2): Drückte man „Weiter“, während das Add-on gerade die Playlist pflegte, wechselte Kodi auf dem langsamen Gerät die Zeile mitten in der Bearbeitung. Das Add-on wertete das als Fehler, schaltete seine Playlist-Verwaltung ab, und Kodi stoppte. Das gilt jetzt als vorübergehend; das Add-on versucht es beim nächsten Durchlauf wieder.
+- Steigt die Playlist-Verwaltung aus einem anderen Grund aus, bekommt Kodi den laufenden Stream statt „nicht abspielbar“; die Wiedergabe läuft weiter.
 - Diagnose: Steigt die Playlist-Verwaltung wegen eines Fehlers aus, stehen Fehlertext und Codestelle im Log.
 - Diagnose: Die Meldung „langsame Fenster-Anforderungsabfrage“ erscheint bei eingeschalteter Audiodiagnose nur noch gebündelt, höchstens einmal pro Minute mit Anzahl und längster Dauer, statt bei jeder Abfrage.
 
