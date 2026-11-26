@@ -419,3 +419,7 @@ Nach ausdrücklicher Freigabe („ja, leg es ins repo“) veröffentlicht, nachd
 ### Veröffentlichung 0.3.92 – 26. November 2026
 
 Nach ausdrücklicher Freigabe („Ja“) veröffentlicht. BG-Commit 79293d3. Ganzer Metadatenblock aus addon.xml übernommen, Index vor dem Commit geprüft. ZIP aus den versionierten Dateien, 2831055 Bytes, 21 Dateien, SHA256 f84ea0bbff4dfe06358c1427836510b450eb4f013059d6642f264c598626f150. Quellcommit e1b63e1: „Weiter“ auf langsamen Geräten (PlaylistMoved statt Abschalten), offene Anfrage mit laufendem Stream bei Abschalten, Stillefüllung erst nach 250 ms, Fehlertext im Log, gebündelte Fensterabfrage-Diagnose. 0.3.91-ZIP/Prüfsumme entfernt. Kodi-Pages-Feed bytegleich zurückgelesen. 367 Tests bestanden.
+
+### Veröffentlichung 0.3.93 – 26. November 2026
+
+Nach ausdrücklicher Freigabe („Update hochladen“) veröffentlicht. BG-Commit 0e45c46. Ganzer Metadatenblock aus addon.xml übernommen, Index vor dem Commit geprüft. ZIP aus den versionierten Dateien, 2831438 Bytes, 21 Dateien, SHA256 23c00fa2de01084a7b2df412f143a1f3a745f5af38b27b8e6ccb3616b2b7d00f. Quellcommit eaa2ed5: liegengebliebene eigene Playlist-Zeilen werden beim Sitzungsstart übernommen. 0.3.92-ZIP/Prüfsumme entfernt. Kodi-Pages-Feed bytegleich zurückgelesen. 369 Tests bestanden.
