@@ -427,3 +427,7 @@ Nach ausdrücklicher Freigabe („Update hochladen“) veröffentlicht. BG-Commi
 ### Veröffentlichung 0.3.94 – 26. November 2026
 
 Nach ausdrücklicher Freigabe („Ja, in repo“) veröffentlicht. BG-Commit 00f6fab. Ganzer Metadatenblock aus addon.xml übernommen, Index vor dem Commit geprüft. ZIP aus den versionierten Dateien, 2831904 Bytes, 21 Dateien, SHA256 04abce4e78a0a612b5918609a8147b102e74fbab6cd33a0cbd3d1daf4ca003c2. Quellcommit 52872cc: eigene Alteinträge werden vor Player.Open aus Kodis Musik-Playlist entfernt. 0.3.93-ZIP/Prüfsumme entfernt. Kodi-Pages-Feed bytegleich zurückgelesen. 373 Tests bestanden.
+
+### Veröffentlichung 0.3.95 – 26. November 2026
+
+Nach ausdrücklicher Freigabe („Ja“) veröffentlicht. BG-Commit 44f5a5b. Ganzer Metadatenblock aus addon.xml übernommen, Index vor dem Commit geprüft. ZIP aus den versionierten Dateien, 2833694 Bytes, 21 Dateien, SHA256 b18daff084993bc9ad60e692d4bf350cf7c1e77a65384e5328f1556ca2a4ad3a. Quellcommit f6995e9: Playlist-Position (JSON-Insert vor der laufenden Zeile), nicht blockierender Shutdown, toter Default-Sink entfernt, Warte-Diagnose. Vorher live am Odroid C2 geprüft (Playlist 2,9 s, Shutdown 0,33 s). 0.3.94-ZIP/Prüfsumme entfernt. Kodi-Pages-Feed bytegleich zurückgelesen. 379 Tests bestanden.
