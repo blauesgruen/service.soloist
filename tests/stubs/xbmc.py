@@ -74,3 +74,23 @@ def executebuiltin(command, wait=False):
 
 def getCondVisibility(condition):
     return condition in visible_conditions
+
+
+PLAYLIST_MUSIC = 0
+
+
+class PlayList:
+    """Kodi music playlist stub; tests put ListItem-like objects into items."""
+    items = []
+
+    def __init__(self, playlist_id):
+        self.playlist_id = playlist_id
+
+    def size(self):
+        return len(PlayList.items)
+
+    def __getitem__(self, index):
+        return PlayList.items[index]
+
+    def clear(self):
+        PlayList.items.clear()

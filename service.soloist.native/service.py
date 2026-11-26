@@ -483,6 +483,32 @@ def _queue_info_tag(player_state, item, artist_mbids=None, artist_fanart=""):
     return _flush_pending_info_tag(player_state)
 
 
+def _clear_own_leftover_playlist(player_state):
+    """Empty Kodi's music playlist if it only holds rows of this add-on.
+
+    After an add-on update or restart old rows stay in the playlist. Kodi
+    then appends the new stream behind them but keeps reporting the old
+    position, so the native queue never matches and stays at two rows
+    (LibreELEC/Odroid C2, 0.3.93). Never touches foreign rows and never
+    clears while Kodi plays something.
+    """
+    player = player_state.get("player")
+    try:
+        if player is not None and player.isPlaying():
+            return False
+        playlist = xbmc.PlayList(xbmc.PLAYLIST_MUSIC)
+        paths = [playlist[index].getPath() for index in range(playlist.size())]
+    except RuntimeError:
+        return False
+    prefix = "plugin://{}/".format(ADDON_ID)
+    if not paths or not all(path.startswith(prefix) for path in paths):
+        return False
+    playlist.clear()
+    _player_debug_log(player_state, "Kodi-Playlist: {} alte eigene Zeile(n) vor dem Start "
+                      "entfernt.".format(len(paths)))
+    return True
+
+
 def _open_soloist_stream(player_state, url, item, artist_mbids=None, artist_fanart=""):
     """Request Kodi's VideoPlayer without changing global player settings.
 
@@ -508,6 +534,7 @@ def _open_soloist_stream(player_state, url, item, artist_mbids=None, artist_fana
     window.setProperty(key, payload)
     player_state["stream_request_key"] = key
     initial_revision = music_item_revision(track, artist_mbids, artist_fanart)
+    _clear_own_leftover_playlist(player_state)
     plugin_url = "plugin://{}/?request={}".format(ADDON_ID, request_id)
     player_state["metadata_item_path"] = plugin_url
     request = {

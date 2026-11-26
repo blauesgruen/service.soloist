@@ -2,6 +2,10 @@
 
 Für Nutzer wichtige Änderungen von **Soloist for Spotify** (`service.soloist.native`). Technische Einzelheiten und Testprotokolle stehen in `ETAPPENSTATUS.md` und `docs/BG-Repository-Release.md`.
 
+## 0.3.94 – 26. November 2026
+
+- **Playlist füllt sich jetzt wirklich sofort:** 0.3.93 reichte auf dem Odroid C2 nicht. Kodi hängt den neuen Soloist-Eintrag hinter die alten Zeilen, meldet aber weiter die Position der alten Zeile; das Add-on erkennt dann seinen laufenden Eintrag nicht. Vor dem Start leert das Add-on deshalb Kodis Musik-Playlist, wenn sie nur eigene Alteinträge enthält und gerade nichts läuft. Fremde Einträge bleiben unangetastet.
+
 ## 0.3.93 – 26. November 2026
 
 - **Playlist füllt sich sofort:** Nach einem Add-on-Update oder Neustart blieben alte Einträge des Add-ons in Kodis Playlist liegen. Die neue Sitzung erwartete nur den laufenden Titel und füllte die Playlist erst, nachdem man selbst einen Eintrag gewählt hatte (Odroid C2: 30 Sekunden nur 2 Einträge). Eigene Alteinträge werden jetzt übernommen, bereinigt und aufgefüllt. Fremde Einträge (eigene Musik) bleiben unangetastet.
