@@ -415,3 +415,7 @@ Nach ausdrücklicher Freigabe („lege die zip ins repo“) veröffentlicht. BG-
 ### Veröffentlichung 0.3.91 – 25. November 2026
 
 Nach ausdrücklicher Freigabe („ja, leg es ins repo“) veröffentlicht, nachdem der Nutzer dieselbe ZIP manuell auf dem N2+ getestet hatte (24 Bit per parec, pcm_s24le in Kodi, Quell-Labels in Metis). BG-Commit a38d315. Ganzer Metadatenblock aus addon.xml übernommen, Index vor dem Commit geprüft. ZIP 2829793 Bytes, 21 Dateien (neu: source_quality.py), SHA256 4088ef632840c9c92cf4b2da4e0e6284caa56ad5d31c1c3aa1d7dbd81cbd5f60 (identisch mit der getesteten Datei). Quellcommit d17151d. 0.3.90-ZIP/Prüfsumme entfernt. Kodi-Pages-Feed bytegleich zurückgelesen. 358 Tests bestanden.
+
+### Veröffentlichung 0.3.92 – 26. November 2026
+
+Nach ausdrücklicher Freigabe („Ja“) veröffentlicht. BG-Commit 79293d3. Ganzer Metadatenblock aus addon.xml übernommen, Index vor dem Commit geprüft. ZIP aus den versionierten Dateien, 2831055 Bytes, 21 Dateien, SHA256 f84ea0bbff4dfe06358c1427836510b450eb4f013059d6642f264c598626f150. Quellcommit e1b63e1: „Weiter“ auf langsamen Geräten (PlaylistMoved statt Abschalten), offene Anfrage mit laufendem Stream bei Abschalten, Stillefüllung erst nach 250 ms, Fehlertext im Log, gebündelte Fensterabfrage-Diagnose. 0.3.91-ZIP/Prüfsumme entfernt. Kodi-Pages-Feed bytegleich zurückgelesen. 367 Tests bestanden.
