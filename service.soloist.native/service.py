@@ -1,6 +1,7 @@
 """Kodi service entry point and owner of the Soloist child process."""
 
 import json
+import shutil
 import hashlib
 import math
 import os
@@ -1852,8 +1853,39 @@ def _expire_playback_command_confirmations(player_state, now=None):
     player_state["pending_command_confirmations"] = remaining
 
 
+# Soloist refuses values below 100 MB ("must be 0 (no limit) or >= 100").
 CACHE_SIZE_CHOICES = (100, 250, 500, 1000, 2000, 0)  # 0 = unlimited
-DEFAULT_CACHE_SIZE_MB = 500
+DEFAULT_CACHE_SIZE_MB = 100
+
+
+def _clear_soloist_cache(data_path):
+    """Delete the contents of Soloist's cache folder; returns bytes freed.
+
+    Only the add-on's own cache folder is touched, while Soloist is stopped.
+    """
+    cache_dir = os.path.realpath(os.path.join(data_path, "soloist", "cache"))
+    if not os.path.isdir(cache_dir):
+        return 0
+    freed = 0
+    for name in os.listdir(cache_dir):
+        path = os.path.join(cache_dir, name)
+        if os.path.dirname(os.path.realpath(path)) != cache_dir:
+            continue  # never follow links out of the cache folder
+        try:
+            if os.path.isdir(path) and not os.path.islink(path):
+                for root, _, files in os.walk(path):
+                    for file_name in files:
+                        try:
+                            freed += os.path.getsize(os.path.join(root, file_name))
+                        except OSError:
+                            pass
+                shutil.rmtree(path)
+            else:
+                freed += os.path.getsize(path)
+                os.unlink(path)
+        except OSError:
+            pass
+    return freed
 
 
 def _cache_size_mb(addon):
@@ -2141,8 +2173,23 @@ def _handle_command(command, addon, data_path, process, window, audio, websocket
     request_id = command.get("request_id")
     action = command.get("action")
     queue_bridge = player_state.get("queue_bridge")
-    if queue_bridge and action in ("stop", "prepare_update"):
+    if queue_bridge and action in ("stop", "prepare_update", "clear_cache"):
         queue_bridge.close()
+    if action == "clear_cache":
+        was_running = process.is_running()
+        if was_running:
+            _shutdown_soloist(process, websocket, audio, player_state,
+                              "Soloist-Stopp zum Leeren des Caches")
+        freed = _clear_soloist_cache(data_path)
+        _safe_log("Soloist-Cache geleert: {:.1f} MB freigegeben.".format(freed / 1048576.0),
+                  process.api_key)
+        if was_running:
+            code = _start_soloist(addon, data_path, process, audio, websocket,
+                                  updater=player_state.get("soloist_updater"))
+            if code == "started":
+                player_state["playback_url"] = audio.playback_url
+        _result(window, request_id, "cache_cleared:{}".format(int(freed // 1048576)))
+        return
     if action == "stop":
         code = _shutdown_soloist(process, websocket, audio, player_state,
                                  "Soloist-Stopp über Add-on-Menü")

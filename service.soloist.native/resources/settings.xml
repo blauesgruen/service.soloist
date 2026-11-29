@@ -23,7 +23,7 @@
                  label="32073"
                  help="32074">
           <level>0</level>
-          <default>500</default>
+          <default>100</default>
           <constraints>
             <options>
               <option label="32076">100</option>
@@ -35,6 +35,16 @@
             </options>
           </constraints>
           <control type="list" format="integer" />
+        </setting>
+        <setting id="clear_cache"
+                 type="action"
+                 label="32081"
+                 help="32082">
+          <level>0</level>
+          <control type="button" format="action">
+            <data>RunScript(service.soloist.native,clear_cache)</data>
+            <close>true</close>
+          </control>
         </setting>
         <setting id="audio_diagnostics"
                  type="boolean"

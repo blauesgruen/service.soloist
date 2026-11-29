@@ -266,8 +266,8 @@ msgid "Cache size for music"
 msgstr "Cache size for music"
 
 msgctxt "#32074"
-msgid "Maximum disk space Soloist uses to cache tracks. Lossless tracks need 20-40 MB each. Takes effect when Soloist starts."
-msgstr "Maximum disk space Soloist uses to cache tracks. Lossless tracks need 20-40 MB each. Takes effect when Soloist starts."
+msgid "Maximum disk space Soloist uses to cache tracks (at least 100 MB, Soloist allows nothing smaller). Lossless tracks need 20-40 MB each. Takes effect when Soloist starts."
+msgstr "Maximum disk space Soloist uses to cache tracks (at least 100 MB, Soloist allows nothing smaller). Lossless tracks need 20-40 MB each. Takes effect when Soloist starts."
 
 msgctxt "#32075"
 msgid "Unlimited"
@@ -292,3 +292,19 @@ msgstr "1 GB"
 msgctxt "#32080"
 msgid "2 GB"
 msgstr "2 GB"
+
+msgctxt "#32081"
+msgid "Clear cache"
+msgstr "Clear cache"
+
+msgctxt "#32082"
+msgid "Stops Soloist briefly, deletes the cached tracks and starts it again."
+msgstr "Stops Soloist briefly, deletes the cached tracks and starts it again."
+
+msgctxt "#32083"
+msgid "Clear Soloist cache now? Playback stops briefly."
+msgstr "Clear Soloist cache now? Playback stops briefly."
+
+msgctxt "#32084"
+msgid "Cache cleared ({} MB freed)."
+msgstr "Cache cleared ({} MB freed)."

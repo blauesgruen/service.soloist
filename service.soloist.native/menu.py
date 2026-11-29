@@ -2,6 +2,7 @@
 
 import json
 import os
+import sys
 import uuid
 
 import xbmcaddon
@@ -299,6 +300,7 @@ def show_menu():
         (32032, lambda: _save_key(addon)),
         (32033, lambda: _delete_key(addon)),
         (32058, lambda: _prepare_update(addon)),
+        (32081, lambda: clear_cache(addon)),
     ]
     selected = xbmcgui.Dialog().select(
         addon.getLocalizedString(32000),
@@ -308,5 +310,25 @@ def show_menu():
         actions[selected][1]()
 
 
+def clear_cache(addon=None):
+    """Ask, then let the service stop Soloist, empty its cache and restart it."""
+    addon = addon or xbmcaddon.Addon()
+    dialog = xbmcgui.Dialog()
+    if not dialog.yesno(addon.getLocalizedString(32000), addon.getLocalizedString(32083)):
+        return
+    result = _request_service("clear_cache", timeout=60)
+    if result.startswith("cache_cleared:"):
+        dialog.notification(addon.getLocalizedString(32000),
+                            addon.getLocalizedString(32084).format(result.split(":", 1)[1]))
+    else:
+        dialog.notification(addon.getLocalizedString(32000),
+                            addon.getLocalizedString(32030 if result == "request_timeout"
+                                                     else 32026),
+                            xbmcgui.NOTIFICATION_ERROR)
+
+
 if __name__ == "__main__":
-    show_menu()
+    if len(sys.argv) > 1 and sys.argv[1] == "clear_cache":
+        clear_cache()
+    else:
+        show_menu()

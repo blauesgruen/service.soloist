@@ -2,6 +2,11 @@
 
 Für Nutzer wichtige Änderungen von **Soloist for Spotify** (`service.soloist.native`). Technische Einzelheiten und Testprotokolle stehen in `ETAPPENSTATUS.md` und `docs/BG-Repository-Release.md`.
 
+## 0.3.97 – 29. November 2026
+
+- **Cache leeren:** neue Schaltfläche in den Einstellungen und Eintrag im Add-on-Menü. Soloist wird kurz beendet, die zwischengespeicherten Titel werden gelöscht, danach startet Soloist wieder; eine Meldung zeigt den freigegebenen Platz.
+- **Cache-Standard jetzt 100 MB** statt 500 MB. Kleiner geht nicht: Soloist startet mit weniger als 100 MB gar nicht („must be 0 (no limit) or >= 100“).
+
 ## 0.3.96 – 29. November 2026
 
 - **Cache läuft nicht mehr voll:** Soloist speichert gespielte Titel zwischen und begrenzt diesen Cache von sich aus nicht; das Add-on gab bisher keine Grenze vor. Mit Lossless (20–40 MB pro Titel) war der Speicher schnell voll. Neue Einstellung **„Cache-Größe für Musik“**: 100 MB, 250 MB, 500 MB (Standard), 1 GB, 2 GB oder unbegrenzt. Wirkt beim nächsten Start von Soloist. Der Cache liegt unter `addon_data/service.soloist.native/soloist/cache`.
