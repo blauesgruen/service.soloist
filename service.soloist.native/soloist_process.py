@@ -34,7 +34,7 @@ class SoloistProcess:
     def is_running(self):
         return self.process is not None and self.process.poll() is None
 
-    def start(self, device_name, api_key, audio_sink=None):
+    def start(self, device_name, api_key, audio_sink=None, cache_size_mb=None):
         if self.is_running():
             return "already_running"
         # Do not replace references while a previous reader still owns its pipe.
@@ -69,6 +69,10 @@ class SoloistProcess:
             "--ws",
             "127.0.0.1:0",
         ]
+        # Soloist's cache has no limit by default and filled devices (Lossless
+        # tracks are 20-40 MB each). 0/None keeps Soloist's unlimited default.
+        if cache_size_mb:
+            arguments += ["--cache-size", str(int(cache_size_mb))]
         # Always collect Soloist's detailed output, but only forward the
         # selected audio-renderer/backend markers to Kodi's log.
         arguments.append("--verbose")

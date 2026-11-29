@@ -261,3 +261,34 @@ msgctxt "#32072"
 msgid "PulseAudio has no audio output device."
 msgstr "PulseAudio hat kein Ausgabegerät."
 
+msgctxt "#32073"
+msgid "Cache size for music"
+msgstr "Cache-Größe für Musik"
+
+msgctxt "#32074"
+msgid "Maximum disk space Soloist uses to cache tracks. Lossless tracks need 20-40 MB each. Takes effect when Soloist starts."
+msgstr "Höchster Speicherplatz, den Soloist für zwischengespeicherte Titel nutzt. Lossless-Titel brauchen je 20–40 MB. Wirkt beim nächsten Start von Soloist."
+
+msgctxt "#32075"
+msgid "Unlimited"
+msgstr "Unbegrenzt"
+
+msgctxt "#32076"
+msgid "100 MB"
+msgstr "100 MB"
+
+msgctxt "#32077"
+msgid "250 MB"
+msgstr "250 MB"
+
+msgctxt "#32078"
+msgid "500 MB"
+msgstr "500 MB"
+
+msgctxt "#32079"
+msgid "1 GB"
+msgstr "1 GB"
+
+msgctxt "#32080"
+msgid "2 GB"
+msgstr "2 GB"

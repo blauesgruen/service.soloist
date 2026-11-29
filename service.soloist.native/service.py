@@ -1852,6 +1852,19 @@ def _expire_playback_command_confirmations(player_state, now=None):
     player_state["pending_command_confirmations"] = remaining
 
 
+CACHE_SIZE_CHOICES = (100, 250, 500, 1000, 2000, 0)  # 0 = unlimited
+DEFAULT_CACHE_SIZE_MB = 500
+
+
+def _cache_size_mb(addon):
+    """Cache limit from the settings; unknown values fall back to 500 MB."""
+    try:
+        value = addon.getSettingInt("cache_size_mb")
+    except (RuntimeError, TypeError, ValueError, AttributeError):
+        return DEFAULT_CACHE_SIZE_MB
+    return value if value in CACHE_SIZE_CHOICES else DEFAULT_CACHE_SIZE_MB
+
+
 def _start_soloist(addon, data_path, process, audio, websocket, allow_download=False,
                    updater=None, progress=None):
     """Start Soloist without reporting success before the process exists."""
@@ -1924,6 +1937,7 @@ def _start_soloist(addon, data_path, process, audio, websocket, allow_download=F
             device_name,
             api_key,
             audio_sink=audio.sink_name,
+            cache_size_mb=_cache_size_mb(addon),
         )
     except Exception:
         audio.cleanup()

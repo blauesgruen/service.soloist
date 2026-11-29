@@ -55,6 +55,7 @@ Danach startet Soloist bei jedem Kodi-Start automatisch.
 |---|---|
 | Spotify-Connect-Gerätename | Name des Geräts in der Spotify-App. |
 | Meldungen bei Statusänderungen | Kurze Kodi-Hinweise, wenn Soloist startet, die Verbindung verliert oder Kodi einen Songstart nicht übernehmen kann. |
+| Cache-Größe für Musik | Höchster Speicherplatz für zwischengespeicherte Titel (100 MB bis 2 GB oder unbegrenzt, Standard 500 MB). Lossless-Titel brauchen je 20–40 MB. Wirkt beim nächsten Start von Soloist. |
 | Soloist-Audiodiagnose | Ausführliches Protokoll für die Fehlersuche. Standardmäßig aus. |
 
 ## Bedienung

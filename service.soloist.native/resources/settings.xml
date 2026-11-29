@@ -18,6 +18,24 @@
           <default>true</default>
           <control type="toggle" />
         </setting>
+        <setting id="cache_size_mb"
+                 type="integer"
+                 label="32073"
+                 help="32074">
+          <level>0</level>
+          <default>500</default>
+          <constraints>
+            <options>
+              <option label="32076">100</option>
+              <option label="32077">250</option>
+              <option label="32078">500</option>
+              <option label="32079">1000</option>
+              <option label="32080">2000</option>
+              <option label="32075">0</option>
+            </options>
+          </constraints>
+          <control type="list" format="integer" />
+        </setting>
         <setting id="audio_diagnostics"
                  type="boolean"
                  label="32052"

@@ -2,6 +2,10 @@
 
 Für Nutzer wichtige Änderungen von **Soloist for Spotify** (`service.soloist.native`). Technische Einzelheiten und Testprotokolle stehen in `ETAPPENSTATUS.md` und `docs/BG-Repository-Release.md`.
 
+## 0.3.96 – 29. November 2026
+
+- **Cache läuft nicht mehr voll:** Soloist speichert gespielte Titel zwischen und begrenzt diesen Cache von sich aus nicht; das Add-on gab bisher keine Grenze vor. Mit Lossless (20–40 MB pro Titel) war der Speicher schnell voll. Neue Einstellung **„Cache-Größe für Musik“**: 100 MB, 250 MB, 500 MB (Standard), 1 GB, 2 GB oder unbegrenzt. Wirkt beim nächsten Start von Soloist. Der Cache liegt unter `addon_data/service.soloist.native/soloist/cache`.
+
 ## 0.3.95 – 26. November 2026
 
 - **Playlist füllt sich jetzt zuverlässig** (am Odroid C2 live geprüft: nach knapp 3 Sekunden 1 vorheriger, der aktuelle und 10 kommende Titel). Ursache: Den vorherigen Titel fügte das Add-on vor dem laufenden mit Kodis Python-Funktion ein; die ändert nur die Liste, Kodis Positionszähler blieb stehen. Kodi meldete dann die falsche Position, und das Add-on rührte die Playlist nicht mehr an. Zeilen vor dem laufenden Titel gehen jetzt über Kodis JSON-Befehl, der den Zähler mitführt.
