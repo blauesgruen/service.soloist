@@ -431,3 +431,7 @@ Nach ausdrücklicher Freigabe („Ja, in repo“) veröffentlicht. BG-Commit 00f
 ### Veröffentlichung 0.3.95 – 26. November 2026
 
 Nach ausdrücklicher Freigabe („Ja“) veröffentlicht. BG-Commit 44f5a5b. Ganzer Metadatenblock aus addon.xml übernommen, Index vor dem Commit geprüft. ZIP aus den versionierten Dateien, 2833694 Bytes, 21 Dateien, SHA256 b18daff084993bc9ad60e692d4bf350cf7c1e77a65384e5328f1556ca2a4ad3a. Quellcommit f6995e9: Playlist-Position (JSON-Insert vor der laufenden Zeile), nicht blockierender Shutdown, toter Default-Sink entfernt, Warte-Diagnose. Vorher live am Odroid C2 geprüft (Playlist 2,9 s, Shutdown 0,33 s). 0.3.94-ZIP/Prüfsumme entfernt. Kodi-Pages-Feed bytegleich zurückgelesen. 379 Tests bestanden.
+
+### Veröffentlichung 0.3.96 – 29. November 2026
+
+Nach ausdrücklicher Freigabe („ja, zip danach direkt veröffentlichen“) veröffentlicht. BG-Commit 6fb601a. Ganzer Metadatenblock aus addon.xml übernommen, Index vor dem Commit geprüft. ZIP aus den versionierten Dateien, 2834574 Bytes, 21 Dateien, SHA256 7bfa65dbdf22480f03a16d904a9121903dd735fb7bf3f14d8362b04fba611952. Quellcommit 6106a18: Soloist-Cache begrenzt (Einstellung cache_size_mb, Standard 500 MB, --cache-size). 0.3.95-ZIP/Prüfsumme entfernt. Kodi-Pages-Feed bytegleich zurückgelesen. 383 Tests bestanden.
