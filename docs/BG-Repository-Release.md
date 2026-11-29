@@ -435,3 +435,7 @@ Nach ausdrücklicher Freigabe („Ja“) veröffentlicht. BG-Commit 44f5a5b. Gan
 ### Veröffentlichung 0.3.96 – 29. November 2026
 
 Nach ausdrücklicher Freigabe („ja, zip danach direkt veröffentlichen“) veröffentlicht. BG-Commit 6fb601a. Ganzer Metadatenblock aus addon.xml übernommen, Index vor dem Commit geprüft. ZIP aus den versionierten Dateien, 2834574 Bytes, 21 Dateien, SHA256 7bfa65dbdf22480f03a16d904a9121903dd735fb7bf3f14d8362b04fba611952. Quellcommit 6106a18: Soloist-Cache begrenzt (Einstellung cache_size_mb, Standard 500 MB, --cache-size). 0.3.95-ZIP/Prüfsumme entfernt. Kodi-Pages-Feed bytegleich zurückgelesen. 383 Tests bestanden.
+
+### Veröffentlichung 0.3.97 – 29. November 2026
+
+Nach ausdrücklicher Freigabe („Ja, ins Repo“) veröffentlicht. BG-Commit 9aaf08c. Ganzer Metadatenblock aus addon.xml übernommen, Index vor dem Commit geprüft. ZIP aus den versionierten Dateien, 2835669 Bytes, 21 Dateien, SHA256 dbb2ae061b997d4736c551d33c2bbe535b02162991c41a4a9f0e81eef0116db2. Quellcommit c788df9: „Cache leeren“ (Einstellungen und Menü), Cache-Standard 100 MB. 0.3.96-ZIP/Prüfsumme entfernt. Kodi-Pages-Feed bytegleich zurückgelesen. 386 Tests bestanden.
