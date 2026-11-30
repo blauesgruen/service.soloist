@@ -120,7 +120,9 @@ def resolve(handle, query):
         item.setProperty("inputstream.ffmpegdirect.is_realtime_stream", "true")
         xbmc.log("[service.soloist.native] Streamauflösung: FFmpegDirect, "
                  "Live-PCM und Startmetadaten an Kodi übergeben; "
-                 "kein Timeshift angefordert.", xbmc.LOGINFO)
+                 "kein Timeshift angefordert.",
+                 xbmc.LOGINFO if xbmcaddon.Addon().getSettingBool("audio_diagnostics")
+                 else xbmc.LOGDEBUG)
         revision = music_item_revision(data["item"], data.get("artist_mbids"), fanart)
         if key:
             window.setProperty(key + ".ready", revision)

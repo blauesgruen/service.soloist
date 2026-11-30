@@ -55,7 +55,24 @@ CONNECTION_NOTICE_TIMEOUT = 15.0
 COMMAND_CONFIRMATION_TIMEOUT = 8.0
 
 
+# Info lines only appear in Kodi's log while "Soloist audio diagnostics" is
+# on; otherwise they drop to debug level (shown only with Kodi debug logging).
+# Warnings and errors are always written.
+_info_logging_enabled = None
+
+
+def _set_info_logging(enabled):
+    global _info_logging_enabled
+    _info_logging_enabled = enabled
+
+
 def _safe_log(message, api_key=None, level=xbmc.LOGINFO):
+    if level == xbmc.LOGINFO and callable(_info_logging_enabled):
+        try:
+            if not _info_logging_enabled():
+                level = xbmc.LOGDEBUG
+        except (RuntimeError, TypeError, AttributeError):
+            pass
     text = str(message)
     if api_key:
         text = text.replace(api_key, "[redacted]")
@@ -2751,6 +2768,7 @@ def run_service():
     """Prepare private runtime paths, handle Kodi menu requests, and stop cleanly."""
     addon = _LiveAddon()
     monitor = _SettingsMonitor(addon.mark_stale)
+    _set_info_logging(lambda: addon.getSettingBool("audio_diagnostics"))
 
     data_path = xbmcvfs.translatePath(addon.getAddonInfo("profile"))
     if not xbmcvfs.exists(data_path) and not xbmcvfs.mkdirs(data_path):

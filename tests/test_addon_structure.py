@@ -94,8 +94,9 @@ class AddonStructureTests(unittest.TestCase):
             ["special://profile/addon_data/service.soloist.native/"],
             xbmcvfs.translated_paths,
         )
+        # Diagnostics are off by default: info lines go to Kodi's debug level.
         self.assertIn(
-            ("[service.soloist.native] Kodi-Shutdown erkannt", xbmc.LOGINFO),
+            ("[service.soloist.native] Kodi-Shutdown erkannt", xbmc.LOGDEBUG),
             xbmc.logged_messages,
         )
         self.assertEqual(2, xbmc.Monitor.last_instance.calls)

@@ -6,6 +6,7 @@ Für Nutzer wichtige Änderungen von **Soloist for Spotify** (`service.soloist.n
 
 - **Cache-Grenze wird eingehalten:** Soloist bekommt die Grenze (`--cache-size`), hält sich aber nicht daran – am N2+ wuchs der Cache mit Lossless trotz 100 MB in 20 Minuten auf 270 MB. Das Add-on räumt jetzt selbst auf: einmal pro Minute, solange Soloist läuft, löscht es über der Grenze die ältesten Titeldateien (`*.file`). Der laufende und der vorgeladene Titel (in den letzten 10 Minuten benutzt) bleiben, andere Dateien werden nie angefasst. Bei „unbegrenzt“ passiert nichts.
 - Hinweis: Weil Soloist ganze Titel vorlädt, kann der Cache kurzzeitig um ein, zwei Titel über der Grenze liegen.
+- **Sauberes Kodi-Log:** Info-Meldungen des Add-ons (Start, Audioweg, Soloist-Ausgaben, Cache, Playlist) erscheinen nur noch, wenn „Soloist-Audiodiagnose“ eingeschaltet ist. Sonst stehen sie nur im Debug-Log von Kodi. Warnungen und Fehler werden immer geschrieben.
 
 ## 0.3.97 – 29. November 2026
 
