@@ -439,3 +439,7 @@ Nach ausdrücklicher Freigabe („ja, zip danach direkt veröffentlichen“) ver
 ### Veröffentlichung 0.3.97 – 29. November 2026
 
 Nach ausdrücklicher Freigabe („Ja, ins Repo“) veröffentlicht. BG-Commit 9aaf08c. Ganzer Metadatenblock aus addon.xml übernommen, Index vor dem Commit geprüft. ZIP aus den versionierten Dateien, 2835669 Bytes, 21 Dateien, SHA256 dbb2ae061b997d4736c551d33c2bbe535b02162991c41a4a9f0e81eef0116db2. Quellcommit c788df9: „Cache leeren“ (Einstellungen und Menü), Cache-Standard 100 MB. 0.3.96-ZIP/Prüfsumme entfernt. Kodi-Pages-Feed bytegleich zurückgelesen. 386 Tests bestanden.
+
+### Veröffentlichung 0.3.98 – 30. November 2026
+
+Nach ausdrücklicher Freigabe („Ja“) veröffentlicht. BG-Commit 91def29. Ganzer Metadatenblock aus addon.xml übernommen, Index vor dem Commit geprüft. ZIP aus den versionierten Dateien, 2836831 Bytes, 21 Dateien, SHA256 54d41abbebc165cc98c8d270962a230d61606a24c4047ae5530e0134726e80cf. Quellcommits 0a4433b (eigenes Kürzen des Soloist-Caches auf die Grenze, da Soloist `--cache-size` nicht einhält) und f56e740 (Info-Log an den Schalter „Audiodiagnose“ gebunden). 0.3.97-ZIP/Prüfsumme entfernt. Kodi-Pages-Feed bytegleich zurückgelesen. 393 Tests bestanden.
