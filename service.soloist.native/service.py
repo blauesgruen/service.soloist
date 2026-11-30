@@ -1858,6 +1858,56 @@ CACHE_SIZE_CHOICES = (100, 250, 500, 1000, 2000, 0)  # 0 = unlimited
 DEFAULT_CACHE_SIZE_MB = 100
 
 
+CACHE_TRIM_INTERVAL = 60.0
+CACHE_TRIM_KEEP_SECONDS = 600.0   # current and prefetched tracks stay
+# Soloist stores one track per file: cache/cache/<xx>/<sha1>.file (N2+ listing,
+# 30.11.2026: 12 such files, 0.8-52 MB, nothing else). Only those are trimmed.
+CACHE_TRIM_SUFFIX = ".file"
+
+
+def _trim_soloist_cache(data_path, limit_mb, now=None):
+    """Keep Soloist's cache under limit_mb; Soloist ignores --cache-size.
+
+    Measured on the N2+ (0.3.97): with --cache-size 100 the cache grew to
+    270 MB in 20 minutes of Lossless. Deletes the oldest track files not
+    touched in the last 10 minutes. Returns (bytes before, freed).
+    Only Soloist's track files (*.file) are deleted; anything else stays.
+    """
+    if not limit_mb:
+        return 0, 0
+    cache_dir = os.path.realpath(os.path.join(data_path, "soloist", "cache"))
+    if not os.path.isdir(cache_dir):
+        return 0, 0
+    now = time.time() if now is None else now
+    files, total = [], 0
+    for root, _, names in os.walk(cache_dir, followlinks=False):
+        for name in names:
+            path = os.path.join(root, name)
+            try:
+                info = os.lstat(path)
+            except OSError:
+                continue
+            if not os.path.isfile(path) or os.path.islink(path):
+                continue
+            total += info.st_size
+            files.append((info.st_mtime, info.st_size, path))
+    limit = int(limit_mb) * 1048576
+    if total <= limit:
+        return total, 0
+    freed = 0
+    for mtime, size, path in sorted(files):
+        if total - freed <= limit:
+            break
+        if not path.endswith(CACHE_TRIM_SUFFIX) or now - mtime < CACHE_TRIM_KEEP_SECONDS:
+            continue
+        try:
+            os.unlink(path)
+            freed += size
+        except OSError:
+            pass
+    return total, freed
+
+
 def _clear_soloist_cache(data_path):
     """Delete the contents of Soloist's cache folder; returns bytes freed.
 
@@ -2899,6 +2949,17 @@ def run_service():
                 else:
                     _notify(addon, 32044, xbmcgui.NOTIFICATION_ERROR)
             _service_soloist_update(addon, data_path, process, audio, websocket, player_state)
+            if (process.is_running() and time.monotonic()
+                    >= player_state.get("cache_trim_at", 0.0)):
+                player_state["cache_trim_at"] = time.monotonic() + CACHE_TRIM_INTERVAL
+                try:
+                    before, freed = _trim_soloist_cache(data_path, _cache_size_mb(addon))
+                    if freed:
+                        _safe_log("Soloist-Cache auf Grenze gekürzt: {:.0f} MB -> {:.0f} MB.".format(
+                            before / 1048576.0, (before - freed) / 1048576.0), process.api_key)
+                except Exception as error:
+                    _safe_log("Soloist-Cache nicht gekürzt ({}).".format(type(error).__name__),
+                              level=xbmc.LOGDEBUG)
             connected = process.is_running() and websocket.is_connected()
             was_connected = player_state.get("connection_was_ready", False)
             if connected and not was_connected:

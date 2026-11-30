@@ -2,6 +2,11 @@
 
 Für Nutzer wichtige Änderungen von **Soloist for Spotify** (`service.soloist.native`). Technische Einzelheiten und Testprotokolle stehen in `ETAPPENSTATUS.md` und `docs/BG-Repository-Release.md`.
 
+## 0.3.98 – 30. November 2026
+
+- **Cache-Grenze wird eingehalten:** Soloist bekommt die Grenze (`--cache-size`), hält sich aber nicht daran – am N2+ wuchs der Cache mit Lossless trotz 100 MB in 20 Minuten auf 270 MB. Das Add-on räumt jetzt selbst auf: einmal pro Minute, solange Soloist läuft, löscht es über der Grenze die ältesten Titeldateien (`*.file`). Der laufende und der vorgeladene Titel (in den letzten 10 Minuten benutzt) bleiben, andere Dateien werden nie angefasst. Bei „unbegrenzt“ passiert nichts.
+- Hinweis: Weil Soloist ganze Titel vorlädt, kann der Cache kurzzeitig um ein, zwei Titel über der Grenze liegen.
+
 ## 0.3.97 – 29. November 2026
 
 - **Cache leeren:** neue Schaltfläche in den Einstellungen und Eintrag im Add-on-Menü. Soloist wird kurz beendet, die zwischengespeicherten Titel werden gelöscht, danach startet Soloist wieder; eine Meldung zeigt den freigegebenen Platz.

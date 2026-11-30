@@ -92,3 +92,62 @@ class ClearCacheTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TrimCacheTests(unittest.TestCase):
+    def make(self, cache, name, mb, age):
+        path = os.path.join(cache, name)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "wb") as handle:
+            handle.truncate(int(mb * 1048576))
+        stamp = 1_000_000 - age
+        os.utime(path, (stamp, stamp))
+        return path
+
+    def test_oldest_audio_is_removed_down_to_the_limit(self):
+        with tempfile.TemporaryDirectory() as data:
+            cache = os.path.join(data, "soloist", "cache")
+            old1 = self.make(cache, "cache/a1/old1.file", 60, 3600)
+            old2 = self.make(cache, "cache/a2/old2.file", 60, 1800)
+            recent = self.make(cache, "cache/b1/recent.file", 60, 60)  # playing / prefetched
+            index = self.make(cache, "index.db", 0.1, 7200)     # not a track file, never removed
+            before, freed = service._trim_soloist_cache(data, 100, now=1_000_000)
+            self.assertAlmostEqual(180.1, before / 1048576, places=1)
+            self.assertFalse(os.path.exists(old1))
+            self.assertFalse(os.path.exists(old2))  # still above 100 after old1
+            self.assertTrue(os.path.exists(recent))
+            self.assertTrue(os.path.exists(index))
+            self.assertEqual(120 * 1048576, freed)
+
+    def test_under_limit_or_unlimited_keeps_everything(self):
+        with tempfile.TemporaryDirectory() as data:
+            cache = os.path.join(data, "soloist", "cache")
+            old = self.make(cache, "cache/o1/old.file", 50, 3600)
+            self.assertEqual(0, service._trim_soloist_cache(data, 100, now=1_000_000)[1])
+            self.make(cache, "cache/o2/old2.file", 80, 3600)
+            self.assertEqual((0, 0), service._trim_soloist_cache(data, 0, now=1_000_000))
+            self.assertTrue(os.path.exists(old))
+
+    def test_small_track_files_count_too_and_other_files_stay(self):
+        with tempfile.TemporaryDirectory() as data:
+            cache = os.path.join(data, "soloist", "cache")
+            small = self.make(cache, "cache/ef/small.file", 0.8, 3600)
+            other = self.make(cache, "settings.bin", 120, 7200)
+            big = self.make(cache, "cache/b7/big.file", 50, 1800)
+            service._trim_soloist_cache(data, 100, now=1_000_000)
+            self.assertFalse(os.path.exists(small))
+            self.assertFalse(os.path.exists(big))
+            self.assertTrue(os.path.exists(other))
+
+    def test_links_out_of_the_cache_are_not_followed(self):
+        with tempfile.TemporaryDirectory() as data:
+            cache = os.path.join(data, "soloist", "cache")
+            os.makedirs(cache)
+            outside = os.path.join(data, "outside.bin")
+            with open(outside, "wb") as handle:
+                handle.truncate(300 * 1048576)
+            os.utime(outside, (1, 1))
+            os.symlink(outside, os.path.join(cache, "link.file"))
+            self.make(cache, "cache/o3/old.file", 150, 3600)
+            service._trim_soloist_cache(data, 100, now=1_000_000)
+            self.assertTrue(os.path.exists(outside))
