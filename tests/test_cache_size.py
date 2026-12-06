@@ -35,6 +35,11 @@ class CacheSizeTests(unittest.TestCase):
         args = self.start_with(500)
         self.assertEqual("500", args[args.index("--cache-size") + 1])
 
+    def test_spotify_volume_starts_at_100(self):
+        # Soloist's own default is 40 %; Kodi owns the audible volume (0.3.99).
+        args = self.start_with(100)
+        self.assertEqual("100", args[args.index("--initial-volume") + 1])
+
     def test_unlimited_omits_the_option(self):
         self.assertNotIn("--cache-size", self.start_with(0))
 

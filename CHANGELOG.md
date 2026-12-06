@@ -2,6 +2,10 @@
 
 Für Nutzer wichtige Änderungen von **Soloist for Spotify** (`service.soloist.native`). Technische Einzelheiten und Testprotokolle stehen in `ETAPPENSTATUS.md` und `docs/BG-Repository-Release.md`.
 
+## 0.3.99 – 6. Dezember 2026
+
+- **Spotify-Lautstärke startet bei 100 %:** Soloist setzt den Regler des Kodi-Geräts in der Spotify-App beim Start auf 40 % (eigener Standard, `--help`: „default: 40“). Das Add-on übergibt jetzt `--initial-volume 100`; die hörbare Lautstärke regelt wie bisher Kodi. Der Regler bleibt in der App frei verschiebbar und steht nach jedem Soloist-Start (Kodi-Neustart, Update, „Cache leeren“) wieder auf 100 %.
+
 ## 0.3.98 – 30. November 2026
 
 - **Cache-Grenze wird eingehalten:** Soloist bekommt die Grenze (`--cache-size`), hält sich aber nicht daran – am N2+ wuchs der Cache mit Lossless trotz 100 MB in 20 Minuten auf 270 MB. Das Add-on räumt jetzt selbst auf: einmal pro Minute, solange Soloist läuft, löscht es über der Grenze die ältesten Titeldateien (`*.file`). Der laufende und der vorgeladene Titel (in den letzten 10 Minuten benutzt) bleiben, andere Dateien werden nie angefasst. Bei „unbegrenzt“ passiert nichts.

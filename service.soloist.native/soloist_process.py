@@ -68,6 +68,10 @@ class SoloistProcess:
             self.cache_dir,
             "--ws",
             "127.0.0.1:0",
+            # Soloist starts its Spotify volume at 40 % ("default: 40" in
+            # --help, 1.4.0). Kodi owns the audible volume, so start at 100 %.
+            "--initial-volume",
+            "100",
         ]
         # Soloist's cache has no limit by default and filled devices (Lossless
         # tracks are 20-40 MB each). 0/None keeps Soloist's unlimited default.

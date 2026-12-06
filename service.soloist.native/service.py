@@ -1956,7 +1956,7 @@ def _clear_soloist_cache(data_path):
 
 
 def _cache_size_mb(addon):
-    """Cache limit from the settings; unknown values fall back to 500 MB."""
+    """Cache limit from the settings; unknown values fall back to the default."""
     try:
         value = addon.getSettingInt("cache_size_mb")
     except (RuntimeError, TypeError, ValueError, AttributeError):
