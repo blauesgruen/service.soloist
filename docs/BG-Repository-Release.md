@@ -443,3 +443,7 @@ Nach ausdrücklicher Freigabe („Ja, ins Repo“) veröffentlicht. BG-Commit 9a
 ### Veröffentlichung 0.3.98 – 30. November 2026
 
 Nach ausdrücklicher Freigabe („Ja“) veröffentlicht. BG-Commit 91def29. Ganzer Metadatenblock aus addon.xml übernommen, Index vor dem Commit geprüft. ZIP aus den versionierten Dateien, 2836831 Bytes, 21 Dateien, SHA256 54d41abbebc165cc98c8d270962a230d61606a24c4047ae5530e0134726e80cf. Quellcommits 0a4433b (eigenes Kürzen des Soloist-Caches auf die Grenze, da Soloist `--cache-size` nicht einhält) und f56e740 (Info-Log an den Schalter „Audiodiagnose“ gebunden). 0.3.97-ZIP/Prüfsumme entfernt. Kodi-Pages-Feed bytegleich zurückgelesen. 393 Tests bestanden.
+
+### Veröffentlichung 0.3.99 – 6. Dezember 2026
+
+Nach ausdrücklicher Freigabe („Ja lege sie ins Repo“) veröffentlicht. BG-Commit 51af595. Ganzer Metadatenblock aus addon.xml übernommen, Index vor dem Commit geprüft. ZIP aus den versionierten Dateien, 2836952 Bytes, 21 Dateien, SHA256 4afbcae65073f4e919fb8bef0a66e57c207acaa04b35f49052d462a1d5b65477. Quellcommit 28db782: Soloist startet mit `--initial-volume 100` (Soloist-Standard 40 %). 0.3.98-ZIP/Prüfsumme entfernt. Kodi-Pages-Feed bytegleich zurückgelesen. 394 Tests bestanden.
