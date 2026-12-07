@@ -1,5 +1,6 @@
 """Own and supervise the Soloist process started by this Kodi service."""
 
+import hashlib
 import os
 import re
 import queue
@@ -11,8 +12,10 @@ from runtime import soloist_environment
 
 
 class SoloistProcess:
-    def __init__(self, binary_path, data_dir, cache_dir, logger, popen_factory=None):
+    def __init__(self, binary_path, data_dir, cache_dir, logger, popen_factory=None,
+                 run_factory=None):
         self.binary_path = binary_path
+        self.run_factory = run_factory or subprocess.run
         self.data_dir = data_dir
         self.cache_dir = cache_dir
         self.logger = logger
@@ -30,6 +33,48 @@ class SoloistProcess:
         return {"lines": 0, "last": None, "read_error": None, "dropped": 0,
                 "logger_errors": 0, "logger_error": None, "eof": False,
                 "replacement_characters": 0, "cleanup_error": None}
+
+    def _stored_key_paths(self):
+        directory = os.path.join(self.data_dir, "credentials")
+        return (directory, os.path.join(directory, "api_key"),
+                os.path.join(directory, "kodi_key.sha256"))
+
+    def _store_api_key(self, api_key, environment):
+        """Let Soloist keep the key (soloist setup-api-key, key via stdin).
+
+        Checked on the N2+ (07.12.2026, Soloist 1.4.0): the key is saved
+        to <data>/credentials/api_key (not in plain text) and a start
+        without --api-key logs in. Runs only when the key changed; Soloist
+        must not run meanwhile (it locks the data directory). Returns True
+        when Soloist has the current key stored.
+        """
+        directory, stored, marker = self._stored_key_paths()
+        digest = hashlib.sha256(api_key.encode("utf-8")).hexdigest()
+        try:
+            with open(marker, "r", encoding="ascii") as handle:
+                if handle.read().strip() == digest and os.path.isfile(stored):
+                    return True
+        except (OSError, ValueError):
+            pass
+        try:
+            result = self.run_factory(
+                [self.binary_path, "setup-api-key", "--data-dir", self.data_dir],
+                input=api_key + "\n", stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                universal_newlines=True, timeout=30, env=environment,
+                cwd=os.path.dirname(self.binary_path))
+        except (OSError, subprocess.SubprocessError, ValueError):
+            return False
+        if getattr(result, "returncode", 1) != 0 or not os.path.isfile(stored):
+            return False
+        try:
+            os.chmod(directory, 0o700)
+            os.chmod(stored, 0o600)
+            descriptor = os.open(marker, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+            with os.fdopen(descriptor, "w", encoding="ascii") as handle:
+                handle.write(digest)
+        except OSError:
+            pass  # Stored anyway; the next start only repeats the setup.
+        return True
 
     def is_running(self):
         return self.process is not None and self.process.poll() is None
@@ -56,12 +101,19 @@ class SoloistProcess:
                 os.unlink(os.path.join(self.data_dir, filename))
             except FileNotFoundError:
                 pass
+        # Our own libatomic (LibreELEC 64-bit) lives in <soloist>/lib.
+        environment = soloist_environment(
+            os.path.dirname(os.path.dirname(self.binary_path)), os.environ)
+        # The key on the command line is readable for every local user in
+        # /proc/<pid>/cmdline and ends up in pasted `ps` output. Soloist can
+        # store it itself (setup-api-key); fall back to --api-key otherwise.
+        key_arguments = ([] if self._store_api_key(api_key, environment)
+                         else ["--api-key", api_key])
         arguments = [
             self.binary_path,
             "--device-name",
             device_name,
-            "--api-key",
-            api_key,
+        ] + key_arguments + [
             "--data-dir",
             self.data_dir,
             "--cache-dir",
@@ -87,9 +139,6 @@ class SoloistProcess:
             self._output_stats = self._empty_output_stats()
         self.api_key = api_key
         self.verbose_logging = True
-        # Our own libatomic (LibreELEC 64-bit) lives in <soloist>/lib.
-        environment = soloist_environment(
-            os.path.dirname(os.path.dirname(self.binary_path)), os.environ)
         if audio_sink:
             environment["PULSE_SINK"] = audio_sink
         try:

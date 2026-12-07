@@ -56,7 +56,18 @@ def load_api_key(data_dir):
     return value
 
 
+def soloist_key_paths(data_dir):
+    """Soloist's own stored copy (setup-api-key) and our marker for it."""
+    directory = os.path.join(data_dir, "soloist", "data", "credentials")
+    return (os.path.join(directory, "api_key"), os.path.join(directory, "kodi_key.sha256"))
+
+
 def delete_api_key(data_dir):
+    for path in soloist_key_paths(data_dir):
+        try:
+            os.unlink(path)
+        except FileNotFoundError:
+            pass
     try:
         os.unlink(key_path(data_dir))
     except FileNotFoundError:

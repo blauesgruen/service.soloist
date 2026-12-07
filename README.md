@@ -224,7 +224,7 @@ Das Add-on aktualisiert die Einträge bei Titelwechseln und lädt ein geöffnete
 
 ## Datenschutz
 
-- Der API-Schlüssel liegt nur im Add-on-Profil auf dem Gerät (Dateirechte 0600) und erscheint nie im Log.
+- Der API-Schlüssel liegt nur im Add-on-Profil auf dem Gerät (Dateirechte 0600) und erscheint nie im Log. Soloist bekommt ihn einmalig über `setup-api-key` und speichert ihn selbst; er steht nicht in der Prozessliste.
 - Das Soloist-Programm wird zur Laufzeit direkt von Spotify geladen und nicht mit dem Add-on verteilt.
 - Für Künstler-IDs fragt das Add-on MusicBrainz an (höchstens eine Anfrage pro Sekunde, Ergebnisse werden zwischengespeichert). Es gibt keine Telemetrie.
 

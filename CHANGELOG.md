@@ -2,6 +2,11 @@
 
 Für Nutzer wichtige Änderungen von **Soloist for Spotify** (`service.soloist.native`). Technische Einzelheiten und Testprotokolle stehen in `ETAPPENSTATUS.md` und `docs/BG-Repository-Release.md`.
 
+## 0.3.100 – 7. Dezember 2026
+
+- **API-Schlüssel nicht mehr in der Prozessliste:** Bisher bekam Soloist den Schlüssel als `--api-key` – sichtbar für jeden lokalen Benutzer (`ps`, `/proc/<pid>/cmdline`) und in kopierten `ps`-Ausgaben. Jetzt übergibt das Add-on ihn über die Standardeingabe an `soloist setup-api-key`; Soloist speichert ihn selbst (nicht im Klartext, `soloist/data/credentials/api_key`, Rechte 0600) und startet ohne `--api-key`. Die Einrichtung läuft nur, wenn der Schlüssel neu ist oder sich geändert hat (Vergleich per SHA-256-Prüfsumme). Schlägt sie fehl, startet Soloist wie bisher mit `--api-key`. „API-Schlüssel löschen“ entfernt auch Soloists Kopie. Am N2+ geprüft: Anmeldung ohne `--api-key` erfolgreich.
+- Hilfetexte: Cache-Grenze (Add-on kürzt selbst, Lossless-Titel 20–50 MB) und Audiodiagnose (ohne sie nur Warnungen und Fehler im Log).
+
 ## 0.3.99 – 6. Dezember 2026
 
 - **Spotify-Lautstärke startet bei 100 %:** Soloist setzt den Regler des Kodi-Geräts in der Spotify-App beim Start auf 40 % (eigener Standard, `--help`: „default: 40“). Das Add-on übergibt jetzt `--initial-volume 100`; die hörbare Lautstärke regelt wie bisher Kodi. Der Regler bleibt in der App frei verschiebbar und steht nach jedem Soloist-Start (Kodi-Neustart, Update, „Cache leeren“) wieder auf 100 %.
