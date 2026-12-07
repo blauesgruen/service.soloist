@@ -451,3 +451,7 @@ Nach ausdrücklicher Freigabe („Ja lege sie ins Repo“) veröffentlicht. BG-C
 ### Veröffentlichung 0.3.100 – 7. Dezember 2026
 
 Nach ausdrücklicher Freigabe („ja, version ins repo legen“) veröffentlicht. BG-Commit e1dd02e. Ganzer Metadatenblock aus addon.xml übernommen, Index vor dem Commit geprüft. ZIP aus den versionierten Dateien, 2838193 Bytes, 21 Dateien, SHA256 5710e7c3f3e27b501e55c306035780299b7a054609cc143a3cba9b3b686b0392. Quellcommit 35d4c35: API key via setup-api-key. 0.3.99-ZIP/Prüfsumme entfernt. Kodi-Pages-Feed bytegleich zurückgelesen. 399 Tests bestanden.
+
+### Hinweis: Git-Historie umgeschrieben – 7. Dezember 2026
+
+Vor dem Öffentlich-Schalten wurden in beiden Repositories (service.soloist und BG-Repository) die Autor- und Committer-Adressen auf die GitHub-noreply-Adresse umgeschrieben (Freigabe des Nutzers). Inhalte und Dateistände sind unverändert, aber alle Commit-Kennungen sind neu. Die in diesem Dokument, im CHANGELOG und in `docs/projekt/ETAPPENSTATUS.md` genannten Kennungen bis einschließlich 0.3.100 (z. B. BG-Commit e1dd02e, Quellcommit 35d4c35) beziehen sich auf die alte Historie. Neuer Stand nach dem Umschreiben: service.soloist b6eb1ad, BG-Repository 02e8666.
