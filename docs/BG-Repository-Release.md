@@ -447,3 +447,7 @@ Nach ausdrücklicher Freigabe („Ja“) veröffentlicht. BG-Commit 91def29. Gan
 ### Veröffentlichung 0.3.99 – 6. Dezember 2026
 
 Nach ausdrücklicher Freigabe („Ja lege sie ins Repo“) veröffentlicht. BG-Commit 51af595. Ganzer Metadatenblock aus addon.xml übernommen, Index vor dem Commit geprüft. ZIP aus den versionierten Dateien, 2836952 Bytes, 21 Dateien, SHA256 4afbcae65073f4e919fb8bef0a66e57c207acaa04b35f49052d462a1d5b65477. Quellcommit 28db782: Soloist startet mit `--initial-volume 100` (Soloist-Standard 40 %). 0.3.98-ZIP/Prüfsumme entfernt. Kodi-Pages-Feed bytegleich zurückgelesen. 394 Tests bestanden.
+
+### Veröffentlichung 0.3.100 – 7. Dezember 2026
+
+Nach ausdrücklicher Freigabe („ja, version ins repo legen“) veröffentlicht. BG-Commit e1dd02e. Ganzer Metadatenblock aus addon.xml übernommen, Index vor dem Commit geprüft. ZIP aus den versionierten Dateien, 2838193 Bytes, 21 Dateien, SHA256 5710e7c3f3e27b501e55c306035780299b7a054609cc143a3cba9b3b686b0392. Quellcommit 35d4c35: API key via setup-api-key. 0.3.99-ZIP/Prüfsumme entfernt. Kodi-Pages-Feed bytegleich zurückgelesen. 399 Tests bestanden.
