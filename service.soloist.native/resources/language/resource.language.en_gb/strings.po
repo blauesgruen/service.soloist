@@ -182,8 +182,8 @@ msgid "Enable Soloist audio diagnostics"
 msgstr "Enable Soloist audio diagnostics"
 
 msgctxt "#32053"
-msgid "Logs Soloist track metadata, Kodi playback-clock progress, Soloist audio-renderer events, PulseAudio state, RTP packet and forwarding counters, WebSocket connection and command-queue state, and Kodi player callbacks. Off by default. Healthy playback is summarised once a minute and on track changes; anomalies are logged immediately. Changes take effect after Soloist restarts. Track title and artist are logged locally; credentials, raw messages, and audio samples are never logged."
-msgstr "Logs Soloist track metadata, Kodi playback-clock progress, Soloist audio-renderer events, PulseAudio state, RTP packet and forwarding counters, WebSocket connection and command-queue state, and Kodi player callbacks. Off by default. Healthy playback is summarised once a minute and on track changes; anomalies are logged immediately. Changes take effect after Soloist restarts. Track title and artist are logged locally; credentials, raw messages, and audio samples are never logged."
+msgid "Logs Soloist track metadata, Kodi playback-clock progress, Soloist audio-renderer events, PulseAudio state, RTP packet and forwarding counters, WebSocket connection and command-queue state, and Kodi player callbacks. Off by default; while off, the add-on writes only warnings and errors to the Kodi log. Healthy playback is summarised once a minute and on track changes; anomalies are logged immediately. Changes take effect after Soloist restarts. Track title and artist are logged locally; credentials, raw messages, and audio samples are never logged."
+msgstr "Logs Soloist track metadata, Kodi playback-clock progress, Soloist audio-renderer events, PulseAudio state, RTP packet and forwarding counters, WebSocket connection and command-queue state, and Kodi player callbacks. Off by default; while off, the add-on writes only warnings and errors to the Kodi log. Healthy playback is summarised once a minute and on track changes; anomalies are logged immediately. Changes take effect after Soloist restarts. Track title and artist are logged locally; credentials, raw messages, and audio samples are never logged."
 
 msgctxt "#32054"
 msgid "Kodi radio is playing. Stop radio and restart the song in Spotify."
@@ -266,8 +266,8 @@ msgid "Cache size for music"
 msgstr "Cache size for music"
 
 msgctxt "#32074"
-msgid "Maximum disk space Soloist uses to cache tracks (at least 100 MB, Soloist allows nothing smaller). Lossless tracks need 20-40 MB each. Takes effect when Soloist starts."
-msgstr "Maximum disk space Soloist uses to cache tracks (at least 100 MB, Soloist allows nothing smaller). Lossless tracks need 20-40 MB each. Takes effect when Soloist starts."
+msgid "Maximum disk space Soloist uses to cache tracks (at least 100 MB, Soloist allows nothing smaller). Lossless tracks need 20-50 MB each. Soloist exceeds the limit on its own, so the add-on deletes the oldest tracks once a minute; the current and the next track are kept, so the cache can briefly be one track above the limit."
+msgstr "Maximum disk space Soloist uses to cache tracks (at least 100 MB, Soloist allows nothing smaller). Lossless tracks need 20-50 MB each. Soloist exceeds the limit on its own, so the add-on deletes the oldest tracks once a minute; the current and the next track are kept, so the cache can briefly be one track above the limit."
 
 msgctxt "#32075"
 msgid "Unlimited"

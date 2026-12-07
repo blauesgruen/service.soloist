@@ -55,13 +55,15 @@ Danach startet Soloist bei jedem Kodi-Start automatisch.
 |---|---|
 | Spotify-Connect-Gerätename | Name des Geräts in der Spotify-App. |
 | Meldungen bei Statusänderungen | Kurze Kodi-Hinweise, wenn Soloist startet, die Verbindung verliert oder Kodi einen Songstart nicht übernehmen kann. |
-| Cache-Größe für Musik | Höchster Speicherplatz für zwischengespeicherte Titel: 100 MB (Standard, kleiner lässt Soloist nicht zu), 250 MB, 500 MB, 1 GB, 2 GB oder unbegrenzt. Lossless-Titel brauchen je 20–40 MB. Wirkt beim nächsten Start von Soloist. |
+| Cache-Größe für Musik | Höchster Speicherplatz für zwischengespeicherte Titel: 100 MB (Standard, kleiner lässt Soloist nicht zu), 250 MB, 500 MB, 1 GB, 2 GB oder unbegrenzt. Lossless-Titel brauchen je 20–50 MB. Soloist hält die Grenze selbst nicht ein; das Add-on löscht deshalb einmal pro Minute die ältesten Titel (der laufende und der nächste bleiben, kurzzeitig also bis zu einem Titel darüber). |
 | Cache leeren | Beendet Soloist kurz, löscht die zwischengespeicherten Titel und startet Soloist wieder. Auch im Add-on-Menü. |
-| Soloist-Audiodiagnose | Ausführliches Protokoll für die Fehlersuche. Standardmäßig aus. |
+| Soloist-Audiodiagnose | Ausführliches Protokoll für die Fehlersuche. Standardmäßig aus; dann schreibt das Add-on nur Warnungen und Fehler ins Kodi-Log. |
 
 ## Bedienung
 
 **Am besten über die Spotify-App.** Titel wählen, Pause, Spulen, Lautstärke und Warteschlange funktionieren dort ohne Einschränkung.
+
+**Lautstärke:** Der Spotify-Regler für das Kodi-Gerät steht nach jedem Start von Soloist auf 100 %; die hörbare Lautstärke regelt Kodi. Wer den Regler in der App verschiebt, macht Soloists Signal leiser, bevor es bei Kodi ankommt. Spotifys Lautstärke-Normalisierung lässt sich für Connect-Geräte nicht abschalten.
 
 In Kodi ist die Bedienung möglich, reagiert aber langsamer, weil Kodi bei jedem Wechsel den Audiostrom neu öffnet (ca. 1,5–2 s):
 
