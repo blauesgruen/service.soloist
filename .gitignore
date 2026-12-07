@@ -23,3 +23,6 @@ soloist
 **/soloist/runtime/
 **/addon_data/
 *.log
+
+# IDE
+.idea/

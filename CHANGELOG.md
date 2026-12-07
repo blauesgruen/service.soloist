@@ -1,6 +1,6 @@
 # Änderungen
 
-Für Nutzer wichtige Änderungen von **Soloist for Spotify** (`service.soloist.native`). Technische Einzelheiten und Testprotokolle stehen in `ETAPPENSTATUS.md` und `docs/BG-Repository-Release.md`.
+Für Nutzer wichtige Änderungen von **Soloist for Spotify** (`service.soloist.native`). Technische Einzelheiten und Testprotokolle stehen in `docs/projekt/ETAPPENSTATUS.md` und `docs/BG-Repository-Release.md`.
 
 ## 0.3.100 – 7. Dezember 2026
 
@@ -133,4 +133,4 @@ Für Nutzer wichtige Änderungen von **Soloist for Spotify** (`service.soloist.n
 
 ## Frühere Versionen
 
-Aufbau von Soloist-Start, Audioweg (PulseAudio → RTP → Kodi), Metadaten, Cover und Steuerung. Einzelheiten in `ETAPPENSTATUS.md`.
+Aufbau von Soloist-Start, Audioweg (PulseAudio → RTP → Kodi), Metadaten, Cover und Steuerung. Einzelheiten in `docs/projekt/ETAPPENSTATUS.md`.

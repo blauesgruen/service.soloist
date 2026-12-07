@@ -236,12 +236,11 @@ Das Add-on aktualisiert die Einträge bei Titelwechseln und lädt ein geöffnete
 | `tests/` | Unit- und Strukturtests mit Kodi-Stubs (`cd tests && python3 -m unittest discover -p 'test_*.py'`) |
 | `CHANGELOG.md` | Änderungen je Version für Nutzer |
 | `docs/` | Technische Analysen, Skin-Doku, Plattform-Plan, Release-Ablauf |
-| `ziel.md`, `Etappenplan.md`, `CODING_RULES.md` | Projektauftrag, Etappen, Regeln |
-| `ETAPPENSTATUS.md` | Laufender Arbeitsstand und Versionshistorie |
+| `docs/projekt/` | Projektauftrag (`ziel.md`), Etappen (`Etappenplan.md`), Regeln (`CODING_RULES.md`), Erstanalyse und laufender Arbeitsstand (`ETAPPENSTATUS.md`) |
 | `build/` | Lokale ZIP-Pakete (nicht versioniert) |
 
 - Veröffentlicht wird im [BG-Repository](https://github.com/blauesgruen/BG-Repository) (Piers-Feed). Ablauf und Versionsliste: [docs/BG-Repository-Release.md](docs/BG-Repository-Release.md).
-- Änderungen je Version: [CHANGELOG.md](CHANGELOG.md); technische Einzelheiten in `ETAPPENSTATUS.md` und `docs/BG-Repository-Release.md`.
+- Änderungen je Version: [CHANGELOG.md](CHANGELOG.md); technische Einzelheiten in [docs/projekt/ETAPPENSTATUS.md](docs/projekt/ETAPPENSTATUS.md) und `docs/BG-Repository-Release.md`.
 - Commits und Pushes nur auf ausdrückliche Anweisung des Projektverantwortlichen.
 
 ## Lizenz
