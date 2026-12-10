@@ -308,3 +308,19 @@ msgstr "Soloist-Cache jetzt leeren? Die Wiedergabe stoppt kurz."
 msgctxt "#32084"
 msgid "Cache cleared ({} MB freed)."
 msgstr "Cache geleert ({} MB freigegeben)."
+
+msgctxt "#32085"
+msgid "Create API key at Spotify"
+msgstr "API-Schlüssel bei Spotify erstellen"
+
+msgctxt "#32086"
+msgid "Shows a QR code to Spotify's page for the Soloist API key (Spotify Premium account required)."
+msgstr "Zeigt einen QR-Code zur Spotify-Seite für den Soloist-API-Schlüssel (Spotify-Premium-Konto nötig)."
+
+msgctxt "#32087"
+msgid "Create a Soloist API key"
+msgstr "Soloist-API-Schlüssel erstellen"
+
+msgctxt "#32088"
+msgid "Scan the QR code with your phone or open the address, sign in with your Spotify Premium account and create a key. Then choose “Change API key” in the add-on menu and enter it. Back closes this window."
+msgstr "QR-Code mit dem Handy scannen oder die Adresse aufrufen, mit dem Spotify-Premium-Konto anmelden und einen Schlüssel erstellen. Danach im Add-on-Menü „API-Schlüssel ändern“ wählen und eingeben. Zurück schließt dieses Fenster."

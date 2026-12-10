@@ -36,6 +36,15 @@
           </constraints>
           <control type="list" format="integer" />
         </setting>
+        <setting id="api_key_qr"
+                 type="action"
+                 label="32085"
+                 help="32086">
+          <level>0</level>
+          <control type="button" format="action">
+            <data>RunScript(service.soloist.native,api_key_qr)</data>
+          </control>
+        </setting>
         <setting id="clear_cache"
                  type="action"
                  label="32081"

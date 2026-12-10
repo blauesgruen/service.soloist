@@ -151,3 +151,42 @@ class DialogProgress:
 
     def close(self):
         self.closed = True
+
+
+class _Control:
+    def __init__(self, *args, **kwargs):
+        self.args = args
+        self.kwargs = kwargs
+        self.text = None
+
+    def setText(self, text):
+        self.text = text
+
+
+class ControlImage(_Control):
+    pass
+
+
+class ControlLabel(_Control):
+    pass
+
+
+class ControlTextBox(_Control):
+    pass
+
+
+class WindowDialog:
+    shown = []
+
+    def __init__(self):
+        self.controls = []
+        self.closed = False
+
+    def addControl(self, control):
+        self.controls.append(control)
+
+    def doModal(self):
+        WindowDialog.shown.append(self)
+
+    def close(self):
+        self.closed = True

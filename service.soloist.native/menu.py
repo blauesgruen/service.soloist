@@ -20,6 +20,12 @@ PROGRESS_PROPERTY = "service.soloist.native.progress"
 UPDATE_READY_PROPERTY = "service.soloist.native.update_ready"
 WINDOW_ID = 10000
 REQUEST_TIMEOUT_SECONDS = 90
+API_KEY_URL = "https://developer.spotify.com/dashboard/soloist"
+# Pre-built QR code for API_KEY_URL; Kodi's Python has no QR library.
+QR_IMAGE = os.path.join("resources", "media", "api_key_qr.png")
+PANEL_IMAGE = os.path.join("resources", "media", "panel.png")
+# Kodi actions that close the QR window (back, previous menu, select, stop).
+CLOSE_ACTIONS = (7, 9, 10, 13, 92, 100, 101, 110, 122)
 
 
 RESULT_STRINGS = {
@@ -173,6 +179,7 @@ def _start(addon):
     dialog = xbmcgui.Dialog()
     data_path = _data_path(addon)
     if load_api_key(data_path) is None:
+        show_api_key_qr(addon)  # where to get one, right before asking for it
         _save_key(addon)
         if load_api_key(data_path) is None:
             return
@@ -298,6 +305,7 @@ def show_menu():
         (32007, lambda: _start(addon)),
         (32031, lambda: _stop(addon)),
         (32032, lambda: _save_key(addon)),
+        (32085, lambda: show_api_key_qr(addon)),
         (32033, lambda: _delete_key(addon)),
         (32058, lambda: _prepare_update(addon)),
         (32081, lambda: clear_cache(addon)),
@@ -308,6 +316,40 @@ def show_menu():
     )
     if 0 <= selected < len(actions):
         actions[selected][1]()
+
+
+class _ApiKeyQrWindow(xbmcgui.WindowDialog):
+    """QR code to Spotify's API-key page, drawn in Kodi's 1280x720 grid."""
+
+    def __init__(self, addon):
+        super().__init__()
+        root = addon.getAddonInfo("path")
+        self.addControl(xbmcgui.ControlImage(
+            0, 0, 1280, 720, os.path.join(root, PANEL_IMAGE), colorDiffuse="F0101010"))
+        self.addControl(xbmcgui.ControlLabel(
+            40, 30, 1200, 40, addon.getLocalizedString(32087),
+            font="font14", textColor="FFFFFFFF", alignment=2))
+        self.addControl(xbmcgui.ControlImage(
+            450, 90, 380, 380, os.path.join(root, QR_IMAGE)))
+        self.addControl(xbmcgui.ControlLabel(
+            40, 490, 1200, 40, API_KEY_URL,
+            font="font13", textColor="FFFFFFFF", alignment=2))
+        hint = xbmcgui.ControlTextBox(140, 545, 1000, 150, font="font12",
+                                      textColor="FFCCCCCC")
+        self.addControl(hint)
+        hint.setText(addon.getLocalizedString(32088))
+
+    def onAction(self, action):
+        if action.getId() in CLOSE_ACTIONS:
+            self.close()
+
+
+def show_api_key_qr(addon=None):
+    """Show the QR code and address of Spotify's Soloist API-key page."""
+    addon = addon or xbmcaddon.Addon()
+    window = _ApiKeyQrWindow(addon)
+    window.doModal()
+    del window
 
 
 def clear_cache(addon=None):
@@ -330,5 +372,7 @@ def clear_cache(addon=None):
 if __name__ == "__main__":
     if len(sys.argv) > 1 and sys.argv[1] == "clear_cache":
         clear_cache()
+    elif len(sys.argv) > 1 and sys.argv[1] == "api_key_qr":
+        show_api_key_qr()
     else:
         show_menu()
