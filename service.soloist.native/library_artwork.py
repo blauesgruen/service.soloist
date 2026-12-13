@@ -152,7 +152,9 @@ class LibraryArtworkResolver:
         result = response.get("result")
         if not isinstance(result, dict):
             raise _ArtworkError("invalid_artists")
-        artists = result.get("artists")
+        # Kodi leaves "artists" out entirely when nothing matches (N2+ log
+        # 13.12.2026: every non-library artist logged invalid_schema).
+        artists = result.get("artists", [])
         limits = result.get("limits")
         if not isinstance(artists, list) or not isinstance(limits, dict):
             raise _ArtworkError("invalid_schema")

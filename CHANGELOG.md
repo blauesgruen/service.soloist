@@ -2,6 +2,11 @@
 
 Für Nutzer wichtige Änderungen von **Soloist for Spotify** (`service.soloist.native`). Technische Einzelheiten und Testprotokolle stehen in `docs/projekt/ETAPPENSTATUS.md` und `docs/BG-Repository-Release.md`.
 
+## 0.3.106 – 13. Dezember 2026
+
+- **Kodi-Bibliothek:** Steht ein Künstler nicht in der Kodi-Musikbibliothek, lässt Kodi die Liste `artists` in der Antwort weg. Das Add-on wertete das als Fehler (`lookup_failed (invalid_schema)`, bei jedem Titelwechsel mehrfach und während der Wiedergabe alle 30 s erneut). Jetzt gilt es als „kein Treffer“.
+- **Diagnose:** Bei eingeschalteter Audiodiagnose steht pro Änderung eine Zeile im Log, woher Foto und Logo kommen, z. B. `Künstlerbilder: Künstler=Nirvana Foto=keins (Bibliothek leer, fanart.tv leer, Wikidata offen) Logo=Bibliothek`.
+
 ## 0.3.105 – 13. Dezember 2026
 
 - **Erscheinungsjahr an Kodi:** Liefert Soloist zum Album ein Datum (`2008`, `2008-05` oder `2008-05-05`), setzt das Add-on `MusicPlayer.Year`; sonst bleibt das Jahr leer (nie 0). Album und Album-Interpret (`MusicPlayer.Album`, `…AlbumArtist`) setzt das Add-on schon länger aus Soloists Daten. Soloists Format ist nicht dokumentiert; mit Audiodiagnose schreibt das Add-on deshalb bei geänderter Struktur einmal die Feldnamen (ohne Inhalte) der Titel- und Albumdaten ins Log.

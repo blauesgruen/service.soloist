@@ -383,7 +383,29 @@ def artist_art_values(player_state):
 
     values = {"ArtistImage": _first_available((library_thumb, fan_photo, wiki_photo)),
               "ArtistLogo": _first_available((library_logo, fan_logo))}
+    player_state["artist_art_sources"] = {
+        "name": artist["name"],
+        "ArtistImage": _source_state((("Bibliothek", library_thumb), ("fanart.tv", fan_photo),
+                                      ("Wikidata", wiki_photo))),
+        "ArtistLogo": _source_state((("Bibliothek", library_logo), ("fanart.tv", fan_logo))),
+    }
     return artist["uri"] or artist["name"], values
+
+
+def _source_state(sources):
+    """Diagnostics: which source answered, e.g. "Wikidata" or
+    "keins (Bibliothek leer, fanart.tv leer, Wikidata offen)"."""
+    for label, value in sources:
+        if value is None:
+            break
+        if value:
+            return label
+    states = []
+    for label, value in sources:
+        states.append("{} {}".format(label, "offen" if value is None else "leer"))
+        if value is None:
+            break
+    return "keins ({})".format(", ".join(states))
 
 
 def _publish_artist_properties(window, player_state):
@@ -402,6 +424,13 @@ def _publish_artist_properties(window, player_state):
         else:
             window.clearProperty(TIME_PROPERTY_PREFIX + name)
         published[name] = value
+    sources = player_state.get("artist_art_sources") if artist is not None else None
+    if sources:
+        summary = "Künstlerbilder: Künstler={} Foto={} Logo={}".format(
+            sources["name"], sources["ArtistImage"], sources["ArtistLogo"])
+        if summary != published.get("summary"):
+            published["summary"] = summary
+            _player_debug_log(player_state, summary)
 
 
 def _kodi_language_is_german():
