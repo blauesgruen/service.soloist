@@ -459,3 +459,7 @@ Vor dem Öffentlich-Schalten wurden in beiden Repositories (service.soloist und 
 ### Veröffentlichung 0.3.102 – 13. Dezember 2026
 
 Nach ausdrücklicher Freigabe („ja, bringe es ins repo“) veröffentlicht. BG-Commit e99ec9e. Ganzer Metadatenblock aus addon.xml übernommen, Index vor dem Commit geprüft. ZIP aus den versionierten Dateien, 2845313 Bytes, 24 Dateien, SHA256 2ef5c9c27c7ea17711d72091515e041dfae6765fea42b3db0145ae1805e05cb9. Quellcommit 9488266: artist logo and photo via fanart.tv, QR code for the API key (0.3.101). 0.3.100-ZIP/Prüfsumme entfernt. Kodi-Pages-Feed bytegleich zurückgelesen. 415 Tests bestanden.
+
+### Veröffentlichung 0.3.103 – 13. Dezember 2026
+
+Nach ausdrücklicher Freigabe („ja“) veröffentlicht. BG-Commit 42b43e4. Ganzer Metadatenblock aus addon.xml übernommen, Index vor dem Commit geprüft. ZIP aus den versionierten Dateien, 2848987 Bytes, 25 Dateien, SHA256 8d101862ca6e81e4d196f3bbbdce7fac30918e10cc510de6eb362ec1778b1eb9. Quellcommit 63b7b47: artist photo without an API key (Kodi library, Wikidata). 0.3.102-ZIP/Prüfsumme entfernt. Kodi-Pages-Feed bytegleich zurückgelesen. 422 Tests bestanden.
