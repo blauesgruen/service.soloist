@@ -43,6 +43,12 @@ class LibraryArtworkResolver:
 
     def lookup_or_queue(self, artist_uri, name, mbid=None):
         """Return cached fanart, queueing a refresh or first lookup as needed."""
+        art = self.lookup_art_or_queue(artist_uri, name, mbid)
+        return art.get("fanart") if art else None
+
+    def lookup_art_or_queue(self, artist_uri, name, mbid=None):
+        """None while unknown; {} without a library match; else
+        {"fanart", "thumb", "clearlogo"} (values may be None)."""
         if (not isinstance(artist_uri, str) or len(artist_uri) > 1024
                 or not isinstance(name, str) or not name.strip() or len(name) > 512
                 or (mbid is not None and not _valid_mbid(mbid))):
@@ -63,7 +69,9 @@ class LibraryArtworkResolver:
                 else:
                     self._pending.add(key)
                     self._start_worker_locked()
-            return cached[0] if cached is not None else None
+            if cached is None:
+                return None
+            return cached[0] or {}
 
     def close(self):
         """Stop the worker and wait briefly for an in-flight JSON-RPC call."""
@@ -98,7 +106,7 @@ class LibraryArtworkResolver:
             key, _artist_uri, name, mbid = task
             try:
                 fanart = self._lookup(name, mbid)
-                ttl = CACHE_SECONDS if fanart else NEGATIVE_CACHE_SECONDS
+                ttl = CACHE_SECONDS if fanart and any(fanart.values()) else NEGATIVE_CACHE_SECONDS
             except Exception as error:
                 fanart = None
                 ttl = NEGATIVE_CACHE_SECONDS
@@ -119,7 +127,7 @@ class LibraryArtworkResolver:
             "params": {
                 "albumartistsonly": False,
                 "filter": {"field": "artist", "operator": "is", "value": name},
-                "properties": ["musicbrainzartistid", "fanart", "art"],
+                "properties": ["musicbrainzartistid", "fanart", "thumbnail", "art"],
                 "limits": {"start": 0, "end": MAX_ARTISTS},
             },
         }
@@ -182,7 +190,8 @@ class LibraryArtworkResolver:
             selected = matches[0]
         else:
             return None
-        return _fanart(selected)
+        return {"fanart": _fanart(selected), "thumb": _art(selected, "thumb"),
+                "clearlogo": _art(selected, "clearlogo")}
 
     def _trim_cache_locked(self):
         if len(self._cache) <= MAX_CACHE_ENTRIES:
@@ -225,6 +234,14 @@ def _fanart(artist):
     if not _valid_art(value):
         art = artist.get("art")
         value = art.get("fanart") if isinstance(art, dict) else None
+    return value if _valid_art(value) else None
+
+
+def _art(artist, kind):
+    art = artist.get("art")
+    value = art.get(kind) if isinstance(art, dict) else None
+    if kind == "thumb" and not _valid_art(value):
+        value = artist.get("thumbnail")
     return value if _valid_art(value) else None
 
 

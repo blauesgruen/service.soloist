@@ -67,7 +67,7 @@ class LibraryArtworkResolverTests(unittest.TestCase):
         self.assertEqual(False, params["albumartistsonly"])
         self.assertEqual({"field": "artist", "operator": "is", "value": "A Name"},
                          params["filter"])
-        self.assertEqual(["musicbrainzartistid", "fanart", "art"], params["properties"])
+        self.assertEqual(["musicbrainzartistid", "fanart", "thumbnail", "art"], params["properties"])
         self.assertEqual({"start": 0, "end": 25}, params["limits"])
 
         self.calls.clear()
@@ -154,7 +154,8 @@ class LibraryArtworkResolverTests(unittest.TestCase):
         self.assertEqual("image://old", self.resolver.lookup_or_queue("u", "A Name"))
         with self.resolver._lock:
             self.resolver._cache[("u", "a name", "")] = (
-                "image://old", time.monotonic() - 1,
+                {"fanart": "image://old", "thumb": None, "clearlogo": None},
+                time.monotonic() - 1,
             )
 
         def blocked(_raw):
@@ -169,7 +170,8 @@ class LibraryArtworkResolverTests(unittest.TestCase):
         gate.set()
         self.assertTrue(self.resolver.close())
         with self.resolver._lock:
-            self.assertEqual("image://old", self.resolver._cache[("u", "a name", "")][0])
+            self.assertEqual("image://old",
+                             self.resolver._cache[("u", "a name", "")][0]["fanart"])
 
 
 if __name__ == "__main__":

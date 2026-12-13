@@ -2,6 +2,11 @@
 
 Für Nutzer wichtige Änderungen von **Soloist for Spotify** (`service.soloist.native`). Technische Einzelheiten und Testprotokolle stehen in `docs/projekt/ETAPPENSTATUS.md` und `docs/BG-Repository-Release.md`.
 
+## 0.3.103 – 13. Dezember 2026
+
+- **Künstlerbilder ohne Schlüssel:** `Soloist.ArtistImage` kommt jetzt der Reihe nach aus der Kodi-Musikbibliothek (`thumb`), von fanart.tv (`artistthumb`, nur mit Schlüssel) oder von Wikidata/Wikimedia Commons (MusicBrainz → Wikidata-Bild P18 → 640-px-Vorschau, kein Schlüssel nötig). `Soloist.ArtistLogo` kommt aus der Kodi-Bibliothek (`clearlogo`) oder von fanart.tv. Ist eine bessere Quelle noch nicht beantwortet, wird gewartet, statt ein gezeigtes Bild später zu tauschen. Alle MusicBrainz-Anfragen teilen sich die Grenze von einer pro Sekunde.
+- Am N2+ geprüft: Soloist liefert zum Künstler nur den Namen (`identity.name`), kein Bild. Die Diagnosezeile dazu ist wieder entfernt.
+
 ## 0.3.102 – 13. Dezember 2026
 
 - **Künstlerlogo und -foto für Skins:** Neue Properties `Soloist.ArtistLogo` (freigestelltes Logo, `hdmusiclogo` vor `musiclogo`) und `Soloist.ArtistImage` (Foto, `artistthumb`) zum ersten Künstler des laufenden Titels. Quelle: MusicBrainz-ID (vorhandene Auflösung) → fanart.tv, jeweils das Bild mit den meisten Likes. Neue Einstellung „fanart.tv-API-Schlüssel“ (verdeckt); ohne Schlüssel bleiben beide leer. Abfragen im eigenen Thread (Timeout 5 s), Cache auf Platte (Treffer 7 Tage, kein Treffer 24 h, Fehler 15 min). Künstlerwechsel setzt oder leert sofort, gleicher Künstler ändert nichts, Stopp und Dienstende löschen beide. Keine Spotify Web API.

@@ -330,5 +330,5 @@ msgid "fanart.tv API key (artist logo and photo)"
 msgstr "fanart.tv-API-Schlüssel (Künstlerlogo und -foto)"
 
 msgctxt "#32090"
-msgid "Optional. With a free fanart.tv API key the add-on provides the artist's logo and photo to skins (Soloist.ArtistLogo, Soloist.ArtistImage). Without a key both stay empty."
-msgstr "Optional. Mit einem kostenlosen fanart.tv-API-Schlüssel stellt das Add-on Logo und Foto des Künstlers für Skins bereit (Soloist.ArtistLogo, Soloist.ArtistImage). Ohne Schlüssel bleiben beide leer."
+msgid "Optional. With a free fanart.tv API key the add-on provides the artist's logo and photo to skins (Soloist.ArtistLogo, Soloist.ArtistImage). Without a key, photos come from the Kodi library or Wikidata and logos only from the Kodi library."
+msgstr "Optional. Mit einem kostenlosen fanart.tv-API-Schlüssel stellt das Add-on Logo und Foto des Künstlers für Skins bereit (Soloist.ArtistLogo, Soloist.ArtistImage). Ohne Schlüssel kommen Fotos aus der Kodi-Bibliothek oder von Wikidata, Logos nur aus der Kodi-Bibliothek."

@@ -32,6 +32,7 @@ from audio import creator_artists
 from musicbrainz import MusicBrainzResolver
 from library_artwork import LibraryArtworkResolver
 from fanart import FanartResolver
+from wikidata import WikidataPhotoResolver
 from soloist_process import SoloistProcess
 from soloist_websocket import SoloistWebSocket
 from queue_bridge import PlaylistMoved, SoloistQueueBridge
@@ -328,11 +329,23 @@ def _publish_time_properties(window, player_state):
 ARTIST_PROPERTY_NAMES = ("ArtistImage", "ArtistLogo")
 
 
+def _first_available(candidates):
+    """First non-empty value in priority order; stop at a source that is still
+    pending (None) so a later, better result never replaces a shown image."""
+    for value in candidates:
+        if value is None:
+            return ""
+        if value:
+            return value
+    return ""
+
+
 def artist_art_values(player_state):
     """(artist key, {"ArtistImage", "ArtistLogo"}) for the current track's first artist.
 
-    Values come only from caches (MusicBrainz ID, then fanart.tv); missing
-    data is queued for the background threads and returns "" for now.
+    Photo: Kodi library thumb, fanart.tv artistthumb (with key), Wikidata.
+    Logo: Kodi library clearlogo, fanart.tv logo (with key). Only caches are
+    read here; missing data is queued for the background threads.
     """
     if not player_state.get("owned"):
         return None, {}
@@ -340,14 +353,36 @@ def artist_art_values(player_state):
     if not artists:
         return None, {}
     artist = artists[0]
-    values = {}
     musicbrainz = player_state.get("musicbrainz_resolver")
+    mbid = musicbrainz.lookup_or_queue(artist["uri"], artist["name"]) if musicbrainz else ""
+    mbid_state = mbid or (None if musicbrainz else "")  # None: lookup may still run
+
+    library = player_state.get("library_artwork")
+    library_art = (library.lookup_art_or_queue(artist["uri"], artist["name"], mbid or None)
+                   if library else {})
+    library_thumb = None if library_art is None else (library_art.get("thumb") or "")
+    library_logo = None if library_art is None else (library_art.get("clearlogo") or "")
+
     fanart = player_state.get("fanart")
-    if musicbrainz is not None and fanart is not None:
-        mbid = musicbrainz.lookup_or_queue(artist["uri"], artist["name"])
-        art = fanart.lookup(mbid) if mbid else None
-        if art:
-            values = {"ArtistImage": art.get("photo", ""), "ArtistLogo": art.get("logo", "")}
+    if fanart is None:
+        fan = {"photo": "", "logo": ""}
+    elif mbid:
+        fan = fanart.lookup(mbid)
+    else:
+        fan = None if mbid_state is None else {"photo": "", "logo": ""}
+    fan_photo = None if fan is None else fan.get("photo", "")
+    fan_logo = None if fan is None else fan.get("logo", "")
+
+    wikidata = player_state.get("wikidata")
+    if wikidata is None:
+        wiki_photo = ""
+    elif mbid:
+        wiki_photo = wikidata.lookup(mbid)
+    else:
+        wiki_photo = None if mbid_state is None else ""
+
+    values = {"ArtistImage": _first_available((library_thumb, fan_photo, wiki_photo)),
+              "ArtistLogo": _first_available((library_logo, fan_logo))}
     return artist["uri"] or artist["name"], values
 
 
@@ -357,8 +392,6 @@ def _publish_artist_properties(window, player_state):
     artist, values = artist_art_values(player_state)
     published = player_state.setdefault("artist_properties", {"artist": None})
     same_artist = artist is not None and artist == published.get("artist")
-    if not same_artist and artist is not None:
-        _log_artist_decoration_keys(player_state)
     published["artist"] = artist
     for name in ARTIST_PROPERTY_NAMES:
         value = values.get(name, "")
@@ -369,23 +402,6 @@ def _publish_artist_properties(window, player_state):
         else:
             window.clearProperty(TIME_PROPERTY_PREFIX + name)
         published[name] = value
-
-
-def _log_artist_decoration_keys(player_state):
-    """Diagnostics only: field names (no values) Soloist sends for the artist,
-    to learn whether it carries an artist image of its own."""
-    enabled = player_state.get("debug_logging_enabled")
-    if not callable(enabled) or not enabled():
-        return
-    try:
-        creators = player_state["playback"]["item"]["decorations"]["creators"]
-        decorations = creators[0]["entity"]["decorations"]
-        nested = {key: sorted(value)[:20] for key, value in decorations.items()
-                  if isinstance(value, dict)}
-        _player_debug_log(player_state, "Soloist-Künstlerfelder: {} {}".format(
-            sorted(decorations)[:20], nested))
-    except (KeyError, IndexError, TypeError, AttributeError):
-        pass
 
 
 def _kodi_language_is_german():
@@ -2901,6 +2917,10 @@ def run_service():
         lambda: addon.getSetting("fanart_api_key"), user_agent,
         lambda message: _safe_log(message, level=xbmc.LOGDEBUG))
     player_state["fanart"] = fanart
+    wikidata = WikidataPhotoResolver(
+        os.path.join(data_path, "wikidata_artist_cache.json"), user_agent,
+        lambda message: _safe_log(message, level=xbmc.LOGDEBUG))
+    player_state["wikidata"] = wikidata
     player_state["process_output_diagnostics"] = process.output_diagnostics
     player_state["player"] = SoloistKodiPlayer(websocket, player_state)
     player_state["debug_logging_enabled"] = lambda: addon.getSettingBool(
@@ -3263,6 +3283,7 @@ def run_service():
         artwork_closed = _shutdown_step(
             "Kodi-Künstlerbilder-Abfrage schließen", library_artwork.close, shutdown_api_key)
         _shutdown_step("fanart.tv-Abfrage schließen", fanart.close, shutdown_api_key)
+        _shutdown_step("Wikidata-Abfrage schließen", wikidata.close, shutdown_api_key)
         if update_request_id:
             if all((tcp_clients_closed, player_stopped, soloist_stopped, audio_cleaned,
                     websocket_stopped, resolver_closed, artwork_closed)):

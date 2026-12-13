@@ -56,7 +56,7 @@ Danach startet Soloist bei jedem Kodi-Start automatisch.
 | Spotify-Connect-Gerätename | Name des Geräts in der Spotify-App. |
 | Meldungen bei Statusänderungen | Kurze Kodi-Hinweise, wenn Soloist startet, die Verbindung verliert oder Kodi einen Songstart nicht übernehmen kann. |
 | Cache-Größe für Musik | Höchster Speicherplatz für zwischengespeicherte Titel: 100 MB (Standard, kleiner lässt Soloist nicht zu), 250 MB, 500 MB, 1 GB, 2 GB oder unbegrenzt. Lossless-Titel brauchen je 20–50 MB. Soloist hält die Grenze selbst nicht ein; das Add-on löscht deshalb einmal pro Minute die ältesten Titel (der laufende und der nächste bleiben, kurzzeitig also bis zu einem Titel darüber). |
-| fanart.tv-API-Schlüssel | Optional: Logo und Foto des Künstlers für Skins (`Soloist.ArtistLogo`, `Soloist.ArtistImage`). Ohne Schlüssel bleiben beide leer. |
+| fanart.tv-API-Schlüssel | Optional: Künstlerlogos und mehr Künstlerfotos für Skins (`Soloist.ArtistLogo`, `Soloist.ArtistImage`). Ohne Schlüssel kommen Fotos aus der Kodi-Bibliothek oder von Wikidata, Logos nur aus der Bibliothek. |
 | API-Schlüssel bei Spotify erstellen | Zeigt einen QR-Code und die Adresse der Spotify-Seite, auf der man den Soloist-API-Schlüssel erstellt. Auch im Add-on-Menü und bei der Einrichtung. |
 | Cache leeren | Beendet Soloist kurz, löscht die zwischengespeicherten Titel und startet Soloist wieder. Auch im Add-on-Menü. |
 | Soloist-Audiodiagnose | Ausführliches Protokoll für die Fehlersuche. Standardmäßig aus; dann schreibt das Add-on nur Warnungen und Fehler ins Kodi-Log. |
@@ -195,12 +195,14 @@ Wird weniger Bittiefe wiedergegeben als geliefert, steht das in `Soloist.Quality
 
 ### Künstlerlogo und -foto: `Soloist.ArtistLogo`, `Soloist.ArtistImage`
 
-Mit einem (kostenlosen) **fanart.tv-API-Schlüssel** in den Einstellungen stellt das Add-on zum ersten Künstler des laufenden Titels Logo und Foto bereit. Die Künstler-ID kommt von MusicBrainz, die Bilder von fanart.tv; beides läuft im Hintergrund und wird zwischengespeichert (Treffer 7 Tage, kein Treffer 24 Stunden).
+Zum ersten Künstler des laufenden Titels stellt das Add-on Foto und Logo bereit. Soloist selbst liefert zum Künstler nur den Namen; die Bilder kommen aus diesen Quellen, in dieser Reihenfolge:
 
-| Property | Inhalt | leer, wenn |
+| Property | Quellen (die erste mit Treffer gilt) | ohne fanart.tv-Schlüssel |
 |---|---|---|
-| `Soloist.ArtistLogo` | Freigestelltes Logo (PNG, transparent): `hdmusiclogo`, sonst `musiclogo`, jeweils das beliebteste | kein Schlüssel, kein Treffer, Soloist spielt nicht |
-| `Soloist.ArtistImage` | Foto des Künstlers (`artistthumb`, das beliebteste) | wie oben |
+| `Soloist.ArtistImage` | 1. Kodi-Musikbibliothek (`thumb`) · 2. fanart.tv `artistthumb` · 3. Wikidata/Wikimedia Commons (640 px) | Bibliothek oder Wikidata |
+| `Soloist.ArtistLogo` | 1. Kodi-Musikbibliothek (`clearlogo`) · 2. fanart.tv `hdmusiclogo`, sonst `musiclogo` | nur Bibliothek |
+
+Die Künstler-ID kommt von MusicBrainz; alle Abfragen laufen im Hintergrund und werden zwischengespeichert. Eine bessere Quelle wird abgewartet, statt ein schon gezeigtes Bild später auszutauschen.
 
 - Bei einem Künstlerwechsel werden beide sofort für den neuen Künstler gesetzt oder geleert; ein Bild des vorigen Künstlers bleibt nie stehen. Ergebnisse dürfen kurz nachkommen.
 - Bleibt der Künstler gleich, ändert sich nichts (kein Flackern).
@@ -249,7 +251,7 @@ Das Add-on aktualisiert die Einträge bei Titelwechseln und lädt ein geöffnete
 
 - Der API-Schlüssel liegt nur im Add-on-Profil auf dem Gerät (Dateirechte 0600) und erscheint nie im Log. Soloist bekommt ihn einmalig über `setup-api-key` und speichert ihn selbst; er steht nicht in der Prozessliste.
 - Das Soloist-Programm wird zur Laufzeit direkt von Spotify geladen und nicht mit dem Add-on verteilt.
-- Für Künstler-IDs fragt das Add-on MusicBrainz an (höchstens eine Anfrage pro Sekunde, Ergebnisse werden zwischengespeichert). Mit fanart.tv-Schlüssel fragt es außerdem fanart.tv nach Logo und Foto (nur mit der MusicBrainz-ID). Es gibt keine Telemetrie.
+- Für Künstler-IDs fragt das Add-on MusicBrainz an (höchstens eine Anfrage pro Sekunde, Ergebnisse werden zwischengespeichert). Für Künstlerfotos fragt es Wikidata und Wikimedia Commons, mit fanart.tv-Schlüssel auch fanart.tv (jeweils nur mit der MusicBrainz-ID). Es gibt keine Telemetrie.
 
 ## Entwicklung
 

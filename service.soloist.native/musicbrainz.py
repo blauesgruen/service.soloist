@@ -28,6 +28,23 @@ MBID_RE = re.compile(
 )
 
 
+_SHARED_SLOT_LOCK = threading.Lock()
+_SHARED_LAST_REQUEST = [0.0]
+
+
+def wait_for_musicbrainz_slot(stop_event):
+    """Block until the next MusicBrainz request may go out (all clients share
+    MusicBrainz's limit of one request per second). Raises InterruptedError
+    when stop_event is set."""
+    with _SHARED_SLOT_LOCK:
+        if stop_event.is_set():
+            raise InterruptedError("MusicBrainz-Abfrage wurde beendet")
+        delay = MIN_REQUEST_INTERVAL_SECONDS - (time.monotonic() - _SHARED_LAST_REQUEST[0])
+        if delay > 0 and stop_event.wait(delay):
+            raise InterruptedError("MusicBrainz-Abfrage wurde beendet")
+        _SHARED_LAST_REQUEST[0] = time.monotonic()
+
+
 class MusicBrainzResolver:
     """Resolve one Spotify artist per worker task and persist safe results."""
 
@@ -256,13 +273,7 @@ class MusicBrainzResolver:
         return data
 
     def _wait_for_request_slot(self):
-        if self._stop_event.is_set():
-            raise InterruptedError("MusicBrainz-Abfrage wurde beendet")
-        delay = MIN_REQUEST_INTERVAL_SECONDS - (
-            time.monotonic() - self._last_request_at
-        )
-        if delay > 0 and self._stop_event.wait(delay):
-            raise InterruptedError("MusicBrainz-Abfrage wurde beendet")
+        wait_for_musicbrainz_slot(self._stop_event)
         self._last_request_at = time.monotonic()
 
     def _load_cache(self):
