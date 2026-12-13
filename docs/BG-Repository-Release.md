@@ -471,3 +471,7 @@ Nach ausdrücklicher Freigabe („ja“) veröffentlicht. BG-Commit dd10b1b. Gan
 ### Veröffentlichung 0.3.105 – 13. Dezember 2026
 
 Nach ausdrücklicher Freigabe („ja, ins repo legen“) veröffentlicht. BG-Commit 237a732. Ganzer Metadatenblock aus addon.xml übernommen, Index vor dem Commit geprüft. ZIP aus den versionierten Dateien, 2850314 Bytes, 25 Dateien, SHA256 e9d1b5b463349371566f6c0e28a4c1facb5fde56d79177a03dbd2c218e458ecd. Quellcommit 518a512: album year to Kodi when Soloist provides a date. 0.3.104-ZIP/Prüfsumme entfernt. Kodi-Pages-Feed bytegleich zurückgelesen. 429 Tests bestanden.
+
+### Veröffentlichung 0.3.106 – 13. Dezember 2026
+
+Nach ausdrücklicher Freigabe („ja, lege es ins repo“) veröffentlicht. BG-Commit e140f2e. Ganzer Metadatenblock aus addon.xml übernommen, Index vor dem Commit geprüft. ZIP aus den versionierten Dateien, 2850756 Bytes, 25 Dateien, SHA256 506fb098b50fc5e93ac105fac72b994f27dff66bc445be927b36056501355e49. Quellcommit 027d618: empty Kodi artist answer is a miss, image sources in the diagnostics log. 0.3.105-ZIP/Prüfsumme entfernt. Kodi-Pages-Feed bytegleich zurückgelesen. 432 Tests bestanden.
