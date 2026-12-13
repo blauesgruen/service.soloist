@@ -1849,6 +1849,49 @@ def music_item_revision(item, artist_mbids=None, artist_fanart=""):
     ).encode("utf-8")).hexdigest()
 
 
+_DATE_RE = re.compile(r"^([12][0-9]{3})(?:-[01][0-9](?:-[0-3][0-9])?)?")
+_DATE_KEY_RE = re.compile(r"release|date|year", re.IGNORECASE)
+_last_field_signature = [None]
+
+
+def release_year(*decoration_sets):
+    """Year from a release/date field in Soloist's decorations, else None.
+
+    Accepts "2008", "2008-05" or "2008-05-05" (also as int 2008), searched
+    two levels deep. Soloist's format is not documented; no guessing beyond
+    field names that mention release, date or year.
+    """
+    def search(value, depth):
+        if not isinstance(value, dict) or depth > 2:
+            return None
+        for key, child in value.items():
+            if isinstance(key, str) and _DATE_KEY_RE.search(key):
+                if isinstance(child, int) and not isinstance(child, bool) and 1000 <= child <= 2999:
+                    return child
+                if isinstance(child, str):
+                    match = _DATE_RE.match(child.strip())
+                    if match:
+                        return int(match.group(1))
+            found = search(child, depth + 1)
+            if found:
+                return found
+        return None
+
+    for decorations in decoration_sets:
+        year = search(decorations, 0)
+        if year:
+            return year
+    return None
+
+
+def field_names(value, depth=0):
+    """Nested key names only (no values) for diagnostics."""
+    if not isinstance(value, dict) or depth > 2:
+        return None
+    return {key: field_names(child, depth + 1) for key, child in sorted(value.items())[:24]
+            if isinstance(key, str)}
+
+
 def kodi_music_item(event, playback_url, list_item_factory, artist_mbids_by_uri=None,
                     diagnostic_logger=None, artist_fanart=""):
     """Map Soloist entity metadata to a Kodi music ListItem."""
@@ -1895,6 +1938,16 @@ def kodi_music_item(event, playback_url, list_item_factory, artist_mbids_by_uri=
     album_artists = _creator_names(album_decorations)
     if not album_artists:
         album_artists = artists
+    year = release_year(album_decorations, decorations)
+    if diagnostic_logger is not None:
+        signature = repr((field_names(decorations), field_names(album_decorations)))
+        if signature != _last_field_signature[0]:
+            _last_field_signature[0] = signature
+            try:
+                diagnostic_logger("Soloist-Titelfelder: {} Albumfelder: {} Jahr={}".format(
+                    field_names(decorations), field_names(album_decorations), year or "keins"))
+            except Exception:
+                pass
     playback = decorations.get("playback") or {}
     if not isinstance(playback, dict):
         playback = {}
@@ -1922,6 +1975,8 @@ def kodi_music_item(event, playback_url, list_item_factory, artist_mbids_by_uri=
         info_tag.setArtist(" / ".join(artists))
         info_tag.setAlbum(album)
         info_tag.setAlbumArtist(" / ".join(album_artists))
+        if year:
+            info_tag.setYear(year)
         info_tag.setComment(", ".join(content_ratings))
         info_tag.setMediaType("song")
         # Kodi falls back to stream-time / MusicInfoTag.duration for progress

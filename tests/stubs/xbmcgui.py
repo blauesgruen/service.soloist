@@ -106,6 +106,9 @@ class MusicInfoTag:
     def setAlbumArtist(self, value):
         self.values["albumartist"] = value
 
+    def setYear(self, value):
+        self.values["year"] = value
+
     def setComment(self, value):
         self.values["comment"] = value
 

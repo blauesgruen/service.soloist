@@ -2,6 +2,10 @@
 
 Für Nutzer wichtige Änderungen von **Soloist for Spotify** (`service.soloist.native`). Technische Einzelheiten und Testprotokolle stehen in `docs/projekt/ETAPPENSTATUS.md` und `docs/BG-Repository-Release.md`.
 
+## 0.3.105 – 13. Dezember 2026
+
+- **Erscheinungsjahr an Kodi:** Liefert Soloist zum Album ein Datum (`2008`, `2008-05` oder `2008-05-05`), setzt das Add-on `MusicPlayer.Year`; sonst bleibt das Jahr leer (nie 0). Album und Album-Interpret (`MusicPlayer.Album`, `…AlbumArtist`) setzt das Add-on schon länger aus Soloists Daten. Soloists Format ist nicht dokumentiert; mit Audiodiagnose schreibt das Add-on deshalb bei geänderter Struktur einmal die Feldnamen (ohne Inhalte) der Titel- und Albumdaten ins Log.
+
 ## 0.3.104 – 13. Dezember 2026
 
 - **Genauere Fehlermeldungen bei Künstlerbildern** (Debug-Log): Die Wikidata-Kette nennt den Schritt und den HTTP-Code, z. B. „Wikidata-Abfrage fehlgeschlagen (MusicBrainz HTTP 503); neuer Versuch in 2 min.“; fanart.tv meldet bei 401/403 „API-Schlüssel abgelehnt?“.
