@@ -18,6 +18,19 @@
           <default>true</default>
           <control type="toggle" />
         </setting>
+        <setting id="fanart_api_key"
+                 type="string"
+                 label="32089"
+                 help="32090">
+          <level>0</level>
+          <default></default>
+          <constraints>
+            <allowempty>true</allowempty>
+          </constraints>
+          <control type="edit" format="string">
+            <hidden>true</hidden>
+          </control>
+        </setting>
         <setting id="cache_size_mb"
                  type="integer"
                  label="32073"

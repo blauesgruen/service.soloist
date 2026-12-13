@@ -2,6 +2,11 @@
 
 Für Nutzer wichtige Änderungen von **Soloist for Spotify** (`service.soloist.native`). Technische Einzelheiten und Testprotokolle stehen in `docs/projekt/ETAPPENSTATUS.md` und `docs/BG-Repository-Release.md`.
 
+## 0.3.102 – 13. Dezember 2026
+
+- **Künstlerlogo und -foto für Skins:** Neue Properties `Soloist.ArtistLogo` (freigestelltes Logo, `hdmusiclogo` vor `musiclogo`) und `Soloist.ArtistImage` (Foto, `artistthumb`) zum ersten Künstler des laufenden Titels. Quelle: MusicBrainz-ID (vorhandene Auflösung) → fanart.tv, jeweils das Bild mit den meisten Likes. Neue Einstellung „fanart.tv-API-Schlüssel“ (verdeckt); ohne Schlüssel bleiben beide leer. Abfragen im eigenen Thread (Timeout 5 s), Cache auf Platte (Treffer 7 Tage, kein Treffer 24 h, Fehler 15 min). Künstlerwechsel setzt oder leert sofort, gleicher Künstler ändert nichts, Stopp und Dienstende löschen beide. Keine Spotify Web API.
+- MusicBrainz-User-Agent trägt jetzt die echte Add-on-Version.
+
 ## 0.3.101 – 10. Dezember 2026
 
 - **QR-Code für den API-Schlüssel:** Neue Einstellung „API-Schlüssel bei Spotify erstellen“ (auch im Add-on-Menü) öffnet ein Fenster mit QR-Code und Adresse der Spotify-Seite für den Soloist-API-Schlüssel (`developer.spotify.com/dashboard/soloist`) samt kurzer Anleitung. Fehlt der Schlüssel bei „Soloist starten / einrichten“, erscheint das Fenster vor dem Eingabefeld. Der QR-Code liegt als fertiges Bild im Add-on (Kodis Python hat keine QR-Bibliothek). Zurück schließt das Fenster.

@@ -31,6 +31,7 @@ from audio import estimated_position_ms as _estimated_soloist_position_ms
 from audio import creator_artists
 from musicbrainz import MusicBrainzResolver
 from library_artwork import LibraryArtworkResolver
+from fanart import FanartResolver
 from soloist_process import SoloistProcess
 from soloist_websocket import SoloistWebSocket
 from queue_bridge import PlaylistMoved, SoloistQueueBridge
@@ -322,6 +323,69 @@ def _publish_time_properties(window, player_state):
         else:
             window.clearProperty(TIME_PROPERTY_PREFIX + name)
         published[name] = value
+
+
+ARTIST_PROPERTY_NAMES = ("ArtistImage", "ArtistLogo")
+
+
+def artist_art_values(player_state):
+    """(artist key, {"ArtistImage", "ArtistLogo"}) for the current track's first artist.
+
+    Values come only from caches (MusicBrainz ID, then fanart.tv); missing
+    data is queued for the background threads and returns "" for now.
+    """
+    if not player_state.get("owned"):
+        return None, {}
+    artists = creator_artists(player_state.get("playback", {}).get("item"))
+    if not artists:
+        return None, {}
+    artist = artists[0]
+    values = {}
+    musicbrainz = player_state.get("musicbrainz_resolver")
+    fanart = player_state.get("fanart")
+    if musicbrainz is not None and fanart is not None:
+        mbid = musicbrainz.lookup_or_queue(artist["uri"], artist["name"])
+        art = fanart.lookup(mbid) if mbid else None
+        if art:
+            values = {"ArtistImage": art.get("photo", ""), "ArtistLogo": art.get("logo", "")}
+    return artist["uri"] or artist["name"], values
+
+
+def _publish_artist_properties(window, player_state):
+    """Soloist.ArtistImage/ArtistLogo: new artist -> set or clear at once;
+    same artist -> only fill in late results, never blank (no flicker)."""
+    artist, values = artist_art_values(player_state)
+    published = player_state.setdefault("artist_properties", {"artist": None})
+    same_artist = artist is not None and artist == published.get("artist")
+    if not same_artist and artist is not None:
+        _log_artist_decoration_keys(player_state)
+    published["artist"] = artist
+    for name in ARTIST_PROPERTY_NAMES:
+        value = values.get(name, "")
+        if published.get(name, "") == value or (same_artist and not value):
+            continue
+        if value:
+            window.setProperty(TIME_PROPERTY_PREFIX + name, value)
+        else:
+            window.clearProperty(TIME_PROPERTY_PREFIX + name)
+        published[name] = value
+
+
+def _log_artist_decoration_keys(player_state):
+    """Diagnostics only: field names (no values) Soloist sends for the artist,
+    to learn whether it carries an artist image of its own."""
+    enabled = player_state.get("debug_logging_enabled")
+    if not callable(enabled) or not enabled():
+        return
+    try:
+        creators = player_state["playback"]["item"]["decorations"]["creators"]
+        decorations = creators[0]["entity"]["decorations"]
+        nested = {key: sorted(value)[:20] for key, value in decorations.items()
+                  if isinstance(value, dict)}
+        _player_debug_log(player_state, "Soloist-Künstlerfelder: {} {}".format(
+            sorted(decorations)[:20], nested))
+    except (KeyError, IndexError, TypeError, AttributeError):
+        pass
 
 
 def _kodi_language_is_german():
@@ -2787,9 +2851,12 @@ def run_service():
         os.path.join(soloist_root, "data"),
         lambda message: _safe_log(message, process.api_key),
     )
+    # MusicBrainz asks for "name/version (contact)" in the User-Agent.
+    user_agent = "Kodi-Soloist-Native/{} (https://github.com/blauesgruen/service.soloist)".format(
+        addon.getAddonInfo("version") or "0")
     musicbrainz_resolver = MusicBrainzResolver(
         os.path.join(data_path, "musicbrainz_artist_cache.json"),
-        "Kodi-Soloist-Native/0.3.27 (https://github.com/blauesgruen/service.soloist)",
+        user_agent,
         lambda message: _safe_log(message, level=xbmc.LOGDEBUG),
     )
     audio = ProcessPulseRtpAudio(data_path, lambda message: _safe_log(message, process.api_key))
@@ -2829,6 +2896,11 @@ def run_service():
         xbmc.executeJSONRPC, lambda message: _safe_log(message, level=xbmc.LOGDEBUG))
     player_state["library_artwork"] = library_artwork
     player_state["musicbrainz_resolver"] = musicbrainz_resolver
+    fanart = FanartResolver(
+        os.path.join(data_path, "fanart_artist_cache.json"),
+        lambda: addon.getSetting("fanart_api_key"), user_agent,
+        lambda message: _safe_log(message, level=xbmc.LOGDEBUG))
+    player_state["fanart"] = fanart
     player_state["process_output_diagnostics"] = process.output_diagnostics
     player_state["player"] = SoloistKodiPlayer(websocket, player_state)
     player_state["debug_logging_enabled"] = lambda: addon.getSettingBool(
@@ -2898,6 +2970,7 @@ def run_service():
                 _publish_time_properties(window, player_state)
                 _publish_quality_properties(window, player_state,
                                             getattr(audio, "sample_bytes", 2) * 8)
+                _publish_artist_properties(window, player_state)
             except (RuntimeError, ValueError, TypeError) as error:
                 _safe_log("Soloist-Zeitanzeige nicht aktualisiert ({}).".format(
                     type(error).__name__), level=xbmc.LOGDEBUG)
@@ -3189,6 +3262,7 @@ def run_service():
         )
         artwork_closed = _shutdown_step(
             "Kodi-Künstlerbilder-Abfrage schließen", library_artwork.close, shutdown_api_key)
+        _shutdown_step("fanart.tv-Abfrage schließen", fanart.close, shutdown_api_key)
         if update_request_id:
             if all((tcp_clients_closed, player_stopped, soloist_stopped, audio_cleaned,
                     websocket_stopped, resolver_closed, artwork_closed)):
@@ -3200,7 +3274,7 @@ def run_service():
                     shutdown_api_key,
                     xbmc.LOGERROR,
                 )
-        for name in TIME_PROPERTY_NAMES + QUALITY_PROPERTY_NAMES:
+        for name in TIME_PROPERTY_NAMES + QUALITY_PROPERTY_NAMES + ARTIST_PROPERTY_NAMES:
             window.clearProperty(TIME_PROPERTY_PREFIX + name)
         _safe_log("Kodi-Shutdown erkannt")
 

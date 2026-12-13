@@ -9,6 +9,8 @@ class Addon:
             return "special://profile/addon_data/service.soloist.native/"
         if key == "id":
             return "service.soloist.native"
+        if key == "version":
+            return "0.0.0-test"
         raise KeyError(key)
 
     def getSettingBool(self, setting_id):

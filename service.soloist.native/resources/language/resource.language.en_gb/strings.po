@@ -324,3 +324,11 @@ msgstr "Create a Soloist API key"
 msgctxt "#32088"
 msgid "Scan the QR code with your phone or open the address, sign in with your Spotify Premium account and create a key. Then choose “Change API key” in the add-on menu and enter it. Back closes this window."
 msgstr "Scan the QR code with your phone or open the address, sign in with your Spotify Premium account and create a key. Then choose “Change API key” in the add-on menu and enter it. Back closes this window."
+
+msgctxt "#32089"
+msgid "fanart.tv API key (artist logo and photo)"
+msgstr "fanart.tv API key (artist logo and photo)"
+
+msgctxt "#32090"
+msgid "Optional. With a free fanart.tv API key the add-on provides the artist's logo and photo to skins (Soloist.ArtistLogo, Soloist.ArtistImage). Without a key both stay empty."
+msgstr "Optional. With a free fanart.tv API key the add-on provides the artist's logo and photo to skins (Soloist.ArtistLogo, Soloist.ArtistImage). Without a key both stay empty."
