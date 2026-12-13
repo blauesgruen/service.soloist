@@ -455,3 +455,7 @@ Nach ausdrücklicher Freigabe („ja, version ins repo legen“) veröffentlicht
 ### Hinweis: Git-Historie umgeschrieben – 7. Dezember 2026
 
 Vor dem Öffentlich-Schalten wurden in beiden Repositories (service.soloist und BG-Repository) die Autor- und Committer-Adressen auf die GitHub-noreply-Adresse umgeschrieben (Freigabe des Nutzers). Inhalte und Dateistände sind unverändert, aber alle Commit-Kennungen sind neu. Die in diesem Dokument, im CHANGELOG und in `docs/projekt/ETAPPENSTATUS.md` genannten Kennungen bis einschließlich 0.3.100 (z. B. BG-Commit e1dd02e, Quellcommit 35d4c35) beziehen sich auf die alte Historie. Neuer Stand nach dem Umschreiben: service.soloist b6eb1ad, BG-Repository 02e8666.
+
+### Veröffentlichung 0.3.102 – 13. Dezember 2026
+
+Nach ausdrücklicher Freigabe („ja, bringe es ins repo“) veröffentlicht. BG-Commit e99ec9e. Ganzer Metadatenblock aus addon.xml übernommen, Index vor dem Commit geprüft. ZIP aus den versionierten Dateien, 2845313 Bytes, 24 Dateien, SHA256 2ef5c9c27c7ea17711d72091515e041dfae6765fea42b3db0145ae1805e05cb9. Quellcommit 9488266: artist logo and photo via fanart.tv, QR code for the API key (0.3.101). 0.3.100-ZIP/Prüfsumme entfernt. Kodi-Pages-Feed bytegleich zurückgelesen. 415 Tests bestanden.
