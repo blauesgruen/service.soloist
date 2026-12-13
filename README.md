@@ -102,6 +102,7 @@ Wie bei jeder Musik:
 | `MusicPlayer.Title` | Songtitel |
 | `MusicPlayer.Artist` | Interpret(en), mehrere durch „ / “ getrennt |
 | `MusicPlayer.Album` | Album |
+| `MusicPlayer.Year` | Erscheinungsjahr – nur wenn Soloist ein Datum liefert, sonst leer |
 | `Player.Art(thumb)` | Cover |
 | `Player.Art(fanart)` | Künstlerbild aus Kodis Musikbibliothek (falls vorhanden) |
 
