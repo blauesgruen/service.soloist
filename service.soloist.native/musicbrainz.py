@@ -21,6 +21,8 @@ POSITIVE_CACHE_SECONDS = 365 * 24 * 60 * 60
 NEGATIVE_CACHE_SECONDS = 7 * 24 * 60 * 60
 AMBIGUOUS_CACHE_SECONDS = 30 * 24 * 60 * 60
 ERROR_CACHE_SECONDS = 15 * 60
+BUSY_RETRY_SECONDS = 2 * 60  # MusicBrainz "server busy" (503) or rate limit
+BUSY_HTTP_CODES = (429, 502, 503, 504)
 SPOTIFY_ARTIST_ID_RE = re.compile(r"^[A-Za-z0-9]{22}$")
 MBID_RE = re.compile(
     r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-"
@@ -124,14 +126,16 @@ class MusicBrainzResolver:
                     with self._lock:
                         self._pending.discard(spotify_id)
                     return
-                status, mbid = "error", ""
+                busy = isinstance(error, HTTPError) and error.code in BUSY_HTTP_CODES
+                status, mbid = ("busy" if busy else "error"), ""
                 detail = (
                     "HTTP {}".format(error.code)
                     if isinstance(error, HTTPError)
                     else type(error).__name__
                 )
                 self.logger(
-                    "MusicBrainz-Abfrage fehlgeschlagen ({})".format(detail)
+                    "MusicBrainz-Abfrage fehlgeschlagen ({}); neuer Versuch in {} min".format(
+                        detail, (BUSY_RETRY_SECONDS if busy else ERROR_CACHE_SECONDS) // 60)
                 )
 
             ttl = {
@@ -139,6 +143,7 @@ class MusicBrainzResolver:
                 "not_found": NEGATIVE_CACHE_SECONDS,
                 "ambiguous": AMBIGUOUS_CACHE_SECONDS,
                 "error": ERROR_CACHE_SECONDS,
+                "busy": BUSY_RETRY_SECONDS,
             }.get(status, ERROR_CACHE_SECONDS)
             with self._lock:
                 self._pending.discard(spotify_id)

@@ -2,6 +2,11 @@
 
 Für Nutzer wichtige Änderungen von **Soloist for Spotify** (`service.soloist.native`). Technische Einzelheiten und Testprotokolle stehen in `docs/projekt/ETAPPENSTATUS.md` und `docs/BG-Repository-Release.md`.
 
+## 0.3.104 – 13. Dezember 2026
+
+- **Genauere Fehlermeldungen bei Künstlerbildern** (Debug-Log): Die Wikidata-Kette nennt den Schritt und den HTTP-Code, z. B. „Wikidata-Abfrage fehlgeschlagen (MusicBrainz HTTP 503); neuer Versuch in 2 min.“; fanart.tv meldet bei 401/403 „API-Schlüssel abgelehnt?“.
+- **Schneller neuer Versuch bei Überlastung:** Antwortet MusicBrainz, Wikidata oder fanart.tv mit 429/502/503/504 („server busy“), fragt das Add-on nach 2 statt 15 Minuten erneut. Anlass: Am N2+ meldete MusicBrainz am 13.12. vorübergehend 503.
+
 ## 0.3.103 – 13. Dezember 2026
 
 - **Künstlerbilder ohne Schlüssel:** `Soloist.ArtistImage` kommt jetzt der Reihe nach aus der Kodi-Musikbibliothek (`thumb`), von fanart.tv (`artistthumb`, nur mit Schlüssel) oder von Wikidata/Wikimedia Commons (MusicBrainz → Wikidata-Bild P18 → 640-px-Vorschau, kein Schlüssel nötig). `Soloist.ArtistLogo` kommt aus der Kodi-Bibliothek (`clearlogo`) oder von fanart.tv. Ist eine bessere Quelle noch nicht beantwortet, wird gewartet, statt ein gezeigtes Bild später zu tauschen. Alle MusicBrainz-Anfragen teilen sich die Grenze von einer pro Sekunde.

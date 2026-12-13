@@ -24,6 +24,8 @@ MAX_CACHE_ENTRIES = 1000
 HIT_CACHE_SECONDS = 7 * 24 * 60 * 60
 MISS_CACHE_SECONDS = 24 * 60 * 60
 ERROR_CACHE_SECONDS = 15 * 60
+BUSY_RETRY_SECONDS = 2 * 60
+BUSY_HTTP_CODES = (429, 502, 503, 504)
 MAX_URL_LENGTH = 2048
 _MBID_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
 _KEY_RE = re.compile(r"^[A-Za-z0-9]{8,64}$")
@@ -133,10 +135,17 @@ class FanartResolver:
             except InterruptedError:
                 return
             except Exception as error:  # network, HTTP, JSON: log only
-                self.logger("fanart.tv-Abfrage fehlgeschlagen ({}).".format(
-                    type(error).__name__))
-                entry = {"logo": "", "photo": "",
-                         "expires_at": self.clock() + ERROR_CACHE_SECONDS}
+                busy = isinstance(error, HTTPError) and error.code in BUSY_HTTP_CODES
+                lifetime = BUSY_RETRY_SECONDS if busy else ERROR_CACHE_SECONDS
+                if isinstance(error, HTTPError) and error.code in (401, 403):
+                    detail = "HTTP {}, API-Schlüssel abgelehnt?".format(error.code)
+                elif isinstance(error, HTTPError):
+                    detail = "HTTP {}".format(error.code)
+                else:
+                    detail = type(error).__name__
+                self.logger("fanart.tv-Abfrage fehlgeschlagen ({}); neuer Versuch in {} min.".format(
+                    detail, lifetime // 60))
+                entry = {"logo": "", "photo": "", "expires_at": self.clock() + lifetime}
             with self._lock:
                 self._cache[mbid] = entry
                 self._pending.discard(mbid)

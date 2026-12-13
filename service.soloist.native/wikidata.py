@@ -25,10 +25,25 @@ MAX_CACHE_ENTRIES = 1000
 HIT_CACHE_SECONDS = 30 * 24 * 60 * 60
 MISS_CACHE_SECONDS = 7 * 24 * 60 * 60
 ERROR_CACHE_SECONDS = 15 * 60
+BUSY_RETRY_SECONDS = 2 * 60  # server overloaded or rate limited: retry soon
+BUSY_HTTP_CODES = (429, 502, 503, 504)
 THUMB_WIDTH = 640
 MAX_URL_LENGTH = 2048
 _MBID_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
 _QID_RE = re.compile(r"^https?://(?:www\.)?wikidata\.org/wiki/(Q[1-9][0-9]{0,11})$")
+
+
+def error_detail(step, error):
+    """Short, safe log text: which step failed and how (no URLs, no data)."""
+    if isinstance(error, HTTPError):
+        return "{} HTTP {}".format(step, error.code)
+    return "{} {}".format(step, type(error).__name__)
+
+
+def retry_seconds(error):
+    if isinstance(error, HTTPError) and error.code in BUSY_HTTP_CODES:
+        return BUSY_RETRY_SECONDS
+    return ERROR_CACHE_SECONDS
 
 
 def wikidata_id(musicbrainz_artist):
@@ -95,6 +110,7 @@ class WikidataPhotoResolver:
         self._requests = queue.Queue(maxsize=32)
         self._stop_event = threading.Event()
         self._thread = None
+        self._step = ""
 
     def lookup(self, mbid):
         mbid = (mbid or "").lower()
@@ -139,8 +155,10 @@ class WikidataPhotoResolver:
             except InterruptedError:
                 return
             except Exception as error:  # network, HTTP, JSON: log only
-                self.logger("Wikidata-Abfrage fehlgeschlagen ({}).".format(type(error).__name__))
-                photo, lifetime = "", ERROR_CACHE_SECONDS
+                lifetime = retry_seconds(error)
+                self.logger("Wikidata-Abfrage fehlgeschlagen ({}); neuer Versuch in {} min.".format(
+                    error_detail(self._step, error), lifetime // 60))
+                photo = ""
             with self._lock:
                 self._cache[mbid] = {"photo": photo, "expires_at": self.clock() + lifetime}
                 self._pending.discard(mbid)
@@ -148,17 +166,20 @@ class WikidataPhotoResolver:
                 self._save_cache()
 
     def _fetch(self, mbid):
+        self._step = "MusicBrainz"
         self.musicbrainz_slot(self._stop_event)
         artist = self._get_json("{}/artist/{}?{}".format(
             MUSICBRAINZ_BASE_URL, quote(mbid), urlencode({"inc": "url-rels", "fmt": "json"})))
         qid = wikidata_id(artist) if artist else ""
         if not qid:
             return ""
+        self._step = "Wikidata"
         claims = self._get_json("https://www.wikidata.org/w/api.php?" + urlencode(
             {"action": "wbgetclaims", "entity": qid, "property": "P18", "format": "json"}))
         name = image_file(claims, qid) if claims else ""
         if not name:
             return ""
+        self._step = "Commons"
         info = self._get_json("https://commons.wikimedia.org/w/api.php?" + urlencode(
             {"action": "query", "titles": "File:" + name, "prop": "imageinfo",
              "iiprop": "url", "iiurlwidth": str(THUMB_WIDTH), "format": "json"}))
