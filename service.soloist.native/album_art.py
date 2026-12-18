@@ -223,14 +223,17 @@ class LibraryAlbumArtResolver(_Worker):
         matches = [entry for entry in albums
                    if isinstance(entry, dict) and album_key(entry.get("title")) == wanted]
         if len(matches) != 1:
-            return {}
+            # Diagnostics only: why the library gave nothing.
+            return {"discart": "", "releasegroup": "",
+                    "match": "mehrdeutig" if matches else "nicht gefunden"}
         entry = matches[0]
         art = entry.get("art") if isinstance(entry.get("art"), dict) else {}
         discart = art.get("discart")
         group = entry.get("musicbrainzreleasegroupid")
         return {"discart": discart if _valid_art(discart) else "",
                 "releasegroup": group.lower() if isinstance(group, str)
-                and _MBID_RE.match(group.lower()) else ""}
+                and _MBID_RE.match(group.lower()) else "",
+                "match": "gefunden"}
 
 
 class ArtistReleaseGroupsResolver(_Worker):
@@ -240,7 +243,7 @@ class ArtistReleaseGroupsResolver(_Worker):
     thread_name = "soloist-release-groups"
     failed_value = {}
     PAGE_SIZE = 100
-    MAX_PAGES = 5
+    MAX_PAGES = 10  # Depeche Mode alone has 656 release groups
 
     def __init__(self, cache_path, user_agent, logger, opener=None, clock=None,
                  musicbrainz_slot=None):

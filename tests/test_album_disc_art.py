@@ -77,14 +77,25 @@ class LibraryAlbumTests(unittest.TestCase):
             {"title": "Nevermind", "art": {"discart": "smb://x/nm.png"},
              "musicbrainzreleasegroupid": GROUP.upper()},
         ])
-        self.assertEqual({"discart": "smb://x/nm.png", "releasegroup": GROUP},
+        self.assertEqual({"discart": "smb://x/nm.png", "releasegroup": GROUP, "match": "gefunden"},
                          wait(res, "Nirvana", "Nevermind (Remastered)"))
         self.assertEqual("Nirvana", self.requests[0]["params"]["filter"]["value"])
 
     def test_no_albums_key_or_ambiguous_is_no_match(self):
-        self.assertEqual({}, wait(self.resolver(None), "Nobody", "X"))
+        self.assertEqual("nicht gefunden", wait(self.resolver(None), "Nobody", "X")["match"])
         twice = [{"title": "Nevermind"}, {"title": "Nevermind (Deluxe)"}]
-        self.assertEqual({}, wait(self.resolver(twice), "Nirvana", "Nevermind"))
+        result = wait(self.resolver(twice), "Nirvana", "Nevermind")
+        self.assertEqual(("", "mehrdeutig"), (result["discart"], result["match"]))
+
+    def test_reason_in_summary(self):
+        state = {"owned": True, "playback": {"item": item("Speak and Spell (Deluxe)")},
+                 "library_album_art": Fake({"discart": "", "match": "mehrdeutig"}),
+                 "musicbrainz_resolver": Fake(ARTIST_MBID),
+                 "fanart": Fake({"cdart": {GROUP: "https://f/x.png"}}),
+                 "release_groups": Fake({GROUP: "Violator", OTHER_GROUP: "Speak & Spell"})}
+        summary = service.album_disc_art(state)[2]
+        self.assertIn("Bibliothek: Album mehrdeutig", summary)
+        self.assertIn("1 Alben mit CD-Art, Albenliste 2 Titel, kein passender (Violator)", summary)
 
 
 class ReleaseGroupTests(unittest.TestCase):

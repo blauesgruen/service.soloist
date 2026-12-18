@@ -584,26 +584,43 @@ def album_disc_art(player_state):
     lib_disc = None if lib is None else (lib.get("discart") or "")
 
     fan_disc = ""
+    why = []  # diagnostics: why a source gave nothing
+    if lib and not lib_disc:
+        why.append("Bibliothek: Album {}".format(
+            "ohne CD-Art" if lib.get("match") == "gefunden" else lib.get("match", "nicht gefunden")))
     musicbrainz = player_state.get("musicbrainz_resolver")
     fanart = player_state.get("fanart")
-    if fanart is not None and musicbrainz is not None:
+    if fanart is None or musicbrainz is None:
+        why.append("fanart.tv: aus")
+    else:
         mbid = musicbrainz.lookup_or_queue(artist["uri"], artist["name"])
         fan = fanart.lookup(mbid) if mbid else None
         if not mbid:
             fan_disc = "" if _mb_settled(musicbrainz, artist) else None
+            if fan_disc == "":
+                why.append("fanart.tv: keine MusicBrainz-Künstler-ID")
         elif fan is None:
             fan_disc = None
-        elif fan.get("cdart"):
+        elif not fan.get("cdart"):
+            why.append("fanart.tv: keine CD-Art beim Künstler (oder kein Schlüssel)")
+        else:
             group = (lib or {}).get("releasegroup") or ""
             if not group:
                 releases = player_state.get("release_groups")
                 titles = releases.lookup(mbid) if releases else {}
-                group = None if titles is None else match_release_group(
-                    album, {g: t for g, t in titles.items() if g in fan["cdart"]})
+                candidates = ({g: t for g, t in titles.items() if g in fan["cdart"]}
+                              if titles is not None else {})
+                group = None if titles is None else match_release_group(album, candidates)
+                if titles is not None and not group:
+                    why.append("fanart.tv: {} Alben mit CD-Art, Albenliste {} Titel, "
+                               "kein passender ({})".format(
+                                   len(fan["cdart"]), len(titles),
+                                   " | ".join(sorted(candidates.values())[:8]) or "-"))
             fan_disc = None if group is None else fan["cdart"].get(group, "")
     value = _first_available((lib_disc, fan_disc))
     source = _source_state((("Bibliothek", lib_disc), ("fanart.tv", fan_disc)))
-    return key, value, "CD-Art: Album={} Quelle={}".format(album, source)
+    detail = "" if value else (" – " + "; ".join(why) if why else "")
+    return key, value, "CD-Art: Album={} Quelle={}{}".format(album, source, detail)
 
 
 def _mb_settled(musicbrainz, artist):
@@ -3149,23 +3166,23 @@ def run_service():
     fanart = FanartResolver(
         os.path.join(data_path, "fanart_artist_cache.json"),
         lambda: addon.getSetting("fanart_api_key"), user_agent,
-        lambda message: _safe_log(message, level=xbmc.LOGDEBUG))
+        lambda message: _safe_log(message, level=xbmc.LOGINFO))
     player_state["fanart"] = fanart
     wikidata = WikidataPhotoResolver(
         os.path.join(data_path, "wikidata_artist_cache.json"), user_agent,
-        lambda message: _safe_log(message, level=xbmc.LOGDEBUG))
+        lambda message: _safe_log(message, level=xbmc.LOGINFO))
     player_state["wikidata"] = wikidata
     artist_info = ArtistInfoResolver(
         os.path.join(data_path, "artist_info_cache.json"), user_agent,
-        lambda message: _safe_log(message, level=xbmc.LOGDEBUG))
+        lambda message: _safe_log(message, level=xbmc.LOGINFO))
     player_state["artist_info"] = artist_info
     library_album_art = LibraryAlbumArtResolver(
-        xbmc.executeJSONRPC, lambda message: _safe_log(message, level=xbmc.LOGDEBUG))
+        xbmc.executeJSONRPC, lambda message: _safe_log(message, level=xbmc.LOGINFO))
     player_state["library_album_art"] = library_album_art
     # New cache file: misses of the former title search (0.3.107-0.3.110) are dropped.
     release_groups = ArtistReleaseGroupsResolver(
         os.path.join(data_path, "musicbrainz_releasegroups_cache.json"), user_agent,
-        lambda message: _safe_log(message, level=xbmc.LOGDEBUG))
+        lambda message: _safe_log(message, level=xbmc.LOGINFO))
     player_state["release_groups"] = release_groups
     player_state["process_output_diagnostics"] = process.output_diagnostics
     player_state["player"] = SoloistKodiPlayer(websocket, player_state)

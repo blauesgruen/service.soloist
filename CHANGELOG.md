@@ -2,6 +2,11 @@
 
 Für Nutzer wichtige Änderungen von **Soloist for Spotify** (`service.soloist.native`). Technische Einzelheiten und Testprotokolle stehen in `docs/projekt/ETAPPENSTATUS.md` und `docs/BG-Repository-Release.md`.
 
+## 0.3.113 – 18. Dezember 2026
+
+- **CD-Art bei Künstlern mit sehr vielen Alben:** Die MusicBrainz-Albenliste wird bis 1000 statt 500 Einträge gelesen (Depeche Mode hat 656).
+- **Diagnose nennt den Grund**, wenn keine CD-Art gefunden wird, z. B. `Bibliothek: Album mehrdeutig; fanart.tv: 12 Alben mit CD-Art, Albenliste 656 Titel, kein passender (…)` oder `fanart.tv: keine CD-Art beim Künstler (oder kein Schlüssel)`. Fehler der Hintergrund-Abfragen (fanart.tv, MusicBrainz, Wikidata, Wikipedia) stehen bei eingeschalteter Audiodiagnose im Log statt nur im Kodi-Debug-Log.
+
 ## 0.3.112 – 18. Dezember 2026
 
 - **Mehrere Künstlerfotos:** Bis zu zehn Fotos des ersten Künstlers als `Soloist.ArtistImage1` … `10`, dazu `Soloist.ArtistImageCount` und `Soloist.ArtistImagesRev`. Reihenfolge: Kodi-Bibliothek, fanart.tv `artistthumb` (mit Schlüssel, alle Fotos nach Likes statt nur dem beliebtesten), Wikidata; ohne Dubletten. `Soloist.ArtistImage` bleibt als Einzelbild.
