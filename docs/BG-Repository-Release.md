@@ -483,3 +483,7 @@ Nach ausdrücklicher Freigabe („Ja, ins Repo legen.“) veröffentlicht. BG-Co
 ### Veröffentlichung 0.3.108 – 18. Dezember 2026
 
 Nach ausdrücklicher Freigabe („Ja“) veröffentlicht. BG-Commit 9250d38. Ganzer Metadatenblock aus addon.xml übernommen, Index vor dem Commit geprüft. ZIP aus den versionierten Dateien, 2855937 Bytes, 26 Dateien, SHA256 732be3fe5ed984264f9491bd41863a508e7899b0a559402e38bd5ff1358094de. Quellcommit 391b7dd: no longer listed as a music add-on. 0.3.107-ZIP/Prüfsumme entfernt. Kodi-Pages-Feed bytegleich zurückgelesen. 442 Tests bestanden.
+
+### Veröffentlichung 0.3.109 – 18. Dezember 2026
+
+Nach ausdrücklicher Freigabe („ja“) veröffentlicht. BG-Commit 73f7a7f. Ganzer Metadatenblock aus addon.xml übernommen, Index vor dem Commit geprüft. ZIP aus den versionierten Dateien, 2856533 Bytes, 26 Dateien, SHA256 d15b432ae5ec9d2d13ad67f3401ab484e87a6ddbad8248d5a7b5961faaaa35c2. Quellcommit 37cda5e: keep CD art while Soloist metadata is incomplete. 0.3.108-ZIP/Prüfsumme entfernt. Kodi-Pages-Feed bytegleich zurückgelesen. 446 Tests bestanden.
