@@ -479,3 +479,7 @@ Nach ausdrücklicher Freigabe („ja, lege es ins repo“) veröffentlicht. BG-C
 ### Veröffentlichung 0.3.107 – 18. Dezember 2026
 
 Nach ausdrücklicher Freigabe („Ja, ins Repo legen.“) veröffentlicht. BG-Commit ebcfe06. Ganzer Metadatenblock aus addon.xml übernommen, Index vor dem Commit geprüft. ZIP aus den versionierten Dateien, 2855814 Bytes, 26 Dateien, SHA256 b51a62c853214a09ea4da2414b259ce60d5326187ef89540843b4e5899fc1194. Quellcommit 20757cb: CD art as skin property. 0.3.106-ZIP/Prüfsumme entfernt. Kodi-Pages-Feed bytegleich zurückgelesen. 442 Tests bestanden.
+
+### Veröffentlichung 0.3.108 – 18. Dezember 2026
+
+Nach ausdrücklicher Freigabe („Ja“) veröffentlicht. BG-Commit 9250d38. Ganzer Metadatenblock aus addon.xml übernommen, Index vor dem Commit geprüft. ZIP aus den versionierten Dateien, 2855937 Bytes, 26 Dateien, SHA256 732be3fe5ed984264f9491bd41863a508e7899b0a559402e38bd5ff1358094de. Quellcommit 391b7dd: no longer listed as a music add-on. 0.3.107-ZIP/Prüfsumme entfernt. Kodi-Pages-Feed bytegleich zurückgelesen. 442 Tests bestanden.
