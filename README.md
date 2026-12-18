@@ -225,8 +225,8 @@ Ein Soloist-Titel ist für Kodi ein Stream ohne Bibliotheks-ID; Kodi lädt desha
 |---|---|---|
 | `Soloist.AlbumDiscArt` | 1. Kodi-Musikbibliothek (`discart` des Albums) · 2. fanart.tv `cdart` | nur Bibliothek |
 
-- Das Album wird über Künstler und Albumname in der Bibliothek gesucht. Zusätze wie „(Remastered)“, „- Deluxe Edition“ oder „(2019 Mix)“ werden beim Vergleich ignoriert; nur ein eindeutiger Treffer zählt.
-- Für fanart.tv braucht es die MusicBrainz-ID des Albums (Release Group): aus der Bibliothek oder per MusicBrainz-Suche. Gesucht wird nur, wenn fanart.tv für den Künstler überhaupt CD-Art hat.
+- Das Album wird über Künstler und Albumname in der Bibliothek gesucht. Zusätze wie „(Remastered)“, „- Deluxe Edition“, „: Extended“ oder „(2019 Mix)“ werden beim Vergleich ignoriert, ebenso Satzzeichen, Apostrophe und „&“/„and“; nur ein eindeutiger Treffer zählt.
+- fanart.tv ordnet CD-Art der MusicBrainz-ID des Albums (Release Group) zu. Die fanart.tv-Antwort zum Künstler sagt, für welche Alben es CD-Art gibt; deren Titel holt das Add-on einmal pro Künstler von MusicBrainz und vergleicht den Spotify-Albumnamen nur mit diesen Kandidaten (genauer Treffer, sonst „Titel + Zusatz“ wie „Deadringer“/„Deadringer: Deluxe“, nur wenn eindeutig).
 - Albumwechsel setzt oder leert sofort, gleiches Album ändert nichts, Stopp leert.
 
 ```xml

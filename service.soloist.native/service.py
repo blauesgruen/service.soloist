@@ -35,7 +35,8 @@ from library_artwork import LibraryArtworkResolver
 from fanart import FanartResolver
 from wikidata import WikidataPhotoResolver
 from artist_info import ArtistInfoResolver, year_of
-from album_art import LibraryAlbumArtResolver, ReleaseGroupResolver, album_key
+from album_art import (LibraryAlbumArtResolver, ArtistReleaseGroupsResolver, album_key,
+                       match_release_group)
 from soloist_process import SoloistProcess
 from soloist_websocket import SoloistWebSocket
 from queue_bridge import PlaylistMoved, SoloistQueueBridge
@@ -551,7 +552,9 @@ def album_disc_art(player_state):
             group = (lib or {}).get("releasegroup") or ""
             if not group:
                 releases = player_state.get("release_groups")
-                group = releases.lookup(mbid, album) if releases else ""
+                titles = releases.lookup(mbid) if releases else {}
+                group = None if titles is None else match_release_group(
+                    album, {g: t for g, t in titles.items() if g in fan["cdart"]})
             fan_disc = None if group is None else fan["cdart"].get(group, "")
     value = _first_available((lib_disc, fan_disc))
     source = _source_state((("Bibliothek", lib_disc), ("fanart.tv", fan_disc)))
@@ -3114,8 +3117,9 @@ def run_service():
     library_album_art = LibraryAlbumArtResolver(
         xbmc.executeJSONRPC, lambda message: _safe_log(message, level=xbmc.LOGDEBUG))
     player_state["library_album_art"] = library_album_art
-    release_groups = ReleaseGroupResolver(
-        os.path.join(data_path, "musicbrainz_album_cache.json"), user_agent,
+    # New cache file: misses of the former title search (0.3.107-0.3.110) are dropped.
+    release_groups = ArtistReleaseGroupsResolver(
+        os.path.join(data_path, "musicbrainz_releasegroups_cache.json"), user_agent,
         lambda message: _safe_log(message, level=xbmc.LOGDEBUG))
     player_state["release_groups"] = release_groups
     player_state["process_output_diagnostics"] = process.output_diagnostics

@@ -35,10 +35,25 @@ class AlbumKeyTests(unittest.TestCase):
         self.assertEqual("nevermind", album_art.album_key("Nevermind (Remastered)"))
         self.assertEqual("nevermind", album_art.album_key("Nevermind - 20th Anniversary Edition"))
         self.assertEqual("abbey road", album_art.album_key("Abbey Road (2019 Mix) [Deluxe]"))
-        # Brackets that belong to the title stay.
-        self.assertEqual("(what's the story) morning glory?",
-                         album_art.album_key("(What's The Story) Morning Glory?"))
-        self.assertEqual("live (at the bbc)", album_art.album_key("Live (At The BBC)"))
+        # 0.3.111: colon suffixes, "Extended", punctuation, apostrophes, "&".
+        self.assertEqual("deadringer", album_art.album_key("Deadringer: Deluxe"))
+        self.assertEqual("use your illusion i",
+                         album_art.album_key("Use Your Illusion I (Extended Version)"))
+        self.assertEqual("whats the story morning glory",
+                         album_art.album_key("(What’s The Story) Morning Glory?"))
+        self.assertEqual("rock and roll", album_art.album_key("Rock & Roll"))
+        # Brackets and colons that belong to the title stay.
+        self.assertEqual("live at the bbc", album_art.album_key("Live (At The BBC)"))
+        self.assertEqual("re stacks", album_art.album_key("Re: Stacks"))
+
+    def test_release_group_match(self):
+        groups = {GROUP: "Deadringer", OTHER_GROUP: "Since We Last Spoke"}
+        self.assertEqual(GROUP, album_art.match_release_group("Deadringer: Deluxe", groups))
+        self.assertEqual(GROUP, album_art.match_release_group("Deadringer Live Sessions",
+                                                              {GROUP: "Deadringer"}))
+        # Two plausible groups: choose none rather than a wrong disc.
+        self.assertEqual("", album_art.match_release_group(
+            "Deadringer", {GROUP: "Deadringer Live", OTHER_GROUP: "Deadringer Remixes"}))
 
 
 class LibraryAlbumTests(unittest.TestCase):
@@ -73,26 +88,28 @@ class LibraryAlbumTests(unittest.TestCase):
 
 
 class ReleaseGroupTests(unittest.TestCase):
-    def test_album_title_picks_the_album_group(self):
-        answer = {"release-groups": [
-            {"id": OTHER_GROUP, "title": "Nevermind", "primary-type": "Single", "score": 100},
-            {"id": GROUP, "title": "Nevermind", "primary-type": "Album", "score": 98},
-            {"id": "55555555-5555-5555-5555-555555555555", "title": "Bleach",
-             "primary-type": "Album", "score": 100},
-        ]}
+    def test_browses_all_groups_of_the_artist(self):
+        pages = [{"release-group-count": 101, "release-groups": [
+                     {"id": "55555555-5555-5555-5555-%012d" % n, "title": "T%d" % n}
+                     for n in range(100)]},
+                 {"release-group-count": 101, "release-groups": [
+                     {"id": GROUP, "title": "Nevermind"}]}]
         urls = []
 
         def opener(request, timeout):
             urls.append(request.full_url)
-            return io.BytesIO(json.dumps(answer).encode())
+            return io.BytesIO(json.dumps(pages[len(urls) - 1]).encode())
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
-        res = album_art.ReleaseGroupResolver(os.path.join(folder.name, "c.json"), "UA",
-                                             lambda m: None, opener=opener,
-                                             musicbrainz_slot=lambda stop: None)
+        res = album_art.ArtistReleaseGroupsResolver(os.path.join(folder.name, "c.json"), "UA",
+                                                    lambda m: None, opener=opener,
+                                                    musicbrainz_slot=lambda stop: None)
         self.addCleanup(res.close)
-        self.assertEqual(GROUP, wait(res, ARTIST_MBID, "Nevermind (Remastered)"))
-        self.assertIn("arid%3A" + ARTIST_MBID, urls[0])
+        groups = wait(res, ARTIST_MBID)
+        self.assertEqual(101, len(groups))
+        self.assertEqual("Nevermind", groups[GROUP])
+        self.assertIn("artist=" + ARTIST_MBID, urls[0])
+        self.assertIn("offset=100", urls[1])
 
 
 class FanartCdartTests(unittest.TestCase):
@@ -154,11 +171,11 @@ class DiscArtPropertyTests(unittest.TestCase):
 
     def test_library_discart_wins(self):
         state = self.state({"discart": "smb://nm.png", "releasegroup": ""},
-                           {"cdart": {GROUP: "https://f/nm.png"}}, GROUP)
+                           {"cdart": {GROUP: "https://f/nm.png"}}, {GROUP: "Nevermind"})
         self.assertEqual("smb://nm.png", service.album_disc_art(state)[1])
 
     def test_fanart_by_release_group(self):
-        state = self.state({}, {"cdart": {GROUP: "https://f/nm.png"}}, GROUP)
+        state = self.state({}, {"cdart": {GROUP: "https://f/nm.png"}}, {GROUP: "Nevermind"})
         self.assertEqual("https://f/nm.png", service.album_disc_art(state)[1])
 
     def test_without_fanart_cdart_no_musicbrainz_album_search(self):
@@ -195,7 +212,7 @@ class StabilityTests(unittest.TestCase):
         state = {"owned": True, "playback": {"item": item("Silence")},
                  "library_album_art": Fake({}), "musicbrainz_resolver": Fake(ARTIST_MBID),
                  "fanart": Fake({"cdart": {GROUP: "https://f/silence.png"}}),
-                 "release_groups": Fake(GROUP), "debug_log": logs.append}
+                 "release_groups": Fake({GROUP: "Silence"}), "debug_log": logs.append}
         service._publish_album_properties(window, state)
         self.assertIn("CD-Art gesetzt: Soloist.AlbumDiscArt=https://f/silence.png", logs)
         state["playback"] = {"status": "playing"}  # e.g. playback_state without the item
@@ -232,7 +249,7 @@ class StabilityTests(unittest.TestCase):
         self.assertEqual(first, res.lookup("Band", "Silence"))  # stale, not None
 
     def test_failing_resolver_does_not_stay_pending(self):
-        class Broken(album_art.ReleaseGroupResolver):
+        class Broken(album_art.ArtistReleaseGroupsResolver):
             def _resolve(self, task):
                 raise KeyError("boom")
         folder = tempfile.TemporaryDirectory()
@@ -240,4 +257,4 @@ class StabilityTests(unittest.TestCase):
         res = Broken(os.path.join(folder.name, "c.json"), "UA", lambda m: None,
                      musicbrainz_slot=lambda stop: None)
         self.addCleanup(res.close)
-        self.assertEqual("", wait(res, ARTIST_MBID, "Album"))
+        self.assertEqual({}, wait(res, ARTIST_MBID))

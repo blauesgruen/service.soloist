@@ -6,8 +6,9 @@ Two background resolvers:
   AudioLibrary.GetAlbums) for the artist's albums and picks the one whose
   title matches. It returns the album's discart and its MusicBrainz
   release-group ID when the library has them.
-* ReleaseGroupResolver finds the MusicBrainz release-group ID by artist MBID
-  and album title. fanart.tv files CD art under that ID.
+* ArtistReleaseGroupsResolver lists the artist's MusicBrainz release groups
+  with their titles. fanart.tv files CD art under the release-group ID; the
+  album is matched only against groups that have CD art (match_release_group).
 
 Spotify often appends "(Remastered 2011)" or "- Deluxe Edition"; titles are
 compared with such suffixes removed, and only a single match counts.
@@ -32,31 +33,60 @@ MAX_ALBUMS = 500
 MAX_CACHE_ENTRIES = 1000
 LIBRARY_CACHE_SECONDS = 300.0
 LIBRARY_MISS_SECONDS = 60.0
-HIT_CACHE_SECONDS = 365 * 24 * 60 * 60
+HIT_CACHE_SECONDS = 30 * 24 * 60 * 60
 MISS_CACHE_SECONDS = 7 * 24 * 60 * 60
 ERROR_CACHE_SECONDS = 15 * 60
 BUSY_RETRY_SECONDS = 2 * 60
 BUSY_HTTP_CODES = (429, 502, 503, 504)
 MAX_ART_LENGTH = 8192
 _MBID_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
-_EDITION_WORDS = ("remaster", "deluxe", "edition", "expanded", "anniversary", "version",
-                  "bonus", "mono", "stereo", "reissue", "special", "legacy", "collector",
-                  "mix")
+_EDITION_WORDS = ("remaster", "deluxe", "edition", "expanded", "extended", "anniversary",
+                  "version", "bonus", "mono", "stereo", "reissue", "special", "legacy",
+                  "collector", "mix", "edit")
 _BRACKET_RE = re.compile(r"\s*[\(\[]([^\)\]]*)[\)\]]\s*$")
 _DASH_RE = re.compile(r"\s+[-–—]\s+([^-–—]*)$")
+_COLON_RE = re.compile(r"\s*:\s+([^:]*)$")
+_APOSTROPHES = "'’‘`´"
 
 
 def album_key(title):
-    """Comparable album title: NFKC, casefold, edition suffixes removed."""
+    """Comparable album title: edition suffixes such as "(Remastered 2011)",
+    "- Deluxe Edition" or ": Extended" removed, then casefolded with
+    apostrophes dropped, "&" as "and" and other punctuation as spaces."""
     if not isinstance(title, str):
         return ""
     text = unicodedata.normalize("NFKC", title).strip()
     while True:
-        match = _BRACKET_RE.search(text) or _DASH_RE.search(text)
-        if not match or not any(word in match.group(1).casefold() for word in _EDITION_WORDS):
+        match = _BRACKET_RE.search(text) or _DASH_RE.search(text) or _COLON_RE.search(text)
+        if (not match or not match.start()
+                or not any(word in match.group(1).casefold() for word in _EDITION_WORDS)):
             break
         text = text[:match.start()].rstrip()
-    return " ".join(text.casefold().split())
+    text = text.casefold().replace("&", " and ")
+    for mark in _APOSTROPHES:
+        text = text.replace(mark, "")
+    text = "".join(char if char.isalnum() else " " for char in text)
+    return " ".join(text.split())
+
+
+def match_release_group(album, candidates):
+    """Release group whose title fits the album, among {group: title}.
+
+    Exact key first; else one title being the other plus extra words
+    ("deadringer" / "deadringer deluxe"). Only a single fit counts.
+    """
+    wanted = album_key(album)
+    if not wanted or not isinstance(candidates, dict):
+        return ""
+    keys = {group: album_key(title) for group, title in candidates.items()}
+    exact = [group for group, key in keys.items() if key and key == wanted]
+    if len(exact) == 1:
+        return exact[0]
+    if exact:
+        return ""
+    prefix = [group for group, key in keys.items() if key and (
+        wanted.startswith(key + " ") or key.startswith(wanted + " "))]
+    return prefix[0] if len(prefix) == 1 else ""
 
 
 def _name_key(value):
@@ -203,12 +233,14 @@ class LibraryAlbumArtResolver(_Worker):
                 and _MBID_RE.match(group.lower()) else ""}
 
 
-class ReleaseGroupResolver(_Worker):
-    """lookup(artist_mbid, album): None while unknown, "" without a match,
-    else the MusicBrainz release-group ID. Cached on disk."""
+class ArtistReleaseGroupsResolver(_Worker):
+    """lookup(artist_mbid): None while unknown, else {release group: title}
+    of all the artist's release groups (MusicBrainz browse). Cached on disk."""
 
-    thread_name = "soloist-release-group"
-    failed_value = ""
+    thread_name = "soloist-release-groups"
+    failed_value = {}
+    PAGE_SIZE = 100
+    MAX_PAGES = 5
 
     def __init__(self, cache_path, user_agent, logger, opener=None, clock=None,
                  musicbrainz_slot=None):
@@ -220,17 +252,15 @@ class ReleaseGroupResolver(_Worker):
         self.musicbrainz_slot = musicbrainz_slot or wait_for_musicbrainz_slot
         self._cache = self._load_cache()
 
-    def lookup(self, artist_mbid, album):
+    def lookup(self, artist_mbid):
         artist_mbid = (artist_mbid or "").lower()
-        wanted = album_key(album)
-        if not _MBID_RE.match(artist_mbid) or not wanted or len(album) > 512:
-            return ""
-        return self._cached_or_queue(artist_mbid + "|" + wanted, (artist_mbid, album))
+        if not _MBID_RE.match(artist_mbid):
+            return {}
+        return self._cached_or_queue(artist_mbid, artist_mbid)
 
-    def _resolve(self, task):
-        artist_mbid, album = task
+    def _resolve(self, artist_mbid):
         try:
-            group = self._search(artist_mbid, album)
+            groups = self._browse(artist_mbid)
         except InterruptedError:
             raise
         except Exception as error:
@@ -238,36 +268,39 @@ class ReleaseGroupResolver(_Worker):
             lifetime = BUSY_RETRY_SECONDS if busy else ERROR_CACHE_SECONDS
             detail = ("HTTP {}".format(error.code) if isinstance(error, HTTPError)
                       else type(error).__name__)
-            self.logger("MusicBrainz-Albumsuche fehlgeschlagen ({}); neuer Versuch in {} min."
+            self.logger("MusicBrainz-Albenliste fehlgeschlagen ({}); neuer Versuch in {} min."
                         .format(detail, lifetime // 60))
-            return "", lifetime
-        return group, HIT_CACHE_SECONDS if group else MISS_CACHE_SECONDS
+            return {}, lifetime
+        return groups, HIT_CACHE_SECONDS if groups else MISS_CACHE_SECONDS
 
-    def _search(self, artist_mbid, album):
-        wanted = album_key(album)
-        title = wanted.replace("\\", "\\\\").replace('"', '\\"')
-        query = 'releasegroup:"{}" AND arid:{}'.format(title, artist_mbid)
-        self.musicbrainz_slot(self._stop_event)
-        request = Request("{}/release-group/?{}".format(
-            MUSICBRAINZ_BASE_URL, urlencode({"query": query, "fmt": "json", "limit": "10"})),
-            headers={"Accept": "application/json", "User-Agent": self.user_agent})
-        with self.opener(request, timeout=REQUEST_TIMEOUT_SECONDS) as response:
-            body = response.read(MAX_RESPONSE_BYTES + 1)
-        if len(body) > MAX_RESPONSE_BYTES:
-            raise ValueError("response too large")
-        data = json.loads(body.decode("utf-8"))
-        groups = data.get("release-groups") if isinstance(data, dict) else None
-        if not isinstance(groups, list):
-            return ""
-        matches = []
-        for group in groups:
-            if not isinstance(group, dict):
-                continue
-            group_id = str(group.get("id", "")).lower()
-            if _MBID_RE.match(group_id) and album_key(group.get("title")) == wanted:
-                primary = 0 if group.get("primary-type") == "Album" else 1
-                matches.append((primary, -int(group.get("score") or 0), group_id))
-        return sorted(matches)[0][2] if matches else ""
+    def _browse(self, artist_mbid):
+        groups = {}
+        for page in range(self.MAX_PAGES):
+            self.musicbrainz_slot(self._stop_event)
+            request = Request("{}/release-group?{}".format(MUSICBRAINZ_BASE_URL, urlencode({
+                "artist": artist_mbid, "fmt": "json", "limit": str(self.PAGE_SIZE),
+                "offset": str(page * self.PAGE_SIZE)})),
+                headers={"Accept": "application/json", "User-Agent": self.user_agent})
+            with self.opener(request, timeout=REQUEST_TIMEOUT_SECONDS) as response:
+                body = response.read(MAX_RESPONSE_BYTES + 1)
+            if len(body) > MAX_RESPONSE_BYTES:
+                raise ValueError("response too large")
+            data = json.loads(body.decode("utf-8"))
+            entries = data.get("release-groups") if isinstance(data, dict) else None
+            if not isinstance(entries, list):
+                break
+            for entry in entries:
+                if not isinstance(entry, dict):
+                    continue
+                group = str(entry.get("id", "")).lower()
+                title = entry.get("title")
+                if _MBID_RE.match(group) and isinstance(title, str) and title.strip():
+                    groups[group] = title.strip()[:512]
+            total = data.get("release-group-count")
+            if (len(entries) < self.PAGE_SIZE or not isinstance(total, int)
+                    or (page + 1) * self.PAGE_SIZE >= total):
+                break
+        return groups
 
     def _load_cache(self):
         try:
@@ -278,10 +311,13 @@ class ReleaseGroupResolver(_Worker):
         cache = {}
         if isinstance(data, dict):
             for key, entry in list(data.items())[:MAX_CACHE_ENTRIES]:
-                if (isinstance(key, str) and isinstance(entry, list) and len(entry) == 2
-                        and isinstance(entry[0], str) and (entry[0] == "" or _MBID_RE.match(entry[0]))
+                if (isinstance(key, str) and _MBID_RE.match(key) and isinstance(entry, list)
+                        and len(entry) == 2 and isinstance(entry[0], dict)
                         and isinstance(entry[1], (int, float))):
-                    cache[key] = (entry[0], float(entry[1]))
+                    groups = {group: title for group, title in entry[0].items()
+                              if isinstance(group, str) and _MBID_RE.match(group)
+                              and isinstance(title, str)}
+                    cache[key] = (groups, float(entry[1]))
         return cache
 
     def _stored(self):
@@ -291,7 +327,8 @@ class ReleaseGroupResolver(_Worker):
             if directory:
                 os.makedirs(directory, exist_ok=True)
             with open(temporary, "w", encoding="utf-8") as handle:
-                json.dump({key: list(value) for key, value in self._cache.items()}, handle)
+                json.dump({key: [value[0], value[1]] for key, value in self._cache.items()},
+                          handle)
             os.replace(temporary, self.cache_path)
         except OSError as error:
-            self.logger("Album-ID-Cache nicht gespeichert ({}).".format(type(error).__name__))
+            self.logger("Albenlisten-Cache nicht gespeichert ({}).".format(type(error).__name__))

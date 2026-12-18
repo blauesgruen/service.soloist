@@ -2,6 +2,11 @@
 
 Für Nutzer wichtige Änderungen von **Soloist for Spotify** (`service.soloist.native`). Technische Einzelheiten und Testprotokolle stehen in `docs/projekt/ETAPPENSTATUS.md` und `docs/BG-Repository-Release.md`.
 
+## 0.3.111 – 18. Dezember 2026
+
+- **CD-Art bei Deluxe-, Extended- und Remaster-Ausgaben:** Ein Nutzer meldete, dass CD-Art von fanart.tv selten erschien, bei ~20 Alben mit „Deluxe“, „Extended“ oder „Remaster“ im Namen nie, und dass Warten nichts änderte. Ursachen: Zusätze nach Doppelpunkt („Deadringer: Deluxe“) und das Wort „Extended“ wurden nicht entfernt, Satzzeichen/Apostrophe mussten exakt übereinstimmen, und ein Fehlschlag der freien MusicBrainz-Titelsuche wurde 7 Tage gemerkt.
+- **Neuer Abgleich:** Die fanart.tv-Antwort zum Künstler nennt die Alben mit CD-Art; deren Titel holt das Add-on einmal pro Künstler von MusicBrainz (Liste aller Alben) und vergleicht den Spotify-Namen nur mit diesen Kandidaten – erst genau, sonst „Titel + Zusatz“, nur bei eindeutigem Treffer. Gemerkte Fehlschläge der alten Suche werden verworfen (neue Cache-Datei).
+
 ## 0.3.110 – 18. Dezember 2026
 
 - **Bandinfos für Skins:** Soloist liefert zum Künstler nur den Namen, Kodis eigene Felder bleiben bei einem Stream leer. Neue Properties zum ersten Künstler: `Soloist.ArtistBio` (Kodi-Musikbibliothek, sonst Wikipedia-Einleitung in Kodis Sprache bzw. Englisch), `Soloist.ArtistBioSource` (`Kodi-Bibliothek`/`Wikipedia`), `Soloist.ArtistGenre` (Bibliothek), `Soloist.ArtistFormed` (Bibliothek, sonst MusicBrainz) und `Soloist.ArtistOrigin` (MusicBrainz). Ohne Schlüssel; Wikipedia über MusicBrainz → Wikidata. Wikipedia-Texte sind CC BY-SA – Skins müssen die Quelle nennen. Diagnosezeile `Bandinfo: Künstler=… Bio=… Genre=… Gründung=… Herkunft=…`.
