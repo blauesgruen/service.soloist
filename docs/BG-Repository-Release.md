@@ -491,3 +491,7 @@ Nach ausdrücklicher Freigabe („ja“) veröffentlicht. BG-Commit 73f7a7f. Gan
 ### Veröffentlichung 0.3.112 – 18. Dezember 2026
 
 Nach ausdrücklicher Freigabe („.112 ins gb repo“) veröffentlicht. BG-Commit 2a1c6da. Ganzer Metadatenblock aus addon.xml übernommen, Index vor dem Commit geprüft. ZIP aus den versionierten Dateien, 2862818 Bytes, 27 Dateien, SHA256 eb827f61eb47e80dce61172a9b3aa07bcd1d1c071b45d147fbd0e0b1970d5f9d. Quellcommit 9a44b15: up to ten artist photos, CD art matching, band info. 0.3.109-ZIP/Prüfsumme entfernt. Kodi-Pages-Feed bytegleich zurückgelesen. 458 Tests bestanden.
+
+### Veröffentlichung 0.3.113 – 18. Dezember 2026
+
+Nach ausdrücklicher Freigabe („Ja“) veröffentlicht. BG-Commit a5f2b52. Ganzer Metadatenblock aus addon.xml übernommen, Index vor dem Commit geprüft. ZIP aus den versionierten Dateien, 2863729 Bytes, 27 Dateien, SHA256 0a4af88e039c22b69f242c9d6245dc35d0d049a889ae8cf3491d7f4a02e6fb41. Quellcommit 4b07ed5: CD art despite busy MusicBrainz, reasons in the log. 0.3.112-ZIP/Prüfsumme entfernt. Kodi-Pages-Feed bytegleich zurückgelesen. 461 Tests bestanden.
