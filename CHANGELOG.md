@@ -2,6 +2,13 @@
 
 Für Nutzer wichtige Änderungen von **Soloist for Spotify** (`service.soloist.native`). Technische Einzelheiten und Testprotokolle stehen in `docs/projekt/ETAPPENSTATUS.md` und `docs/BG-Repository-Release.md`.
 
+## 0.3.109 – 18. Dezember 2026
+
+- **CD-Art verschwand wieder:** Schickte Soloist zwischendurch einen Zustand ohne Album- oder Künstlerangaben, leerte das Add-on `Soloist.AlbumDiscArt` (und `Soloist.ArtistLogo`/`ArtistImage`) ohne Logzeile. In Metis fiel das beim Logo nicht auf (Rückfall auf `artist.clearlogo`), bei der CD-Art schon. Jetzt ändern fehlende Angaben während der Wiedergabe nichts; geleert wird nur bei neuem Album/Künstler oder Ende der Wiedergabe.
+- **Keine „offen“-Phasen mehr bei der minütlichen Neuprüfung:** Abgelaufene Bibliotheks- und Album-ID-Einträge werden weiter genutzt, bis die neue Antwort da ist.
+- **„fanart.tv offen“ ohne Ende:** Findet MusicBrainz keine eindeutige Künstler-ID, gilt das jetzt als „leer“ statt als „wartet noch“ (betrifft auch das Wikidata-Foto). Eine fehlgeschlagene Album-Abfrage bleibt nicht mehr dauerhaft „offen“.
+- **Diagnose:** `CD-Art gesetzt: Soloist.AlbumDiscArt=<URL>` bzw. `CD-Art geleert: … (neues Album | Wiedergabe beendet)`. Fehler beim Aktualisieren der Skin-Properties stehen mit Ort im Log; ein Fehler blockiert die übrigen Properties nicht mehr.
+
 ## 0.3.108 – 18. Dezember 2026
 
 - **Nicht mehr unter Musik-Add-ons:** Der interne Baustein, der die Playlist-Einträge `plugin://service.soloist.native/…` in den Soloist-Stream auflöst, meldete sich bei Kodi als Musik-Add-on (`<provides>audio</provides>`) und zeigte dort beim Öffnen nichts Sinnvolles. Ohne diesen Eintrag listet Kodi ihn in keiner Kategorie; die Wiedergabe ist nicht betroffen, da Kodi für `plugin://` nur den Add-on-Typ prüft (Kodi-Quelle `PluginDirectory.cpp`). Das Bedienmenü bleibt unter Programm-Add-ons.

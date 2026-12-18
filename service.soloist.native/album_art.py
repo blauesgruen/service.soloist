@@ -74,6 +74,7 @@ class _Worker:
     """One daemon thread serving a cache: lookup() never blocks."""
 
     thread_name = "soloist-album-art"
+    failed_value = None
 
     def __init__(self, clock):
         self.clock = clock
@@ -91,6 +92,9 @@ class _Worker:
             entry = self._cache.get(key)
             if entry and entry[1] > self.clock():
                 return entry[0]
+            # Expired: refresh in the background but keep answering with the
+            # old value, so a periodic re-check never turns a hit into "open".
+            stale = entry[0] if entry else None
             if key not in self._pending:
                 try:
                     self._requests.put_nowait((key, task))
@@ -101,7 +105,7 @@ class _Worker:
                     self._thread = threading.Thread(target=self._run, name=self.thread_name,
                                                     daemon=True)
                     self._thread.start()
-        return None
+        return stale
 
     def close(self):
         self._stop_event.set()
@@ -125,6 +129,8 @@ class _Worker:
                 value, lifetime = self._resolve(task)
             except InterruptedError:
                 return
+            except Exception:  # never leave the key pending forever
+                value, lifetime = self.failed_value, ERROR_CACHE_SECONDS
             with self._lock:
                 self._cache[key] = (value, self.clock() + lifetime)
                 self._pending.discard(key)
@@ -143,6 +149,7 @@ class LibraryAlbumArtResolver(_Worker):
     else {"discart": url or "", "releasegroup": mbid or ""}."""
 
     thread_name = "soloist-library-album"
+    failed_value = {}
 
     def __init__(self, execute_jsonrpc, logger, clock=None):
         super().__init__(clock or time.monotonic)
@@ -201,6 +208,7 @@ class ReleaseGroupResolver(_Worker):
     else the MusicBrainz release-group ID. Cached on disk."""
 
     thread_name = "soloist-release-group"
+    failed_value = ""
 
     def __init__(self, cache_path, user_agent, logger, opener=None, clock=None,
                  musicbrainz_slot=None):

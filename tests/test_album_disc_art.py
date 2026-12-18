@@ -185,3 +185,59 @@ class DiscArtPropertyTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class StabilityTests(unittest.TestCase):
+    """0.3.109: Metis showed no CD art although the log said fanart.tv."""
+
+    def test_incomplete_state_while_playing_keeps_disc_and_logs_set(self):
+        window, logs = Window(), []
+        state = {"owned": True, "playback": {"item": item("Silence")},
+                 "library_album_art": Fake({}), "musicbrainz_resolver": Fake(ARTIST_MBID),
+                 "fanart": Fake({"cdart": {GROUP: "https://f/silence.png"}}),
+                 "release_groups": Fake(GROUP), "debug_log": logs.append}
+        service._publish_album_properties(window, state)
+        self.assertIn("CD-Art gesetzt: Soloist.AlbumDiscArt=https://f/silence.png", logs)
+        state["playback"] = {"status": "playing"}  # e.g. playback_state without the item
+        service._publish_album_properties(window, state)
+        self.assertEqual("https://f/silence.png", window.properties["Soloist.AlbumDiscArt"])
+        state["owned"] = False
+        service._publish_album_properties(window, state)
+        self.assertEqual({}, window.properties)
+        self.assertTrue(any(line.startswith("CD-Art geleert") for line in logs))
+
+    def test_musicbrainz_without_id_is_empty_not_open(self):
+        class NoId(Fake):
+            def settled(self, uri, name):
+                return True
+        state = {"owned": True, "playback": {"item": item("Enema Of The State")},
+                 "library_album_art": Fake({}), "musicbrainz_resolver": NoId(None),
+                 "fanart": Fake(None), "release_groups": Fake(None)}
+        key, value, summary = service.album_disc_art(state)
+        self.assertEqual("", value)
+        self.assertIn("fanart.tv leer", summary)
+
+    def test_expired_library_entry_is_served_while_refreshing(self):
+        now = [1000.0]
+        calls = []
+
+        def execute(raw):
+            calls.append(raw)
+            return json.dumps({"result": {"albums": [
+                {"title": "Silence", "art": {"discart": "smb://s.png"}}]}})
+        res = album_art.LibraryAlbumArtResolver(execute, lambda m: None, clock=lambda: now[0])
+        self.addCleanup(res.close)
+        first = wait(res, "Band", "Silence")
+        now[0] += album_art.LIBRARY_CACHE_SECONDS + 1
+        self.assertEqual(first, res.lookup("Band", "Silence"))  # stale, not None
+
+    def test_failing_resolver_does_not_stay_pending(self):
+        class Broken(album_art.ReleaseGroupResolver):
+            def _resolve(self, task):
+                raise KeyError("boom")
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        res = Broken(os.path.join(folder.name, "c.json"), "UA", lambda m: None,
+                     musicbrainz_slot=lambda stop: None)
+        self.addCleanup(res.close)
+        self.assertEqual("", wait(res, ARTIST_MBID, "Album"))

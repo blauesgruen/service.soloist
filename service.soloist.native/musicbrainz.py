@@ -93,6 +93,18 @@ class MusicBrainzResolver:
                     self._thread.start()
         return None
 
+    def settled(self, artist_uri, artist_name):
+        """True when a fresh answer for this artist is cached, also without an
+        ID (not found, ambiguous, error): callers then stop waiting for it."""
+        spotify_id = _spotify_artist_id(artist_uri)
+        name = _clean_artist_name(artist_name)
+        if not spotify_id or not name:
+            return True
+        with self._lock:
+            entry = self._cache.get(spotify_id)
+            return bool(entry and entry.get("expires_at", 0) > time.time()
+                        and _normalize_name(entry.get("name", "")) == _normalize_name(name))
+
     def get_result(self):
         """Return one completed lookup as (spotify_artist_uri, mbid)."""
         try:

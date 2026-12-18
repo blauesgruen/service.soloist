@@ -357,7 +357,7 @@ def artist_art_values(player_state):
     artist = artists[0]
     musicbrainz = player_state.get("musicbrainz_resolver")
     mbid = musicbrainz.lookup_or_queue(artist["uri"], artist["name"]) if musicbrainz else ""
-    mbid_state = mbid or (None if musicbrainz else "")  # None: lookup may still run
+    mbid_state = mbid or (None if musicbrainz and not _mb_settled(musicbrainz, artist) else "")
 
     library = player_state.get("library_artwork")
     library_art = (library.lookup_art_or_queue(artist["uri"], artist["name"], mbid or None)
@@ -415,6 +415,8 @@ def _publish_artist_properties(window, player_state):
     same artist -> only fill in late results, never blank (no flicker)."""
     artist, values = artist_art_values(player_state)
     published = player_state.setdefault("artist_properties", {"artist": None})
+    if artist is None and player_state.get("owned"):
+        return
     same_artist = artist is not None and artist == published.get("artist")
     published["artist"] = artist
     for name in ARTIST_PROPERTY_NAMES:
@@ -466,7 +468,7 @@ def album_disc_art(player_state):
         mbid = musicbrainz.lookup_or_queue(artist["uri"], artist["name"])
         fan = fanart.lookup(mbid) if mbid else None
         if not mbid:
-            fan_disc = None
+            fan_disc = "" if _mb_settled(musicbrainz, artist) else None
         elif fan is None:
             fan_disc = None
         elif fan.get("cdart"):
@@ -480,19 +482,32 @@ def album_disc_art(player_state):
     return key, value, "CD-Art: Album={} Quelle={}".format(album, source)
 
 
+def _mb_settled(musicbrainz, artist):
+    settled = getattr(musicbrainz, "settled", None)
+    return bool(callable(settled) and settled(artist["uri"], artist["name"]))
+
+
 def _publish_album_properties(window, player_state):
     """Soloist.AlbumDiscArt: new album -> set or clear at once; same album ->
-    only fill in a late result, never blank."""
+    only fill in a late result, never blank. A state without album data while
+    Soloist still plays (e.g. an incomplete playback_state) changes nothing;
+    only a new album or the end of playback clears."""
     key, value, summary = album_disc_art(player_state)
     published = player_state.setdefault("album_properties", {"album": None})
+    if key is None and player_state.get("owned"):
+        return
     same_album = key is not None and key == published.get("album")
     published["album"] = key
     old = published.get("AlbumDiscArt", "")
     if old != value and not (same_album and not value):
         if value:
             window.setProperty(TIME_PROPERTY_PREFIX + "AlbumDiscArt", value)
+            _player_debug_log(player_state,
+                              "CD-Art gesetzt: Soloist.AlbumDiscArt={}".format(value))
         else:
             window.clearProperty(TIME_PROPERTY_PREFIX + "AlbumDiscArt")
+            _player_debug_log(player_state, "CD-Art geleert: Soloist.AlbumDiscArt ({})".format(
+                "neues Album" if key is not None else "Wiedergabe beendet"))
         published["AlbumDiscArt"] = value
     if key is not None and summary != published.get("summary"):
         published["summary"] = summary
@@ -3088,15 +3103,20 @@ def run_service():
             }.get(startup_result, 32024), xbmcgui.NOTIFICATION_ERROR)
             _safe_log("Automatischer Soloist-Start nicht möglich: {}".format(startup_result))
         while not monitor.waitForAbort(queue_bridge.loop_interval()):
-            try:
-                _publish_time_properties(window, player_state)
-                _publish_quality_properties(window, player_state,
-                                            getattr(audio, "sample_bytes", 2) * 8)
-                _publish_artist_properties(window, player_state)
-                _publish_album_properties(window, player_state)
-            except (RuntimeError, ValueError, TypeError) as error:
-                _safe_log("Soloist-Zeitanzeige nicht aktualisiert ({}).".format(
-                    type(error).__name__), level=xbmc.LOGDEBUG)
+            for publish_name, publish in (
+                    ("Zeitanzeige", lambda: _publish_time_properties(window, player_state)),
+                    ("Qualität", lambda: _publish_quality_properties(
+                        window, player_state, getattr(audio, "sample_bytes", 2) * 8)),
+                    ("Künstlerbilder", lambda: _publish_artist_properties(window, player_state)),
+                    ("CD-Art", lambda: _publish_album_properties(window, player_state))):
+                try:
+                    publish()
+                except Exception as error:
+                    message = "Soloist-{} nicht aktualisiert: {}".format(
+                        publish_name, _error_summary(error))
+                    if message != player_state.get("publish_error_" + publish_name):
+                        player_state["publish_error_" + publish_name] = message
+                        _player_debug_log(player_state, message)
             try:
                 queue_bridge.poll_request()
             except (RuntimeError, ValueError, TypeError, KeyError, IndexError) as error:
