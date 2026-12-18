@@ -487,3 +487,7 @@ Nach ausdrücklicher Freigabe („Ja“) veröffentlicht. BG-Commit 9250d38. Gan
 ### Veröffentlichung 0.3.109 – 18. Dezember 2026
 
 Nach ausdrücklicher Freigabe („ja“) veröffentlicht. BG-Commit 73f7a7f. Ganzer Metadatenblock aus addon.xml übernommen, Index vor dem Commit geprüft. ZIP aus den versionierten Dateien, 2856533 Bytes, 26 Dateien, SHA256 d15b432ae5ec9d2d13ad67f3401ab484e87a6ddbad8248d5a7b5961faaaa35c2. Quellcommit 37cda5e: keep CD art while Soloist metadata is incomplete. 0.3.108-ZIP/Prüfsumme entfernt. Kodi-Pages-Feed bytegleich zurückgelesen. 446 Tests bestanden.
+
+### Veröffentlichung 0.3.112 – 18. Dezember 2026
+
+Nach ausdrücklicher Freigabe („.112 ins gb repo“) veröffentlicht. BG-Commit 2a1c6da. Ganzer Metadatenblock aus addon.xml übernommen, Index vor dem Commit geprüft. ZIP aus den versionierten Dateien, 2862818 Bytes, 27 Dateien, SHA256 eb827f61eb47e80dce61172a9b3aa07bcd1d1c071b45d147fbd0e0b1970d5f9d. Quellcommit 9a44b15: up to ten artist photos, CD art matching, band info. 0.3.109-ZIP/Prüfsumme entfernt. Kodi-Pages-Feed bytegleich zurückgelesen. 458 Tests bestanden.
