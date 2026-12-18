@@ -109,7 +109,8 @@ class ResolverTests(unittest.TestCase):
         res = self.resolver()
         self.assertIsNone(res.lookup(MBID_A))
         art = self.wait(res, MBID_A)
-        self.assertEqual({"logo": "https://f/logo.png", "photo": "https://f/photo.jpg", "cdart": {}}, art)
+        self.assertEqual({"logo": "https://f/logo.png", "photo": "https://f/photo.jpg",
+                          "photos": ["https://f/photo.jpg"], "cdart": {}}, art)
         self.assertEqual(1, len(self.requests))
         self.assertIn(MBID_A, self.requests[0][0])
         self.assertEqual(5, self.requests[0][1])
@@ -123,14 +124,14 @@ class ResolverTests(unittest.TestCase):
         self.response = 404
         res = self.resolver()
         res.lookup(MBID_A)
-        self.assertEqual({"logo": "", "photo": "", "cdart": {}}, self.wait(res, MBID_A))
+        self.assertEqual({"logo": "", "photo": "", "photos": [], "cdart": {}}, self.wait(res, MBID_A))
         with open(self.cache) as handle:
             expires = json.load(handle)[MBID_A]["expires_at"]
         self.assertGreaterEqual(expires - time.time(), fanart.MISS_CACHE_SECONDS - 60)
 
     def test_without_key_nothing_is_requested(self):
         self.key = ""
-        self.assertEqual({"logo": "", "photo": "", "cdart": {}}, self.resolver().lookup(MBID_A))
+        self.assertEqual({"logo": "", "photo": "", "photos": [], "cdart": {}}, self.resolver().lookup(MBID_A))
         self.assertEqual([], self.requests)
 
     def test_network_error_only_logs(self):
@@ -141,7 +142,7 @@ class ResolverTests(unittest.TestCase):
                                     opener=failing)
         self.addCleanup(res.close)
         res.lookup(MBID_A)
-        self.assertEqual({"logo": "", "photo": "", "cdart": {}}, self.wait(res, MBID_A))
+        self.assertEqual({"logo": "", "photo": "", "photos": [], "cdart": {}}, self.wait(res, MBID_A))
         self.assertTrue(any("fehlgeschlagen" in m for m in messages))
 
 

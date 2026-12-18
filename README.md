@@ -217,6 +217,18 @@ Die Künstler-ID kommt von MusicBrainz; alle Abfragen laufen im Hintergrund und 
 </control>
 ```
 
+### Mehrere Künstlerfotos: `Soloist.ArtistImage1` … `10`
+
+Zusätzlich zum Einzelbild `Soloist.ArtistImage` gibt es bis zu zehn Fotos des ersten Künstlers, in dieser Reihenfolge: Kodi-Bibliothek, fanart.tv `artistthumb` (mit Schlüssel, nach Likes), Wikidata; doppelte Bilder entfallen.
+
+| Property | Inhalt |
+|---|---|
+| `Soloist.ArtistImage1` … `Soloist.ArtistImage10` | Foto-URLs bzw. Bibliothekspfade |
+| `Soloist.ArtistImageCount` | Anzahl der Fotos (leer ohne Fotos) |
+| `Soloist.ArtistImagesRev` | Kennung der aktuellen Liste; ändert sich mit jeder neuen Liste |
+
+Als Kodi-Liste: `plugin://service.soloist.native/?action=artistimages` liefert die aktuellen Fotos als Einträge (Art `thumb`, `icon`, `poster`, `fanart`; Property `index`). Hängt die Skin `&rev=$INFO[Window(Home).Property(Soloist.ArtistImagesRev)]` an, lädt Kodi die Liste bei jedem Künstlerwechsel neu. Gleicher Künstler: die Liste wächst nur, wenn Fotos nachkommen; neuer Künstler oder Stopp: neu bzw. leer.
+
 ### CD-Art: `Soloist.AlbumDiscArt`
 
 Ein Soloist-Titel ist für Kodi ein Stream ohne Bibliotheks-ID; Kodi lädt deshalb keine Album-Bilder wie `album.discart` selbst nach. Das Add-on stellt die CD-Art des laufenden Albums deshalb als eigene Property bereit:

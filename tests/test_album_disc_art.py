@@ -130,7 +130,7 @@ class FanartCdartTests(unittest.TestCase):
                                     opener=lambda r, timeout: io.BytesIO(b"{}"))
         self.addCleanup(res.close)
         self.assertIsNone(res.lookup(ARTIST_MBID))  # stale: fetched again
-        self.assertEqual({"logo": "", "photo": "", "cdart": {}}, wait(res, ARTIST_MBID))
+        self.assertEqual({"logo": "", "photo": "", "photos": [], "cdart": {}}, wait(res, ARTIST_MBID))
 
 
 class Fake:
@@ -179,7 +179,7 @@ class DiscArtPropertyTests(unittest.TestCase):
         self.assertEqual("https://f/nm.png", service.album_disc_art(state)[1])
 
     def test_without_fanart_cdart_no_musicbrainz_album_search(self):
-        state = self.state({}, {"logo": "", "photo": "", "cdart": {}}, GROUP)
+        state = self.state({}, {"logo": "", "photo": "", "photos": [], "cdart": {}}, GROUP)
         self.assertEqual("", service.album_disc_art(state)[1])
         self.assertEqual(0, state["release_groups"].calls)
 

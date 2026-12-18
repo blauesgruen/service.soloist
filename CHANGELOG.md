@@ -2,6 +2,12 @@
 
 Für Nutzer wichtige Änderungen von **Soloist for Spotify** (`service.soloist.native`). Technische Einzelheiten und Testprotokolle stehen in `docs/projekt/ETAPPENSTATUS.md` und `docs/BG-Repository-Release.md`.
 
+## 0.3.112 – 18. Dezember 2026
+
+- **Mehrere Künstlerfotos:** Bis zu zehn Fotos des ersten Künstlers als `Soloist.ArtistImage1` … `10`, dazu `Soloist.ArtistImageCount` und `Soloist.ArtistImagesRev`. Reihenfolge: Kodi-Bibliothek, fanart.tv `artistthumb` (mit Schlüssel, alle Fotos nach Likes statt nur dem beliebtesten), Wikidata; ohne Dubletten. `Soloist.ArtistImage` bleibt als Einzelbild.
+- **Als Kodi-Liste:** `plugin://service.soloist.native/?action=artistimages` liefert die Fotos als Listeneinträge für einen Skin-Container; mit `rev=` aus `Soloist.ArtistImagesRev` lädt Kodi die Liste beim Künstlerwechsel neu.
+- fanart.tv-Cache-Einträge älterer Versionen werden einmal neu geladen (sie enthalten nur ein Foto).
+
 ## 0.3.111 – 18. Dezember 2026
 
 - **CD-Art bei Deluxe-, Extended- und Remaster-Ausgaben:** Ein Nutzer meldete, dass CD-Art von fanart.tv selten erschien, bei ~20 Alben mit „Deluxe“, „Extended“ oder „Remaster“ im Namen nie, und dass Warten nichts änderte. Ursachen: Zusätze nach Doppelpunkt („Deadringer: Deluxe“) und das Wort „Extended“ wurden nicht entfernt, Satzzeichen/Apostrophe mussten exakt übereinstimmen, und ein Fehlschlag der freien MusicBrainz-Titelsuche wurde 7 Tage gemerkt.

@@ -64,6 +64,31 @@ def _queue_data(parameters, window):
         window.clearProperty(key)
 
 
+ARTIST_IMAGE_LIMIT = 10
+
+
+def artist_images(handle):
+    """List the current artist's photos for a skin container:
+    <content>plugin://service.soloist.native/?action=artistimages&amp;rev=…</content>.
+    Reads only the Home-window properties the service publishes."""
+    window = xbmcgui.Window(10000)
+    try:
+        count = min(int(window.getProperty("Soloist.ArtistImageCount") or 0), ARTIST_IMAGE_LIMIT)
+    except ValueError:
+        count = 0
+    items = []
+    for index in range(1, count + 1):
+        url = window.getProperty("Soloist.ArtistImage{}".format(index))
+        if not url:
+            continue
+        item = xbmcgui.ListItem(str(index), offscreen=True)
+        item.setArt({"thumb": url, "icon": url, "poster": url, "fanart": url})
+        item.setProperty("index", str(index))
+        items.append((url, item, False))
+    xbmcplugin.addDirectoryItems(handle, items, len(items))
+    xbmcplugin.endOfDirectory(handle, succeeded=True, cacheToDisc=False)
+
+
 def resolve(handle, query):
     window = xbmcgui.Window(10000)
     key = None
@@ -142,5 +167,7 @@ if __name__ == "__main__":
     if not query:
         show_menu()
         xbmcplugin.endOfDirectory(handle, cacheToDisc=False)
+    elif parse_qs(query.lstrip("?")).get("action") == ["artistimages"]:
+        artist_images(handle)
     else:
         resolve(handle, query)

@@ -387,6 +387,9 @@ def artist_art_values(player_state):
 
     values = {"ArtistImage": _first_available((library_thumb, fan_photo, wiki_photo)),
               "ArtistLogo": _first_available((library_logo, fan_logo))}
+    fan_photos = None if fan is None else list(fan.get("photos") or ([fan_photo] if fan_photo
+                                                                       else []))
+    player_state["artist_photos"] = _photo_list((library_thumb, fan_photos, wiki_photo))
     player_state["artist_art_sources"] = {
         "name": artist["name"],
         "ArtistImage": _source_state((("Bibliothek", library_thumb), ("fanart.tv", fan_photo),
@@ -394,6 +397,45 @@ def artist_art_values(player_state):
         "ArtistLogo": _source_state((("Bibliothek", library_logo), ("fanart.tv", fan_logo))),
     }
     return artist["uri"] or artist["name"], values
+
+
+MAX_ARTIST_PHOTOS = 10
+
+
+def _photo_list(sources):
+    """Photos in source order (library, fanart.tv by likes, Wikidata), without
+    duplicates, at most 10. Stops at a source that is still pending (None),
+    like _first_available, so the list only grows for the same artist."""
+    photos = []
+    for source in sources:
+        if source is None:
+            break
+        for url in (source if isinstance(source, list) else [source]):
+            if url and url not in photos:
+                photos.append(url)
+    return photos[:MAX_ARTIST_PHOTOS]
+
+
+def _publish_artist_photo_list(window, published, photos, same_artist):
+    """Soloist.ArtistImage1..10, Soloist.ArtistImageCount and the list revision
+    Soloist.ArtistImagesRev (for plugin://…?action=artistimages)."""
+    old = published.get("photos", [])
+    if photos == old or (same_artist and len(photos) <= len(old)):
+        return
+    for index in range(MAX_ARTIST_PHOTOS):
+        name = "{}ArtistImage{}".format(TIME_PROPERTY_PREFIX, index + 1)
+        if index < len(photos):
+            window.setProperty(name, photos[index])
+        elif index < len(old):
+            window.clearProperty(name)
+    if photos:
+        window.setProperty(TIME_PROPERTY_PREFIX + "ArtistImageCount", str(len(photos)))
+        revision = hashlib.sha1("\n".join(photos).encode("utf-8")).hexdigest()[:12]
+        window.setProperty(TIME_PROPERTY_PREFIX + "ArtistImagesRev", revision)
+    else:
+        window.clearProperty(TIME_PROPERTY_PREFIX + "ArtistImageCount")
+        window.clearProperty(TIME_PROPERTY_PREFIX + "ArtistImagesRev")
+    published["photos"] = list(photos)
 
 
 def _source_state(sources):
@@ -421,6 +463,9 @@ def _publish_artist_properties(window, player_state):
         return
     same_artist = artist is not None and artist == published.get("artist")
     published["artist"] = artist
+    _publish_artist_photo_list(window, published,
+                               player_state.get("artist_photos", []) if artist else [],
+                               same_artist)
     for name in ARTIST_PROPERTY_NAMES:
         value = values.get(name, "")
         if published.get(name, "") == value or (same_artist and not value):
@@ -3508,7 +3553,9 @@ def run_service():
                     xbmc.LOGERROR,
                 )
         for name in (TIME_PROPERTY_NAMES + QUALITY_PROPERTY_NAMES + ARTIST_PROPERTY_NAMES
-                     + ALBUM_PROPERTY_NAMES + INFO_PROPERTY_NAMES):
+                     + ALBUM_PROPERTY_NAMES + INFO_PROPERTY_NAMES
+                     + tuple("ArtistImage{}".format(n + 1) for n in range(MAX_ARTIST_PHOTOS))
+                     + ("ArtistImageCount", "ArtistImagesRev")):
             window.clearProperty(TIME_PROPERTY_PREFIX + name)
         _safe_log("Kodi-Shutdown erkannt")
 
