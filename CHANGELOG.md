@@ -2,6 +2,10 @@
 
 Für Nutzer wichtige Änderungen von **Soloist for Spotify** (`service.soloist.native`). Technische Einzelheiten und Testprotokolle stehen in `docs/projekt/ETAPPENSTATUS.md` und `docs/BG-Repository-Release.md`.
 
+## 0.3.110 – 18. Dezember 2026
+
+- **Bandinfos für Skins:** Soloist liefert zum Künstler nur den Namen, Kodis eigene Felder bleiben bei einem Stream leer. Neue Properties zum ersten Künstler: `Soloist.ArtistBio` (Kodi-Musikbibliothek, sonst Wikipedia-Einleitung in Kodis Sprache bzw. Englisch), `Soloist.ArtistBioSource` (`Kodi-Bibliothek`/`Wikipedia`), `Soloist.ArtistGenre` (Bibliothek), `Soloist.ArtistFormed` (Bibliothek, sonst MusicBrainz) und `Soloist.ArtistOrigin` (MusicBrainz). Ohne Schlüssel; Wikipedia über MusicBrainz → Wikidata. Wikipedia-Texte sind CC BY-SA – Skins müssen die Quelle nennen. Diagnosezeile `Bandinfo: Künstler=… Bio=… Genre=… Gründung=… Herkunft=…`.
+
 ## 0.3.109 – 18. Dezember 2026
 
 - **CD-Art verschwand wieder:** Schickte Soloist zwischendurch einen Zustand ohne Album- oder Künstlerangaben, leerte das Add-on `Soloist.AlbumDiscArt` (und `Soloist.ArtistLogo`/`ArtistImage`) ohne Logzeile. In Metis fiel das beim Logo nicht auf (Rückfall auf `artist.clearlogo`), bei der CD-Art schon. Jetzt ändern fehlende Angaben während der Wiedergabe nichts; geleert wird nur bei neuem Album/Künstler oder Ende der Wiedergabe.

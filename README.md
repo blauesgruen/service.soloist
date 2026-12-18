@@ -237,6 +237,34 @@ Ein Soloist-Titel ist für Kodi ein Stream ohne Bibliotheks-ID; Kodi lädt desha
 </control>
 ```
 
+### Bandinfos: `Soloist.ArtistBio` und Co.
+
+Soloist liefert zum Künstler nur den Namen, und Kodis eigene Felder (`MusicPlayer.Property(Artist_Description)` usw.) bleiben bei einem Stream leer. Das Add-on stellt deshalb zum ersten Künstler des laufenden Titels eigene Properties bereit:
+
+| Property | Inhalt | Quellen (die erste mit Treffer gilt) |
+|---|---|---|
+| `Soloist.ArtistBio` | Biografie als Fließtext | 1. Kodi-Musikbibliothek (`description`) · 2. Wikipedia-Einleitung in Kodis Sprache, sonst Englisch |
+| `Soloist.ArtistBioSource` | `Kodi-Bibliothek` oder `Wikipedia` | – |
+| `Soloist.ArtistGenre` | Genre(s), z. B. `Grunge / Alternative Rock` | Kodi-Musikbibliothek |
+| `Soloist.ArtistFormed` | Jahr der Gründung bzw. Geburt | 1. Kodi-Musikbibliothek · 2. MusicBrainz |
+| `Soloist.ArtistOrigin` | Herkunft, z. B. `Aberdeen` | MusicBrainz |
+
+- Keine Schlüssel nötig. Wikipedia wird über die MusicBrainz-ID und Wikidata gefunden; Ergebnisse werden 30 Tage zwischengespeichert.
+- Gleiche Regeln wie bei den Bildern: Künstlerwechsel setzt oder leert sofort, gleicher Künstler ändert nichts, Stopp leert.
+- **Lizenz:** Wikipedia-Texte stehen unter CC BY-SA. Zeigt die Skin den Text, muss sie bei `Soloist.ArtistBioSource` = `Wikipedia` die Quelle nennen, z. B. „Quelle: Wikipedia“.
+
+```xml
+<control type="textbox">
+    <label>$INFO[Window(Home).Property(Soloist.ArtistBio)]</label>
+    <autoscroll delay="8000" time="3000" repeat="10000">true</autoscroll>
+    <visible>!String.IsEmpty(Window(Home).Property(Soloist.ArtistBio))</visible>
+</control>
+<control type="label">
+    <label>Quelle: $INFO[Window(Home).Property(Soloist.ArtistBioSource)]</label>
+    <visible>String.IsEqual(Window(Home).Property(Soloist.ArtistBioSource),Wikipedia)</visible>
+</control>
+```
+
 ### Playlist (Fenster `musicplaylist`, ID 10500)
 
 Die Soloist-Titel stehen in Kodis normaler Musik-Playlist und lassen sich mit `ActivateWindow(musicplaylist)` öffnen. Jeder Eintrag trägt vollständige Musik-Infos:
@@ -272,7 +300,7 @@ Das Add-on aktualisiert die Einträge bei Titelwechseln und lädt ein geöffnete
 
 - Der API-Schlüssel liegt nur im Add-on-Profil auf dem Gerät (Dateirechte 0600) und erscheint nie im Log. Soloist bekommt ihn einmalig über `setup-api-key` und speichert ihn selbst; er steht nicht in der Prozessliste.
 - Das Soloist-Programm wird zur Laufzeit direkt von Spotify geladen und nicht mit dem Add-on verteilt.
-- Für Künstler-IDs fragt das Add-on MusicBrainz an (höchstens eine Anfrage pro Sekunde, Ergebnisse werden zwischengespeichert). Für Künstlerfotos fragt es Wikidata und Wikimedia Commons, mit fanart.tv-Schlüssel auch fanart.tv (jeweils nur mit der MusicBrainz-ID); für die CD-Art mit fanart.tv-Schlüssel zusätzlich MusicBrainz nach der Album-ID (Künstler-ID und Albumname). Es gibt keine Telemetrie.
+- Für Künstler-IDs fragt das Add-on MusicBrainz an (höchstens eine Anfrage pro Sekunde, Ergebnisse werden zwischengespeichert). Für Künstlerfotos fragt es Wikidata und Wikimedia Commons, mit fanart.tv-Schlüssel auch fanart.tv (jeweils nur mit der MusicBrainz-ID); für die CD-Art mit fanart.tv-Schlüssel zusätzlich MusicBrainz nach der Album-ID (Künstler-ID und Albumname). Für Bandinfos fragt es MusicBrainz, Wikidata und Wikipedia (nur mit der MusicBrainz-ID bzw. dem Artikeltitel). Es gibt keine Telemetrie.
 
 ## Entwicklung
 

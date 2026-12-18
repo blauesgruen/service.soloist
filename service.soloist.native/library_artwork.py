@@ -127,7 +127,8 @@ class LibraryArtworkResolver:
             "params": {
                 "albumartistsonly": False,
                 "filter": {"field": "artist", "operator": "is", "value": name},
-                "properties": ["musicbrainzartistid", "fanart", "thumbnail", "art"],
+                "properties": ["musicbrainzartistid", "fanart", "thumbnail", "art",
+                               "description", "genre", "formed", "born"],
                 "limits": {"start": 0, "end": MAX_ARTISTS},
             },
         }
@@ -193,7 +194,12 @@ class LibraryArtworkResolver:
         else:
             return None
         return {"fanart": _fanart(selected), "thumb": _art(selected, "thumb"),
-                "clearlogo": _art(selected, "clearlogo")}
+                "clearlogo": _art(selected, "clearlogo"),
+                "bio": _text(selected.get("description"), 8000),
+                "genre": " / ".join(value for value in (selected.get("genre") or [])
+                                    if isinstance(value, str) and value.strip())[:200]
+                if isinstance(selected.get("genre"), list) else "",
+                "formed": _text(selected.get("formed") or selected.get("born"), 200)}
 
     def _trim_cache_locked(self):
         if len(self._cache) <= MAX_CACHE_ENTRIES:
@@ -207,6 +213,16 @@ class LibraryArtworkResolver:
             self.logger("Kodi-Künstlerbild {} ({}).".format(code, detail))
         except Exception:
             pass
+
+
+def _text(value, maximum):
+    """Clean single-spaced text without control characters, or None."""
+    if not isinstance(value, str):
+        return None
+    text = " ".join(value.split())
+    if not text or any(unicodedata.category(char) == "Cc" for char in text):
+        return None
+    return text[:maximum]
 
 
 def _valid_mbid(value):

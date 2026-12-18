@@ -34,6 +34,7 @@ from musicbrainz import MusicBrainzResolver
 from library_artwork import LibraryArtworkResolver
 from fanart import FanartResolver
 from wikidata import WikidataPhotoResolver
+from artist_info import ArtistInfoResolver, year_of
 from album_art import LibraryAlbumArtResolver, ReleaseGroupResolver, album_key
 from soloist_process import SoloistProcess
 from soloist_websocket import SoloistWebSocket
@@ -438,6 +439,81 @@ def _publish_artist_properties(window, player_state):
 
 
 ALBUM_PROPERTY_NAMES = ("AlbumDiscArt",)
+INFO_PROPERTY_NAMES = ("ArtistBio", "ArtistBioSource", "ArtistGenre", "ArtistFormed",
+                       "ArtistOrigin")
+
+
+def artist_info_values(player_state):
+    """(artist key, band info properties, diagnostics line) for the first artist.
+
+    Biography: Kodi library description, else Wikipedia lead section (Kodi's
+    language, else English). Genre: library. Formed: library formed/born
+    year, else MusicBrainz. Origin: MusicBrainz begin area / area.
+    """
+    if not player_state.get("owned"):
+        return None, {}, ""
+    artists = creator_artists(player_state.get("playback", {}).get("item"))
+    if not artists:
+        return None, {}, ""
+    artist = artists[0]
+    musicbrainz = player_state.get("musicbrainz_resolver")
+    mbid = musicbrainz.lookup_or_queue(artist["uri"], artist["name"]) if musicbrainz else ""
+
+    library = player_state.get("library_artwork")
+    lib = (library.lookup_art_or_queue(artist["uri"], artist["name"], mbid or None)
+           if library else {})
+
+    resolver = player_state.get("artist_info")
+    if resolver is None:
+        web = dict.fromkeys(("bio", "formed", "origin"), "")
+    elif mbid:
+        web = resolver.lookup(mbid, "de" if _kodi_language_is_german() else "en")
+    elif musicbrainz is not None and not _mb_settled(musicbrainz, artist):
+        web = None
+    else:
+        web = dict.fromkeys(("bio", "formed", "origin"), "")
+
+    def part(source, name, convert=lambda value: value or ""):
+        return None if source is None else convert(source.get(name))
+
+    lib_bio, web_bio = part(lib, "bio"), part(web, "bio")
+    bio = _first_available((lib_bio, web_bio))
+    values = {
+        "ArtistBio": bio,
+        "ArtistBioSource": ("Kodi-Bibliothek" if bio and bio == lib_bio
+                            else "Wikipedia" if bio else ""),
+        "ArtistGenre": part(lib, "genre") or "",
+        "ArtistFormed": _first_available((part(lib, "formed", year_of), part(web, "formed"))),
+        "ArtistOrigin": part(web, "origin") or "",
+    }
+    source = _source_state((("Bibliothek", lib_bio), ("Wikipedia", web_bio)))
+    summary = "Bandinfo: Künstler={} Bio={} Genre={} Gründung={} Herkunft={}".format(
+        artist["name"], source, values["ArtistGenre"] or "-", values["ArtistFormed"] or "-",
+        values["ArtistOrigin"] or "-")
+    return artist["uri"] or artist["name"], values, summary
+
+
+def _publish_artist_info_properties(window, player_state):
+    """Band info: new artist -> set or clear at once; same artist -> only fill
+    in late results; incomplete metadata while playing changes nothing."""
+    key, values, summary = artist_info_values(player_state)
+    published = player_state.setdefault("info_properties", {"artist": None})
+    if key is None and player_state.get("owned"):
+        return
+    same_artist = key is not None and key == published.get("artist")
+    published["artist"] = key
+    for name in INFO_PROPERTY_NAMES:
+        value = values.get(name, "")
+        if published.get(name, "") == value or (same_artist and not value):
+            continue
+        if value:
+            window.setProperty(TIME_PROPERTY_PREFIX + name, value)
+        else:
+            window.clearProperty(TIME_PROPERTY_PREFIX + name)
+        published[name] = value
+    if key is not None and summary != published.get("summary"):
+        published["summary"] = summary
+        _player_debug_log(player_state, summary)
 
 
 def album_disc_art(player_state):
@@ -3031,6 +3107,10 @@ def run_service():
         os.path.join(data_path, "wikidata_artist_cache.json"), user_agent,
         lambda message: _safe_log(message, level=xbmc.LOGDEBUG))
     player_state["wikidata"] = wikidata
+    artist_info = ArtistInfoResolver(
+        os.path.join(data_path, "artist_info_cache.json"), user_agent,
+        lambda message: _safe_log(message, level=xbmc.LOGDEBUG))
+    player_state["artist_info"] = artist_info
     library_album_art = LibraryAlbumArtResolver(
         xbmc.executeJSONRPC, lambda message: _safe_log(message, level=xbmc.LOGDEBUG))
     player_state["library_album_art"] = library_album_art
@@ -3108,7 +3188,8 @@ def run_service():
                     ("Qualität", lambda: _publish_quality_properties(
                         window, player_state, getattr(audio, "sample_bytes", 2) * 8)),
                     ("Künstlerbilder", lambda: _publish_artist_properties(window, player_state)),
-                    ("CD-Art", lambda: _publish_album_properties(window, player_state))):
+                    ("CD-Art", lambda: _publish_album_properties(window, player_state)),
+                    ("Bandinfo", lambda: _publish_artist_info_properties(window, player_state))):
                 try:
                     publish()
                 except Exception as error:
@@ -3407,6 +3488,7 @@ def run_service():
             "Kodi-Künstlerbilder-Abfrage schließen", library_artwork.close, shutdown_api_key)
         _shutdown_step("fanart.tv-Abfrage schließen", fanart.close, shutdown_api_key)
         _shutdown_step("Wikidata-Abfrage schließen", wikidata.close, shutdown_api_key)
+        _shutdown_step("Bandinfo-Abfrage schließen", artist_info.close, shutdown_api_key)
         _shutdown_step("Album-Abfragen schließen",
                        lambda: (library_album_art.close(), release_groups.close()),
                        shutdown_api_key)
@@ -3422,7 +3504,7 @@ def run_service():
                     xbmc.LOGERROR,
                 )
         for name in (TIME_PROPERTY_NAMES + QUALITY_PROPERTY_NAMES + ARTIST_PROPERTY_NAMES
-                     + ALBUM_PROPERTY_NAMES):
+                     + ALBUM_PROPERTY_NAMES + INFO_PROPERTY_NAMES):
             window.clearProperty(TIME_PROPERTY_PREFIX + name)
         _safe_log("Kodi-Shutdown erkannt")
 

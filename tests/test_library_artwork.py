@@ -67,7 +67,8 @@ class LibraryArtworkResolverTests(unittest.TestCase):
         self.assertEqual(False, params["albumartistsonly"])
         self.assertEqual({"field": "artist", "operator": "is", "value": "A Name"},
                          params["filter"])
-        self.assertEqual(["musicbrainzartistid", "fanart", "thumbnail", "art"], params["properties"])
+        self.assertEqual(["musicbrainzartistid", "fanart", "thumbnail", "art",
+                          "description", "genre", "formed", "born"], params["properties"])
         self.assertEqual({"start": 0, "end": 25}, params["limits"])
 
         self.calls.clear()

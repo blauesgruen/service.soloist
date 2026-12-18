@@ -38,7 +38,7 @@ class LibraryArtTests(unittest.TestCase):
                 break
             time.sleep(0.005)
         self.assertEqual({"fanart": "image://fan", "thumb": "image://thumb",
-                          "clearlogo": "image://logo"}, art)
+                          "clearlogo": "image://logo", "bio": None, "genre": "", "formed": None}, art)
         self.assertEqual("image://fan", resolver.lookup_or_queue(URI, "Band"))
 
     def test_no_library_match_is_empty_not_pending(self):
