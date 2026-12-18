@@ -29,10 +29,12 @@ from audio import kodi_music_item, music_item_revision
 from audio import playback_snapshot
 from audio import estimated_position_ms as _estimated_soloist_position_ms
 from audio import creator_artists
+from audio import album_title
 from musicbrainz import MusicBrainzResolver
 from library_artwork import LibraryArtworkResolver
 from fanart import FanartResolver
 from wikidata import WikidataPhotoResolver
+from album_art import LibraryAlbumArtResolver, ReleaseGroupResolver, album_key
 from soloist_process import SoloistProcess
 from soloist_websocket import SoloistWebSocket
 from queue_bridge import PlaylistMoved, SoloistQueueBridge
@@ -431,6 +433,70 @@ def _publish_artist_properties(window, player_state):
         if summary != published.get("summary"):
             published["summary"] = summary
             _player_debug_log(player_state, summary)
+
+
+ALBUM_PROPERTY_NAMES = ("AlbumDiscArt",)
+
+
+def album_disc_art(player_state):
+    """(album key, CD art URL, source text) for the current track.
+
+    Kodi library discart first, then fanart.tv cdart (with key): the
+    fanart.tv answer for the artist lists CD art per MusicBrainz release
+    group; the group comes from the library album or a MusicBrainz search.
+    """
+    if not player_state.get("owned"):
+        return None, "", ""
+    item = player_state.get("playback", {}).get("item")
+    artists = creator_artists(item)
+    album = album_title(item)
+    if not artists or not album_key(album):
+        return None, "", ""
+    artist = artists[0]
+    key = (artist["uri"] or artist["name"], album_key(album))
+
+    library = player_state.get("library_album_art")
+    lib = library.lookup(artist["name"], album) if library else {}
+    lib_disc = None if lib is None else (lib.get("discart") or "")
+
+    fan_disc = ""
+    musicbrainz = player_state.get("musicbrainz_resolver")
+    fanart = player_state.get("fanart")
+    if fanart is not None and musicbrainz is not None:
+        mbid = musicbrainz.lookup_or_queue(artist["uri"], artist["name"])
+        fan = fanart.lookup(mbid) if mbid else None
+        if not mbid:
+            fan_disc = None
+        elif fan is None:
+            fan_disc = None
+        elif fan.get("cdart"):
+            group = (lib or {}).get("releasegroup") or ""
+            if not group:
+                releases = player_state.get("release_groups")
+                group = releases.lookup(mbid, album) if releases else ""
+            fan_disc = None if group is None else fan["cdart"].get(group, "")
+    value = _first_available((lib_disc, fan_disc))
+    source = _source_state((("Bibliothek", lib_disc), ("fanart.tv", fan_disc)))
+    return key, value, "CD-Art: Album={} Quelle={}".format(album, source)
+
+
+def _publish_album_properties(window, player_state):
+    """Soloist.AlbumDiscArt: new album -> set or clear at once; same album ->
+    only fill in a late result, never blank."""
+    key, value, summary = album_disc_art(player_state)
+    published = player_state.setdefault("album_properties", {"album": None})
+    same_album = key is not None and key == published.get("album")
+    published["album"] = key
+    old = published.get("AlbumDiscArt", "")
+    if old != value and not (same_album and not value):
+        if value:
+            window.setProperty(TIME_PROPERTY_PREFIX + "AlbumDiscArt", value)
+        else:
+            window.clearProperty(TIME_PROPERTY_PREFIX + "AlbumDiscArt")
+        published["AlbumDiscArt"] = value
+    if key is not None and summary != published.get("summary"):
+        published["summary"] = summary
+        _player_debug_log(player_state, summary)
 
 
 def _kodi_language_is_german():
@@ -2950,6 +3016,13 @@ def run_service():
         os.path.join(data_path, "wikidata_artist_cache.json"), user_agent,
         lambda message: _safe_log(message, level=xbmc.LOGDEBUG))
     player_state["wikidata"] = wikidata
+    library_album_art = LibraryAlbumArtResolver(
+        xbmc.executeJSONRPC, lambda message: _safe_log(message, level=xbmc.LOGDEBUG))
+    player_state["library_album_art"] = library_album_art
+    release_groups = ReleaseGroupResolver(
+        os.path.join(data_path, "musicbrainz_album_cache.json"), user_agent,
+        lambda message: _safe_log(message, level=xbmc.LOGDEBUG))
+    player_state["release_groups"] = release_groups
     player_state["process_output_diagnostics"] = process.output_diagnostics
     player_state["player"] = SoloistKodiPlayer(websocket, player_state)
     player_state["debug_logging_enabled"] = lambda: addon.getSettingBool(
@@ -3020,6 +3093,7 @@ def run_service():
                 _publish_quality_properties(window, player_state,
                                             getattr(audio, "sample_bytes", 2) * 8)
                 _publish_artist_properties(window, player_state)
+                _publish_album_properties(window, player_state)
             except (RuntimeError, ValueError, TypeError) as error:
                 _safe_log("Soloist-Zeitanzeige nicht aktualisiert ({}).".format(
                     type(error).__name__), level=xbmc.LOGDEBUG)
@@ -3313,6 +3387,9 @@ def run_service():
             "Kodi-Künstlerbilder-Abfrage schließen", library_artwork.close, shutdown_api_key)
         _shutdown_step("fanart.tv-Abfrage schließen", fanart.close, shutdown_api_key)
         _shutdown_step("Wikidata-Abfrage schließen", wikidata.close, shutdown_api_key)
+        _shutdown_step("Album-Abfragen schließen",
+                       lambda: (library_album_art.close(), release_groups.close()),
+                       shutdown_api_key)
         if update_request_id:
             if all((tcp_clients_closed, player_stopped, soloist_stopped, audio_cleaned,
                     websocket_stopped, resolver_closed, artwork_closed)):
@@ -3324,7 +3401,8 @@ def run_service():
                     shutdown_api_key,
                     xbmc.LOGERROR,
                 )
-        for name in TIME_PROPERTY_NAMES + QUALITY_PROPERTY_NAMES + ARTIST_PROPERTY_NAMES:
+        for name in (TIME_PROPERTY_NAMES + QUALITY_PROPERTY_NAMES + ARTIST_PROPERTY_NAMES
+                     + ALBUM_PROPERTY_NAMES):
             window.clearProperty(TIME_PROPERTY_PREFIX + name)
         _safe_log("Kodi-Shutdown erkannt")
 

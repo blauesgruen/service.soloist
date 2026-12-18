@@ -2036,6 +2036,15 @@ def _creator_names(decorations):
     return names
 
 
+def album_title(item):
+    """Album name of a Soloist item (parent entity), or ""."""
+    try:
+        name = item["decorations"]["parent"]["entity"]["decorations"]["identity"]["name"]
+    except (KeyError, TypeError):
+        return ""
+    return _clean_text(name, 512)
+
+
 def creator_artists(item):
     """Return validated Spotify artist URIs and names from a Soloist item."""
     if not isinstance(item, dict):

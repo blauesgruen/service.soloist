@@ -2,6 +2,11 @@
 
 Für Nutzer wichtige Änderungen von **Soloist for Spotify** (`service.soloist.native`). Technische Einzelheiten und Testprotokolle stehen in `docs/projekt/ETAPPENSTATUS.md` und `docs/BG-Repository-Release.md`.
 
+## 0.3.107 – 18. Dezember 2026
+
+- **CD-Art für Skins:** Neue Property `Soloist.AlbumDiscArt`. Ein Soloist-Titel ist für Kodi ein Stream ohne Bibliotheks-ID, deshalb lädt Kodi Album-Bilder wie `album.discart` nicht selbst nach – Logos erschienen (das Add-on liefert sie), CD-Art nicht. Quellen: 1. Kodi-Musikbibliothek (Album über Künstler und Albumname, Zusätze wie „(Remastered)“ werden ignoriert, nur eindeutige Treffer), 2. fanart.tv `cdart` (mit Schlüssel) über die MusicBrainz-Album-ID aus der Bibliothek oder einer MusicBrainz-Suche. Die CD-Art aller Alben kommt aus der fanart.tv-Antwort zum Künstler, die ohnehin abgerufen wird. Albumwechsel setzt oder leert sofort, Stopp leert. Diagnosezeile `CD-Art: Album=… Quelle=…`.
+- fanart.tv-Cache-Einträge älterer Versionen werden einmal neu geladen (sie enthalten noch keine CD-Art).
+
 ## 0.3.106 – 13. Dezember 2026
 
 - **Kodi-Bibliothek:** Steht ein Künstler nicht in der Kodi-Musikbibliothek, lässt Kodi die Liste `artists` in der Antwort weg. Das Add-on wertete das als Fehler (`lookup_failed (invalid_schema)`, bei jedem Titelwechsel mehrfach und während der Wiedergabe alle 30 s erneut). Jetzt gilt es als „kein Treffer“.

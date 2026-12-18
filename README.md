@@ -217,6 +217,26 @@ Die Künstler-ID kommt von MusicBrainz; alle Abfragen laufen im Hintergrund und 
 </control>
 ```
 
+### CD-Art: `Soloist.AlbumDiscArt`
+
+Ein Soloist-Titel ist für Kodi ein Stream ohne Bibliotheks-ID; Kodi lädt deshalb keine Album-Bilder wie `album.discart` selbst nach. Das Add-on stellt die CD-Art des laufenden Albums deshalb als eigene Property bereit:
+
+| Property | Quellen (die erste mit Treffer gilt) | ohne fanart.tv-Schlüssel |
+|---|---|---|
+| `Soloist.AlbumDiscArt` | 1. Kodi-Musikbibliothek (`discart` des Albums) · 2. fanart.tv `cdart` | nur Bibliothek |
+
+- Das Album wird über Künstler und Albumname in der Bibliothek gesucht. Zusätze wie „(Remastered)“, „- Deluxe Edition“ oder „(2019 Mix)“ werden beim Vergleich ignoriert; nur ein eindeutiger Treffer zählt.
+- Für fanart.tv braucht es die MusicBrainz-ID des Albums (Release Group): aus der Bibliothek oder per MusicBrainz-Suche. Gesucht wird nur, wenn fanart.tv für den Künstler überhaupt CD-Art hat.
+- Albumwechsel setzt oder leert sofort, gleiches Album ändert nichts, Stopp leert.
+
+```xml
+<control type="image">
+    <texture background="true">$INFO[Window(Home).Property(Soloist.AlbumDiscArt)]</texture>
+    <aspectratio>keep</aspectratio>
+    <visible>!String.IsEmpty(Window(Home).Property(Soloist.AlbumDiscArt))</visible>
+</control>
+```
+
 ### Playlist (Fenster `musicplaylist`, ID 10500)
 
 Die Soloist-Titel stehen in Kodis normaler Musik-Playlist und lassen sich mit `ActivateWindow(musicplaylist)` öffnen. Jeder Eintrag trägt vollständige Musik-Infos:
@@ -252,7 +272,7 @@ Das Add-on aktualisiert die Einträge bei Titelwechseln und lädt ein geöffnete
 
 - Der API-Schlüssel liegt nur im Add-on-Profil auf dem Gerät (Dateirechte 0600) und erscheint nie im Log. Soloist bekommt ihn einmalig über `setup-api-key` und speichert ihn selbst; er steht nicht in der Prozessliste.
 - Das Soloist-Programm wird zur Laufzeit direkt von Spotify geladen und nicht mit dem Add-on verteilt.
-- Für Künstler-IDs fragt das Add-on MusicBrainz an (höchstens eine Anfrage pro Sekunde, Ergebnisse werden zwischengespeichert). Für Künstlerfotos fragt es Wikidata und Wikimedia Commons, mit fanart.tv-Schlüssel auch fanart.tv (jeweils nur mit der MusicBrainz-ID). Es gibt keine Telemetrie.
+- Für Künstler-IDs fragt das Add-on MusicBrainz an (höchstens eine Anfrage pro Sekunde, Ergebnisse werden zwischengespeichert). Für Künstlerfotos fragt es Wikidata und Wikimedia Commons, mit fanart.tv-Schlüssel auch fanart.tv (jeweils nur mit der MusicBrainz-ID); für die CD-Art mit fanart.tv-Schlüssel zusätzlich MusicBrainz nach der Album-ID (Künstler-ID und Albumname). Es gibt keine Telemetrie.
 
 ## Entwicklung
 

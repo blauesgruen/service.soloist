@@ -32,6 +32,22 @@ _KEY_RE = re.compile(r"^[A-Za-z0-9]{8,64}$")
 
 LOGO_TYPES = ("hdmusiclogo", "musiclogo")
 PHOTO_TYPES = ("artistthumb",)
+DISC_TYPES = ("cdart",)
+MAX_ALBUMS = 300
+
+
+def disc_art_by_release_group(data):
+    """{release-group MBID: most-liked cdart URL} from an artist answer."""
+    albums = data.get("albums") if isinstance(data, dict) else None
+    found = {}
+    if not isinstance(albums, dict):
+        return found
+    for group, album in list(albums.items())[:MAX_ALBUMS]:
+        group = str(group).lower()
+        url = pick_image(album, DISC_TYPES)
+        if _MBID_RE.match(group) and url:
+            found[group] = url
+    return found
 
 
 def pick_image(data, types):
@@ -83,17 +99,19 @@ class FanartResolver:
         self._last_request_at = 0.0
 
     def lookup(self, mbid):
-        """{"logo": url, "photo": url} when known (values may be ""), else None."""
+        """{"logo": url, "photo": url, "cdart": {release group: url}} when known
+        (values may be empty), else None."""
         mbid = (mbid or "").lower()
         if not _MBID_RE.match(mbid):
-            return {"logo": "", "photo": ""}
+            return {"logo": "", "photo": "", "cdart": {}}
         key = self._key()
         if not key:
-            return {"logo": "", "photo": ""}
+            return {"logo": "", "photo": "", "cdart": {}}
         with self._lock:
             entry = self._cache.get(mbid)
             if entry and entry.get("expires_at", 0) > self.clock():
-                return {"logo": entry.get("logo", ""), "photo": entry.get("photo", "")}
+                return {"logo": entry.get("logo", ""), "photo": entry.get("photo", ""),
+                        "cdart": dict(entry.get("cdart") or {})}
             if mbid not in self._pending:
                 try:
                     self._requests.put_nowait(mbid)
@@ -145,7 +163,8 @@ class FanartResolver:
                     detail = type(error).__name__
                 self.logger("fanart.tv-Abfrage fehlgeschlagen ({}); neuer Versuch in {} min.".format(
                     detail, lifetime // 60))
-                entry = {"logo": "", "photo": "", "expires_at": self.clock() + lifetime}
+                entry = {"logo": "", "photo": "", "cdart": {},
+                         "expires_at": self.clock() + lifetime}
             with self._lock:
                 self._cache[mbid] = entry
                 self._pending.discard(mbid)
@@ -155,7 +174,8 @@ class FanartResolver:
     def _fetch(self, mbid):
         key = self._key()
         if not key:
-            return {"logo": "", "photo": "", "expires_at": self.clock() + ERROR_CACHE_SECONDS}
+            return {"logo": "", "photo": "", "cdart": {},
+                    "expires_at": self.clock() + ERROR_CACHE_SECONDS}
         self._wait_for_request_slot()
         request = Request(FANART_URL.format(mbid=quote(mbid), key=quote(key)),
                           headers={"Accept": "application/json",
@@ -165,7 +185,7 @@ class FanartResolver:
                 body = response.read(MAX_RESPONSE_BYTES + 1)
         except HTTPError as error:
             if error.code == 404:
-                return {"logo": "", "photo": "",
+                return {"logo": "", "photo": "", "cdart": {},
                         "expires_at": self.clock() + MISS_CACHE_SECONDS}
             raise
         if len(body) > MAX_RESPONSE_BYTES:
@@ -173,8 +193,10 @@ class FanartResolver:
         data = json.loads(body.decode("utf-8"))
         logo = pick_image(data, LOGO_TYPES)
         photo = pick_image(data, PHOTO_TYPES)
-        lifetime = HIT_CACHE_SECONDS if (logo or photo) else MISS_CACHE_SECONDS
-        return {"logo": logo, "photo": photo, "expires_at": self.clock() + lifetime}
+        cdart = disc_art_by_release_group(data)
+        lifetime = HIT_CACHE_SECONDS if (logo or photo or cdart) else MISS_CACHE_SECONDS
+        return {"logo": logo, "photo": photo, "cdart": cdart,
+                "expires_at": self.clock() + lifetime}
 
     def _wait_for_request_slot(self):
         if self._stop_event.is_set():
@@ -195,10 +217,16 @@ class FanartResolver:
             for mbid, entry in list(data.items())[:MAX_CACHE_ENTRIES]:
                 if (isinstance(mbid, str) and _MBID_RE.match(mbid) and isinstance(entry, dict)
                         and isinstance(entry.get("expires_at"), (int, float))):
+                    cdart = entry.get("cdart")
                     cache[mbid] = {
                         "logo": entry.get("logo") if _valid_url(entry.get("logo")) else "",
                         "photo": entry.get("photo") if _valid_url(entry.get("photo")) else "",
-                        "expires_at": float(entry["expires_at"]),
+                        "cdart": {group: url for group, url in cdart.items()
+                                  if isinstance(group, str) and _MBID_RE.match(group)
+                                  and _valid_url(url)} if isinstance(cdart, dict) else {},
+                        # Entries from before 0.3.107 have no CD art: fetch again.
+                        "expires_at": float(entry["expires_at"]) if isinstance(cdart, dict)
+                        else 0.0,
                     }
         return cache
 
