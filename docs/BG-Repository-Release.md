@@ -475,3 +475,7 @@ Nach ausdrücklicher Freigabe („ja, ins repo legen“) veröffentlicht. BG-Com
 ### Veröffentlichung 0.3.106 – 13. Dezember 2026
 
 Nach ausdrücklicher Freigabe („ja, lege es ins repo“) veröffentlicht. BG-Commit e140f2e. Ganzer Metadatenblock aus addon.xml übernommen, Index vor dem Commit geprüft. ZIP aus den versionierten Dateien, 2850756 Bytes, 25 Dateien, SHA256 506fb098b50fc5e93ac105fac72b994f27dff66bc445be927b36056501355e49. Quellcommit 027d618: empty Kodi artist answer is a miss, image sources in the diagnostics log. 0.3.105-ZIP/Prüfsumme entfernt. Kodi-Pages-Feed bytegleich zurückgelesen. 432 Tests bestanden.
+
+### Veröffentlichung 0.3.107 – 18. Dezember 2026
+
+Nach ausdrücklicher Freigabe („Ja, ins Repo legen.“) veröffentlicht. BG-Commit ebcfe06. Ganzer Metadatenblock aus addon.xml übernommen, Index vor dem Commit geprüft. ZIP aus den versionierten Dateien, 2855814 Bytes, 26 Dateien, SHA256 b51a62c853214a09ea4da2414b259ce60d5326187ef89540843b4e5899fc1194. Quellcommit 20757cb: CD art as skin property. 0.3.106-ZIP/Prüfsumme entfernt. Kodi-Pages-Feed bytegleich zurückgelesen. 442 Tests bestanden.
