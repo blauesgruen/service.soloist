@@ -43,6 +43,9 @@ class AddonStructureTests(unittest.TestCase):
             "executable",
             extensions["xbmc.python.script"].findtext("provides"),
         )
+        # The stream resolver is internal: without <provides> Kodi lists it in
+        # no category, while plugin:// playback only needs the plugin type.
+        self.assertIsNone(extensions["xbmc.python.pluginsource"].find("provides"))
         self.assertEqual("linux", manifest.findtext(
             "extension[@point='xbmc.addon.metadata']/platform"
         ))
