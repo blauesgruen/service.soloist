@@ -269,3 +269,43 @@ class StabilityTests(unittest.TestCase):
                      musicbrainz_slot=lambda stop: None)
         self.addCleanup(res.close)
         self.assertEqual({}, wait(res, ARTIST_MBID))
+
+
+class BusyMusicBrainzTests(unittest.TestCase):
+    """0.3.113: MusicBrainz answered 503 for Depeche Mode's album list."""
+
+    def resolver(self, opener):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        res = album_art.ArtistReleaseGroupsResolver(os.path.join(folder.name, "c.json"), "UA",
+                                                    lambda m: None, opener=opener,
+                                                    musicbrainz_slot=lambda stop: None)
+        res.PAGE_RETRY_SECONDS = 0.01
+        self.addCleanup(res.close)
+        return res
+
+    def test_busy_page_is_retried(self):
+        from urllib.error import HTTPError
+        calls = []
+
+        def opener(request, timeout):
+            calls.append(request.full_url)
+            if len(calls) < 3:
+                raise HTTPError(request.full_url, 503, "busy", {}, None)
+            return io.BytesIO(json.dumps({"release-group-count": 1, "release-groups": [
+                {"id": GROUP, "title": "Speak & Spell"}]}).encode())
+        self.assertEqual({GROUP: "Speak & Spell"}, wait(self.resolver(opener), ARTIST_MBID))
+        self.assertEqual(3, len(calls))
+
+    def test_partial_list_is_kept(self):
+        from urllib.error import HTTPError
+
+        def opener(request, timeout):
+            if "offset=0" in request.full_url:
+                return io.BytesIO(json.dumps({"release-group-count": 300, "release-groups": [
+                    {"id": "55555555-5555-5555-5555-%012d" % n, "title": "T%d" % n}
+                    for n in range(99)] + [{"id": GROUP, "title": "Speak & Spell"}]}).encode())
+            raise HTTPError(request.full_url, 503, "busy", {}, None)
+        groups = wait(self.resolver(opener), ARTIST_MBID)
+        self.assertEqual("Speak & Spell", groups[GROUP])
+        self.assertEqual(100, len(groups))

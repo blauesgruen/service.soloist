@@ -4,6 +4,7 @@ Für Nutzer wichtige Änderungen von **Soloist for Spotify** (`service.soloist.n
 
 ## 0.3.113 – 18. Dezember 2026
 
+- **CD-Art scheiterte an überlastetem MusicBrainz:** Das Debug-Log zeigte für Depeche Mode „MusicBrainz-Albenliste fehlgeschlagen (HTTP 503)“. MusicBrainz lehnt auch bei einer Anfrage pro Sekunde zufällig Anfragen ab (Test: 2 von 7 Seiten); bisher ließ eine abgelehnte Seite die ganze Liste scheitern. Jetzt wird jede Seite bis zu dreimal wiederholt, Teilergebnisse bleiben erhalten und werden später vervollständigt.
 - **CD-Art bei Künstlern mit sehr vielen Alben:** Die MusicBrainz-Albenliste wird bis 1000 statt 500 Einträge gelesen (Depeche Mode hat 656).
 - **Diagnose nennt den Grund**, wenn keine CD-Art gefunden wird, z. B. `Bibliothek: Album mehrdeutig; fanart.tv: 12 Alben mit CD-Art, Albenliste 656 Titel, kein passender (…)` oder `fanart.tv: keine CD-Art beim Künstler (oder kein Schlüssel)`. Fehler der Hintergrund-Abfragen (fanart.tv, MusicBrainz, Wikidata, Wikipedia) stehen bei eingeschalteter Audiodiagnose im Log statt nur im Kodi-Debug-Log.
 

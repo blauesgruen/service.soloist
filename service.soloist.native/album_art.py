@@ -244,6 +244,10 @@ class ArtistReleaseGroupsResolver(_Worker):
     failed_value = {}
     PAGE_SIZE = 100
     MAX_PAGES = 10  # Depeche Mode alone has 656 release groups
+    # MusicBrainz answers 503 at random even at one request per second (seen
+    # for 2 of 7 pages on 18.12.2026): retry a busy page a few times.
+    PAGE_ATTEMPTS = 4
+    PAGE_RETRY_SECONDS = 2.0
 
     def __init__(self, cache_path, user_agent, logger, opener=None, clock=None,
                  musicbrainz_slot=None):
@@ -263,7 +267,13 @@ class ArtistReleaseGroupsResolver(_Worker):
 
     def _resolve(self, artist_mbid):
         try:
-            groups = self._browse(artist_mbid)
+            groups, complete = self._browse(artist_mbid)
+            if not complete:
+                # Keep what arrived (it may already contain the album) and
+                # complete the list soon.
+                self.logger("MusicBrainz-Albenliste unvollständig ({} Titel); neuer Versuch in "
+                            "{} min.".format(len(groups), ERROR_CACHE_SECONDS // 60))
+                return groups, ERROR_CACHE_SECONDS
         except InterruptedError:
             raise
         except Exception as error:
@@ -276,19 +286,39 @@ class ArtistReleaseGroupsResolver(_Worker):
             return {}, lifetime
         return groups, HIT_CACHE_SECONDS if groups else MISS_CACHE_SECONDS
 
+    def _page(self, artist_mbid, page):
+        request = Request("{}/release-group?{}".format(MUSICBRAINZ_BASE_URL, urlencode({
+            "artist": artist_mbid, "fmt": "json", "limit": str(self.PAGE_SIZE),
+            "offset": str(page * self.PAGE_SIZE)})),
+            headers={"Accept": "application/json", "User-Agent": self.user_agent})
+        for attempt in range(self.PAGE_ATTEMPTS):
+            self.musicbrainz_slot(self._stop_event)
+            try:
+                with self.opener(request, timeout=REQUEST_TIMEOUT_SECONDS) as response:
+                    body = response.read(MAX_RESPONSE_BYTES + 1)
+                break
+            except HTTPError as error:
+                if error.code not in BUSY_HTTP_CODES or attempt == self.PAGE_ATTEMPTS - 1:
+                    raise
+                if self._stop_event.wait(self.PAGE_RETRY_SECONDS * (attempt + 1)):
+                    raise InterruptedError("MusicBrainz-Abfrage beendet")
+        if len(body) > MAX_RESPONSE_BYTES:
+            raise ValueError("response too large")
+        return json.loads(body.decode("utf-8"))
+
     def _browse(self, artist_mbid):
+        """({release group: title}, complete). A page that still fails after
+        its retries ends the list early; with no title at all it raises."""
         groups = {}
         for page in range(self.MAX_PAGES):
-            self.musicbrainz_slot(self._stop_event)
-            request = Request("{}/release-group?{}".format(MUSICBRAINZ_BASE_URL, urlencode({
-                "artist": artist_mbid, "fmt": "json", "limit": str(self.PAGE_SIZE),
-                "offset": str(page * self.PAGE_SIZE)})),
-                headers={"Accept": "application/json", "User-Agent": self.user_agent})
-            with self.opener(request, timeout=REQUEST_TIMEOUT_SECONDS) as response:
-                body = response.read(MAX_RESPONSE_BYTES + 1)
-            if len(body) > MAX_RESPONSE_BYTES:
-                raise ValueError("response too large")
-            data = json.loads(body.decode("utf-8"))
+            try:
+                data = self._page(artist_mbid, page)
+            except InterruptedError:
+                raise
+            except Exception:
+                if not groups:
+                    raise
+                return groups, False
             entries = data.get("release-groups") if isinstance(data, dict) else None
             if not isinstance(entries, list):
                 break
@@ -303,7 +333,7 @@ class ArtistReleaseGroupsResolver(_Worker):
             if (len(entries) < self.PAGE_SIZE or not isinstance(total, int)
                     or (page + 1) * self.PAGE_SIZE >= total):
                 break
-        return groups
+        return groups, True
 
     def _load_cache(self):
         try:
